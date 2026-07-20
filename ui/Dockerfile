@@ -27,6 +27,11 @@ server {
         try_files $uri $uri/ /index.html;
     }
 
+    location ~* \.(?:html|js)$ {
+        try_files $uri /index.html;
+        add_header Cache-Control "no-cache, must-revalidate";
+    }
+
     location /api/v1/ {
         client_max_body_size 100M;
         proxy_pass http://ocr_api/api/v1/;
