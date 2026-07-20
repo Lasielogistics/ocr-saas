@@ -148,18 +148,6 @@ services:
     networks:
       - tms-network
 
-  invoices:
-    build: ./invoices
-    container_name: tms-invoices
-    volumes:
-      - /data/projects/tms/invoices:/app
-      - /mnt/qnap-tms/exports:/exports
-    environment:
-      - SUPABASE_URL=${SUPABASE_URL}
-      - SUPABASE_KEY=${SUPABASE_KEY}
-    networks:
-      - tms-network
-
   email:
     build: ./email
     container_name: tms-email
@@ -185,6 +173,7 @@ services:
       - /data/projects/tms/api:/app
       - /data/projects/tms/chat:/chat
       - /data/logs:/logs
+      - /mnt/qnap-tms/exports:/exports
       - /var/run/docker.sock:/var/run/docker.sock
       - /proc:/host/proc:ro
     environment:

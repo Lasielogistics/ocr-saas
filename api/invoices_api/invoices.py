@@ -91,12 +91,13 @@ class InvoiceResponse(BaseModel):
     issue_date: Optional[date]; due_date: Optional[date]
     subtotal: float; notes: Optional[str]; voided_at: Optional[str]; voided_reason: Optional[str]
     created_at: str; line_items: list[LineItemResponse] = []
+    amount_paid: float = 0.0; balance_due: float = 0.0
 
 
 # ── Helpers ─────────────────────────────────────────────────────────
 
 def _invoice_row_to_dict(row, cur) -> dict:
-    return {
+    d = {
         "id": str(row[0]),
         "invoice_number": row[1],
         "invoice_number_int": row[2],
@@ -113,6 +114,10 @@ def _invoice_row_to_dict(row, cur) -> dict:
         "voided_reason": row[13],
         "created_at": str(row[14]) if row[14] else None,
     }
+    if len(row) > 16:  # queries that join invoice_balances
+        d["amount_paid"] = float(row[15]) if row[15] else 0.0
+        d["balance_due"] = float(row[16]) if row[16] is not None else d["subtotal"]
+    return d
 
 def _get_line_items(conn, invoice_id: str) -> list:
     cur = conn.cursor()
@@ -167,11 +172,13 @@ def list_invoices(
     cur = conn.cursor()
 
     query = """
-        SELECT id, invoice_number, invoice_number_int, qb_invoice_num,
-               client_account_id, container_id, shipment_type, status,
-               issue_date, due_date, subtotal, notes, voided_at, voided_reason, created_at
-        FROM invoices
-        WHERE tenant_id = %s
+        SELECT i.id, i.invoice_number, i.invoice_number_int, i.qb_invoice_num,
+               i.client_account_id, i.container_id, i.shipment_type, i.status,
+               i.issue_date, i.due_date, i.subtotal, i.notes, i.voided_at, i.voided_reason, i.created_at,
+               b.amount_paid, b.balance_due
+        FROM invoices i
+        LEFT JOIN invoice_balances b ON b.invoice_id = i.id
+        WHERE i.tenant_id = %s
     """
     params = [user["tenant_id"]]
 
@@ -211,10 +218,13 @@ def get_invoice(invoice_id: str, user: dict = Depends(require_invoice_read)):
     cur = conn.cursor()
 
     cur.execute("""
-        SELECT id, invoice_number, invoice_number_int, qb_invoice_num,
-               client_account_id, container_id, shipment_type, status,
-               issue_date, due_date, subtotal, notes, voided_at, voided_reason, created_at
-        FROM invoices WHERE id = %s AND tenant_id = %s
+        SELECT i.id, i.invoice_number, i.invoice_number_int, i.qb_invoice_num,
+               i.client_account_id, i.container_id, i.shipment_type, i.status,
+               i.issue_date, i.due_date, i.subtotal, i.notes, i.voided_at, i.voided_reason, i.created_at,
+               b.amount_paid, b.balance_due
+        FROM invoices i
+        LEFT JOIN invoice_balances b ON b.invoice_id = i.id
+        WHERE i.id = %s AND i.tenant_id = %s
     """, (invoice_id, user["tenant_id"]))
     row = cur.fetchone()
     if not row:
@@ -225,6 +235,32 @@ def get_invoice(invoice_id: str, user: dict = Depends(require_invoice_read)):
     inv["line_items"] = _get_line_items(conn, inv["id"])
     conn.close()
     return inv
+
+
+@router.get("/{invoice_id}/payments")
+def get_invoice_payments(invoice_id: str, user: dict = Depends(require_invoice_read)):
+    """Payments applied to this invoice."""
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT id FROM invoices WHERE id = %s AND tenant_id = %s", (invoice_id, user["tenant_id"]))
+    if not cur.fetchone():
+        conn.close()
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    cur.execute("""
+        SELECT pa.id, pa.amount_applied, p.id, p.payment_date, p.amount, p.method, p.reference
+        FROM payment_applications pa
+        JOIN payments p ON p.id = pa.payment_id
+        WHERE pa.invoice_id = %s
+        ORDER BY p.payment_date
+    """, (invoice_id,))
+    result = [
+        {"application_id": str(r[0]), "amount_applied": float(r[1]),
+         "payment_id": str(r[2]), "payment_date": str(r[3]),
+         "payment_amount": float(r[4]), "method": r[5], "reference": r[6]}
+        for r in cur.fetchall()
+    ]
+    conn.close()
+    return result
 
 
 @router.post("", response_model=InvoiceResponse)
@@ -358,6 +394,7 @@ def update_status(invoice_id: str, data: StatusUpdate, user: dict = Depends(requ
     valid_transitions = {
         "draft": ["sent"],
         "sent": ["paid", "overdue", "voided"],
+        "partial": ["paid", "overdue", "voided"],
         "paid": ["voided"],
         "overdue": ["paid", "voided"],
         "voided": [],  # terminal state
@@ -371,14 +408,18 @@ def update_status(invoice_id: str, data: StatusUpdate, user: dict = Depends(requ
         raise HTTPException(status_code=400, detail=f"Cannot transition from {current_status} to {new_status}")
 
     # Apply update
-    voided_at = "now()" if new_status == "voided" else "NULL"
-    voided_reason = f"Voided: {data.notes}" if new_status == "voided" else "NULL"
-
-    cur.execute(f"""
-        UPDATE invoices
-        SET status = %s, voided_at = {voided_at}, voided_reason = {voided_reason}
-        WHERE id = %s
-    """, (new_status, invoice_id))
+    if new_status == "voided":
+        cur.execute("""
+            UPDATE invoices
+            SET status = %s, voided_at = now(), voided_reason = %s
+            WHERE id = %s
+        """, (new_status, f"Voided: {data.notes}" if data.notes else "Voided", invoice_id))
+    else:
+        cur.execute("""
+            UPDATE invoices
+            SET status = %s, voided_at = NULL, voided_reason = NULL
+            WHERE id = %s
+        """, (new_status, invoice_id))
 
     # Record event
     cur.execute("""

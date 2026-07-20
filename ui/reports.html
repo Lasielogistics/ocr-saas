@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reports — LASIE TMS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <style>
+    :root {
+      --sidebar-width: 240px;
+      --primary: #1f6feb;
+      --success: #1a7f37;
+      --warning: #bf8700;
+      --error: #cf222e;
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --text: #0d1117;
+      --muted: #57606a;
+      --border: #d0d7de;
+      --row-even: #f6f8fa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body { font-family: 'Source Sans 3', sans-serif; background: var(--bg); color: var(--text); overflow: hidden; font-size: 14px; }
+    h1, h2, h3, h4, h5 { font-family: 'Poppins', sans-serif; font-weight: 600; }
+
+    .content { margin-left: var(--sidebar-width); padding: 1.5rem 2rem 1.5rem 2rem; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-shrink: 0; }
+    .page-header h1 { font-size: 1.6rem; font-weight: 700; }
+    .user-bar { display: flex; align-items: center; gap: 0.75rem; font-size: 0.875rem; color: var(--muted); }
+    .user-bar .role-badge { padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; }
+    .role-admin { background: #fff0f0; color: #cf222e; }
+    .role-accounting { background: #f0f0ff; color: #8250df; }
+    .role-dispatch { background: #f0fff0; color: #1a7f37; }
+    .role-viewer { background: #f6f8fa; color: var(--muted); }
+
+    .toolbar { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 1rem; flex-shrink: 0; flex-wrap: wrap; }
+    .form-control-sm { padding: 0.42rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem; background: var(--card); }
+    .btn { display: inline-flex; align-items: center; padding: 0.45rem 0.9rem; border: none; border-radius: 8px; font-size: 0.8rem; font-weight: 600; cursor: pointer; font-family: 'Poppins', sans-serif; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-secondary { background: #eaeef2; color: var(--text); }
+
+    .summary-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-bottom: 1rem; flex-shrink: 0; }
+    .summary-card { background: var(--card); border-radius: 10px; padding: 0.9rem 1.1rem; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+    .summary-card .label { font-size: 0.72rem; color: var(--muted); font-weight: 500; margin-bottom: 0.2rem; }
+    .summary-card .value { font-size: 1.45rem; font-weight: 700; font-family: 'Poppins', sans-serif; }
+    .c-rev .value { color: var(--success); }
+    .c-exp .value { color: var(--error); }
+
+    .grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 1rem; flex: 1; min-height: 0; }
+    .col { display: flex; flex-direction: column; gap: 1rem; min-height: 0; }
+    .table-card { background: var(--card); border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); overflow: hidden; display: flex; flex-direction: column; min-height: 0; flex: 1; }
+    .table-header { padding: 0.6rem 1rem; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .table-header h3 { font-size: 0.95rem; }
+    .table-scroll { flex: 1; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    thead th { background: var(--bg); padding: 0.5rem 0.75rem; text-align: left; font-size: 0.7rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 2; }
+    tbody td { padding: 0.5rem 0.75rem; font-size: 0.84rem; border-bottom: 1px solid #eaeef2; white-space: nowrap; }
+    tbody tr:nth-child(even) td { background: var(--row-even); }
+    tfoot td { padding: 0.55rem 0.75rem; font-weight: 700; background: var(--bg); border-top: 2px solid var(--border); font-size: 0.85rem; }
+    .num { text-align: right; font-weight: 600; font-family: 'Poppins', sans-serif; }
+    th.num, td.num { text-align: right; }
+    .pos { color: var(--success); }
+    .neg { color: var(--error); }
+    .empty-state { text-align: center; padding: 2.5rem; color: var(--muted); }
+    .bar-track { background: #eaeef2; border-radius: 4px; height: 8px; overflow: hidden; }
+    .bar-fill { background: var(--error); height: 100%; border-radius: 4px; }
+  </style>
+</head>
+<body>
+
+<div id="sidebar-container"></div>
+
+<div class="content">
+  <div class="page-header">
+    <div>
+      <h1>Reports</h1>
+      <div class="user-bar" id="user-bar"></div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <label style="font-size:0.8rem;color:var(--muted)">From</label>
+    <input type="date" id="f-from" class="form-control-sm" />
+    <label style="font-size:0.8rem;color:var(--muted)">To</label>
+    <input type="date" id="f-to" class="form-control-sm" />
+    <button class="btn btn-primary" onclick="load()">Run</button>
+    <button class="btn btn-secondary" onclick="setYtd()">YTD</button>
+    <button class="btn btn-secondary" onclick="setLast12()">Last 12 mo</button>
+  </div>
+
+  <div class="summary-row">
+    <div class="summary-card c-rev"><div class="label">Revenue (invoiced)</div><div class="value" id="s-rev">—</div></div>
+    <div class="summary-card c-exp"><div class="label">Expenses</div><div class="value" id="s-exp">—</div></div>
+    <div class="summary-card"><div class="label">Net</div><div class="value" id="s-net">—</div></div>
+  </div>
+
+  <div class="grid">
+    <div class="col">
+      <div class="table-card">
+        <div class="table-header"><h3>Monthly Revenue vs Expenses</h3></div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Month</th><th class="num">Invoices</th><th class="num">Revenue</th><th class="num">Expenses</th><th class="num">Net</th></tr></thead>
+            <tbody id="monthly-tbody"><tr><td colspan="5" class="empty-state">Pick a range and Run</td></tr></tbody>
+            <tfoot id="monthly-tfoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="col">
+      <div class="table-card">
+        <div class="table-header"><h3>Expenses by Category</h3></div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Category</th><th style="width:34%"></th><th class="num">Total</th></tr></thead>
+            <tbody id="cat-tbody"><tr><td colspan="3" class="empty-state">—</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="table-card">
+        <div class="table-header"><h3>AR Aging (open receivables)</h3></div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Bucket</th><th class="num">Amount</th></tr></thead>
+            <tbody id="aging-tbody"><tr><td colspan="2" class="empty-state">—</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="sidebar.js"></script>
+<script src="auth.js"></script>
+<script>
+const fmt = n => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2 });
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (!initAuth()) return;
+  const user = getUser();
+  document.getElementById('user-bar').innerHTML = `
+    <span>${user.email}</span>
+    <span class="role-badge role-${user.role}">${user.role}</span>
+    <span style="cursor:pointer;color:var(--primary)" onclick="logout()">Logout</span>
+  `;
+  setYtd();
+});
+
+function setYtd() {
+  const now = new Date();
+  document.getElementById('f-from').value = `${now.getFullYear()}-01-01`;
+  document.getElementById('f-to').value = now.toISOString().split('T')[0];
+  load();
+}
+
+function setLast12() {
+  const now = new Date();
+  const start = new Date(now.getFullYear() - 1, now.getMonth(), 1);
+  document.getElementById('f-from').value = start.toISOString().split('T')[0];
+  document.getElementById('f-to').value = now.toISOString().split('T')[0];
+  load();
+}
+
+async function load() {
+  const from = document.getElementById('f-from').value;
+  const to = document.getElementById('f-to').value;
+  let url = '/reports/pnl';
+  const qs = [];
+  if (from) qs.push(`from_date=${from}`);
+  if (to) qs.push(`to_date=${to}`);
+  if (qs.length) url += '?' + qs.join('&');
+
+  try {
+    const [pnl, aging] = await Promise.all([apiFetch(url), apiFetch('/payments/ar-aging')]);
+
+    document.getElementById('s-rev').textContent = fmt(pnl.totals.revenue);
+    document.getElementById('s-exp').textContent = fmt(pnl.totals.expenses);
+    const netEl = document.getElementById('s-net');
+    netEl.textContent = fmt(pnl.totals.net);
+    netEl.className = 'value ' + (pnl.totals.net >= 0 ? 'pos' : 'neg');
+
+    document.getElementById('monthly-tbody').innerHTML = pnl.monthly.length ? pnl.monthly.map(m => `
+      <tr>
+        <td style="font-weight:600">${m.month}</td>
+        <td class="num">${m.invoices}</td>
+        <td class="num">${fmt(m.revenue)}</td>
+        <td class="num">${fmt(m.expenses)}</td>
+        <td class="num ${m.net >= 0 ? 'pos' : 'neg'}">${fmt(m.net)}</td>
+      </tr>`).join('')
+      : '<tr><td colspan="5" class="empty-state">No activity in this range</td></tr>';
+    document.getElementById('monthly-tfoot').innerHTML = pnl.monthly.length ? `
+      <tr><td>Total</td><td class="num">${pnl.monthly.reduce((s, m) => s + m.invoices, 0)}</td>
+      <td class="num">${fmt(pnl.totals.revenue)}</td>
+      <td class="num">${fmt(pnl.totals.expenses)}</td>
+      <td class="num ${pnl.totals.net >= 0 ? 'pos' : 'neg'}">${fmt(pnl.totals.net)}</td></tr>` : '';
+
+    const maxCat = Math.max(1, ...pnl.expenses_by_category.map(c => c.total));
+    document.getElementById('cat-tbody').innerHTML = pnl.expenses_by_category.length
+      ? pnl.expenses_by_category.map(c => `
+        <tr>
+          <td>${c.category}</td>
+          <td><div class="bar-track"><div class="bar-fill" style="width:${(c.total / maxCat * 100).toFixed(0)}%"></div></div></td>
+          <td class="num">${fmt(c.total)}</td>
+        </tr>`).join('')
+      : '<tr><td colspan="3" class="empty-state">No expenses recorded</td></tr>';
+
+    const t = aging.totals;
+    document.getElementById('aging-tbody').innerHTML = `
+      <tr><td>Current</td><td class="num">${fmt(t.current)}</td></tr>
+      <tr><td>1–30 days</td><td class="num">${fmt(t.days_1_30)}</td></tr>
+      <tr><td>31–60 days</td><td class="num">${fmt(t.days_31_60)}</td></tr>
+      <tr><td>61–90 days</td><td class="num">${fmt(t.days_61_90)}</td></tr>
+      <tr><td style="color:var(--error)">Over 90 days</td><td class="num neg">${fmt(t.days_over_90)}</td></tr>
+      <tr><td style="font-weight:700">Total open</td><td class="num" style="font-weight:700">${fmt(t.total)}</td></tr>`;
+  } catch (err) { alert(err.message); }
+}
+</script>
+</body>
+</html>

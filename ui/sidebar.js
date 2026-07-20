@@ -74,6 +74,24 @@ function initSidebar() {
       link.classList.remove('active');
     }
   });
+
+  // Accounting submenu
+  const accountingMenu = document.getElementById('accounting-menu');
+  const accountingToggle = document.getElementById('accounting-toggle');
+  if (accountingMenu && accountingToggle) {
+    const onAccountingPage = !!accountingMenu.querySelector('.submenu a.active');
+    if (onAccountingPage) {
+      accountingToggle.classList.add('active');
+      accountingMenu.classList.add('open');
+    } else if (localStorage.getItem('accounting-menu-open') === 'true') {
+      accountingMenu.classList.add('open');
+    }
+    accountingToggle.addEventListener('click', (e) => {
+      e.preventDefault();
+      const open = accountingMenu.classList.toggle('open');
+      localStorage.setItem('accounting-menu-open', open);
+    });
+  }
 }
 
 function getCurrentPageName() {

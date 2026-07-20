@@ -13,7 +13,16 @@ from pydantic import BaseModel
 from supabase import create_client
 
 from invoices_api.auth import router as auth_router
+from invoices_api.clients import router as clients_router
 from invoices_api.invoices import router as invoices_router
+from invoices_api.payments import router as payments_router
+from invoices_api.reports import router as reports_router
+from expenses_api.vendors import router as vendors_router
+from expenses_api.bills import router as bills_router
+from banking_api.bank import router as bank_router
+from banking_api.scanner import start_scanner
+from settlements_api.drivers import router as drivers_router
+from settlements_api.settlements import router as settlements_router
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 CHAT_DIR = Path(os.getenv("CHAT_DIR", "/chat"))
@@ -32,7 +41,20 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(clients_router)
 app.include_router(invoices_router)
+app.include_router(payments_router)
+app.include_router(reports_router)
+app.include_router(vendors_router)
+app.include_router(bills_router)
+app.include_router(bank_router)
+app.include_router(drivers_router)
+app.include_router(settlements_router)
+
+
+@app.on_event("startup")
+def _start_bank_scanner():
+    start_scanner()
 
 # Supabase setup from environment
 SUPABASE_URL = os.getenv("SUPABASE_URL", "https://bsaffwfvnnyaihmrmqwt.supabase.co")

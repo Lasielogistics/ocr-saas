@@ -448,3 +448,45 @@ Full plan saved at: `/home/talha/.claude/plans/cuddly-exploring-cerf.md`
 3. Reboot
 4. Install FastFlowLM: `sudo apt install ./fastflowlm*.deb`
 5. Check memlock: `ulimit -l` - if not unlimited, edit /etc/security/limits.conf
+## Accounting Suite — QuickBooks Replacement (2026-07-20)
+
+Built full accounting into the TMS to replace the QuickBooks subscription.
+All modules follow the house pattern: SQL migration in `scripts/`, FastAPI
+router package under `api/` (tenant_id + RBAC on every endpoint), static
+HTML page in `ui/` behind the new collapsible **Accounting** sidebar menu.
+
+### New modules
+1. **Master data** (`api/invoices_api/clients.py`, `ui/clients.html`)
+   - CRUD for clients / client_accounts / rate_sheets + `/containers/search`
+   - Invoice form now uses pickers (no more raw UUIDs) + "From Rate Sheet" line fill
+2. **Payments / AR** (`scripts/migrate_payments.sql`, `api/invoices_api/payments.py`, `ui/payments.html`)
+   - payments + payment_applications (split checks, partial payments, `partial` status)
+   - `invoice_balances` view, AR aging endpoint + page
+3. **Expenses / AP** (`scripts/migrate_expenses.sql`, `api/expenses_api/`, `ui/expenses.html`)
+   - vendors, seeded trucking expense categories, bills (open/paid) + summary by category
+4. **Banking** (`scripts/migrate_banking.sql`, `api/banking_api/`, `ui/banking.html`)
+   - Chase CSV parser + dedupe (sha256 row hash, safe re-imports)
+   - Folder scanner thread watches `/exports/bank-import/` (60s) + UI upload fallback
+   - Categorize flow: expense / invoice payment (with suggestions) / driver pay / transfer / ignore
+5. **Driver settlements** (`scripts/migrate_drivers.sql`, `api/settlements_api/`, `ui/settlements.html`)
+   - drivers (flat/percent/per-load pay), loads, settlements SET-1001+ with
+     adjustments, finalize/paid workflow, PDF statement (fpdf2)
+6. **Reports** (`api/invoices_api/reports.py`, `ui/reports.html`)
+   - monthly revenue vs expenses (P&L-ish), expense category breakdown, AR aging
+7. **QuickBooks import scripts** (`scripts/import_qb_{customers,invoices,transactions}.py`)
+   - idempotent, `--dry-run`; invoices keyed on preserved `qb_invoice_num`
+
+### Fixes & cleanup
+- EIR auto-invoice trigger now sets `tenant_id` (`scripts/migrate_fix_eir_tenant.sql`)
+- Fixed invoice void (raw string interpolated into SQL → always errored)
+- Fixed broken `apiFetch` calls in `ui/invoices.html` (doubled API base URL)
+- Removed dead `tms-invoices` placeholder service/container/dirs
+- api container: added `python-multipart`, mounts `/mnt/qnap-tms/exports:/exports`
+
+### Gotchas / next steps
+- `/mnt/qnap-tms` is a plain local dir, NOT a mounted NAS share — Windows
+  drop-folder workflow needs a Samba/NAS share first; until then use the
+  Upload button on banking.html
+- To go live: export customers/invoices/transactions CSVs from QB, run the
+  three import scripts (inside tms-api, DATABASE_URL→tms-postgres), verify
+  AR aging matches QB open-invoice report, then cancel QuickBooks

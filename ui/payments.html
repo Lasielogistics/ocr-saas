@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Payments / AR — LASIE TMS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <style>
+    :root {
+      --sidebar-width: 240px;
+      --primary: #1f6feb;
+      --primary-hover: #1854d4;
+      --success: #1a7f37;
+      --warning: #bf8700;
+      --error: #cf222e;
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --text: #0d1117;
+      --muted: #57606a;
+      --border: #d0d7de;
+      --row-even: #f6f8fa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body { font-family: 'Source Sans 3', sans-serif; background: var(--bg); color: var(--text); overflow: hidden; font-size: 14px; }
+    h1, h2, h3, h4, h5 { font-family: 'Poppins', sans-serif; font-weight: 600; }
+
+    .content { margin-left: var(--sidebar-width); padding: 1.5rem 2rem 1.5rem 2rem; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-shrink: 0; }
+    .page-header h1 { font-size: 1.6rem; font-weight: 700; }
+    .user-bar { display: flex; align-items: center; gap: 0.75rem; font-size: 0.875rem; color: var(--muted); }
+    .user-bar .role-badge { padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; }
+    .role-admin { background: #fff0f0; color: #cf222e; }
+    .role-accounting { background: #f0f0ff; color: #8250df; }
+    .role-dispatch { background: #f0fff0; color: #1a7f37; }
+    .role-viewer { background: #f6f8fa; color: var(--muted); }
+
+    .summary-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.75rem; margin-bottom: 1rem; flex-shrink: 0; }
+    .summary-card { background: var(--card); border-radius: 10px; padding: 0.8rem 1rem; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+    .summary-card .label { font-size: 0.72rem; color: var(--muted); font-weight: 500; margin-bottom: 0.2rem; }
+    .summary-card .value { font-size: 1.15rem; font-weight: 700; font-family: 'Poppins', sans-serif; }
+    .aging-total .value { color: var(--primary); }
+    .aging-danger .value { color: var(--error); }
+    .aging-warn .value { color: var(--warning); }
+
+    .split { display: grid; grid-template-rows: minmax(140px, 34%) 1fr; gap: 1rem; flex: 1; min-height: 0; }
+    .table-card { background: var(--card); border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+    .table-header { display: flex; justify-content: space-between; align-items: center; padding: 0.55rem 1rem; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .table-header h3 { font-size: 0.95rem; }
+    .table-scroll { flex: 1; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    thead th { background: var(--bg); padding: 0.5rem 0.75rem; text-align: left; font-size: 0.7rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--border); white-space: nowrap; position: sticky; top: 0; z-index: 2; }
+    tbody td { padding: 0.55rem 0.75rem; font-size: 0.84rem; border-bottom: 1px solid #eaeef2; white-space: nowrap; }
+    tbody tr:nth-child(even) td { background: var(--row-even); }
+    tbody tr:hover td { background: #eaeef2; }
+    .num { text-align: right; font-weight: 600; font-family: 'Poppins', sans-serif; }
+    th.num { text-align: right; }
+    .empty-state { text-align: center; padding: 2rem; color: var(--muted); }
+    .method-pill { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 10px; font-size: 0.7rem; font-weight: 600; background: #eaeef2; text-transform: uppercase; }
+
+    .toolbar { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+    .search-input { padding: 0.4rem 0.8rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem; width: 200px; background: var(--card); }
+    .search-input:focus { outline: none; border-color: var(--primary); }
+    select.filter-select { padding: 0.4rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem; background: var(--card); cursor: pointer; }
+    .btn { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.45rem 0.9rem; border: none; border-radius: 8px; font-size: 0.8rem; font-weight: 600; cursor: pointer; font-family: 'Poppins', sans-serif; transition: all 0.2s; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-error { background: var(--error); color: #fff; }
+    .btn-secondary { background: #eaeef2; color: var(--text); }
+    .btn-secondary:hover { background: #d0d7de; }
+
+    .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(13,17,23,0.6); justify-content: center; align-items: center; z-index: 2000; }
+    .modal-overlay.show { display: flex; }
+    .modal { background: var(--card); border-radius: 14px; width: 720px; max-width: 95vw; max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 16px 48px rgba(0,0,0,0.15); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); }
+    .modal-header h2 { font-size: 1.1rem; }
+    .modal-close { font-size: 1.6rem; color: var(--muted); cursor: pointer; line-height: 1; background: none; border: none; }
+    .modal-body { padding: 1.25rem 1.5rem; overflow-y: auto; flex: 1; }
+    .modal-footer { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; padding: 0.9rem 1.5rem; border-top: 1px solid var(--border); }
+
+    .form-group { margin-bottom: 0.75rem; }
+    .form-group label { display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.3rem; }
+    .form-control { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.875rem; font-family: inherit; }
+    .form-control:focus { outline: none; border-color: var(--primary); }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem; }
+
+    .alloc-table td input { width: 110px; padding: 0.3rem 0.5rem; border: 1px solid var(--border); border-radius: 6px; text-align: right; }
+    .alloc-summary { font-size: 0.85rem; font-weight: 600; }
+    .alloc-summary .over { color: var(--error); }
+  </style>
+</head>
+<body>
+
+<div id="sidebar-container"></div>
+
+<div class="content">
+  <div class="page-header">
+    <div>
+      <h1>Payments / AR</h1>
+      <div class="user-bar" id="user-bar"></div>
+    </div>
+    <button class="btn btn-success" id="btn-new" onclick="openRecordPayment()">+ Record Payment</button>
+  </div>
+
+  <div class="summary-row">
+    <div class="summary-card aging-total"><div class="label">Total Open AR</div><div class="value" id="ar-total">—</div></div>
+    <div class="summary-card"><div class="label">Current</div><div class="value" id="ar-current">—</div></div>
+    <div class="summary-card aging-warn"><div class="label">1–30 Days</div><div class="value" id="ar-1-30">—</div></div>
+    <div class="summary-card aging-warn"><div class="label">31–60 Days</div><div class="value" id="ar-31-60">—</div></div>
+    <div class="summary-card aging-danger"><div class="label">61–90 Days</div><div class="value" id="ar-61-90">—</div></div>
+    <div class="summary-card aging-danger"><div class="label">90+ Days</div><div class="value" id="ar-90">—</div></div>
+  </div>
+
+  <div class="split">
+    <div class="table-card">
+      <div class="table-header"><h3>AR Aging by Client</h3><span style="font-size:0.75rem;color:var(--muted)" id="aging-count"></span></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr>
+            <th>Client</th><th class="num">Current</th><th class="num">1–30</th><th class="num">31–60</th>
+            <th class="num">61–90</th><th class="num">90+</th><th class="num">Total</th><th class="num">Open Inv.</th>
+          </tr></thead>
+          <tbody id="aging-tbody"><tr><td colspan="8" class="empty-state">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="table-card">
+      <div class="table-header">
+        <h3>Payments Received</h3>
+        <div class="toolbar">
+          <input type="text" class="search-input" id="search-input" placeholder="Search ref / memo / client…" />
+          <select class="filter-select" id="filter-method">
+            <option value="">All Methods</option>
+            <option value="check">Check</option>
+            <option value="ach">ACH</option>
+            <option value="wire">Wire</option>
+            <option value="zelle">Zelle</option>
+            <option value="cash">Cash</option>
+            <option value="other">Other</option>
+          </select>
+          <button class="btn btn-secondary" onclick="refresh()">Refresh</button>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr>
+            <th>Date</th><th>Client</th><th>Method</th><th>Reference</th>
+            <th>Applied To</th><th class="num">Amount</th><th style="width:90px">Actions</th>
+          </tr></thead>
+          <tbody id="payments-tbody"><tr><td colspan="7" class="empty-state">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="pay-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Record Payment</h2>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-footer">
+      <div class="alloc-summary" id="alloc-summary"></div>
+      <div style="display:flex;gap:0.6rem">
+        <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-success" id="btn-save" onclick="savePayment()">Save Payment</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="sidebar.js"></script>
+<script src="auth.js"></script>
+<script>
+let payments = [];
+let accounts = [];
+let openInvoices = [];
+let canEdit = false;
+let canDelete = false;
+
+const fmt = n => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2 });
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (!initAuth()) return;
+  const user = getUser();
+  document.getElementById('user-bar').innerHTML = `
+    <span>${user.email}</span>
+    <span class="role-badge role-${user.role}">${user.role}</span>
+    <span style="cursor:pointer;color:var(--primary)" onclick="logout()">Logout</span>
+  `;
+  canEdit = user.role === 'admin' || user.role === 'accounting';
+  canDelete = user.role === 'admin';
+  document.getElementById('btn-new').style.display = canEdit ? '' : 'none';
+
+  let t;
+  document.getElementById('search-input').addEventListener('input', () => {
+    clearTimeout(t); t = setTimeout(loadPayments, 300);
+  });
+  document.getElementById('filter-method').addEventListener('change', loadPayments);
+
+  refresh();
+});
+
+async function refresh() {
+  loadAging();
+  loadPayments();
+  try { accounts = await apiFetch('/client-accounts?is_active=true&limit=500'); } catch {}
+}
+
+async function loadAging() {
+  try {
+    const data = await apiFetch('/payments/ar-aging');
+    const t = data.totals;
+    document.getElementById('ar-total').textContent = fmt(t.total);
+    document.getElementById('ar-current').textContent = fmt(t.current);
+    document.getElementById('ar-1-30').textContent = fmt(t.days_1_30);
+    document.getElementById('ar-31-60').textContent = fmt(t.days_31_60);
+    document.getElementById('ar-61-90').textContent = fmt(t.days_61_90);
+    document.getElementById('ar-90').textContent = fmt(t.days_over_90);
+    document.getElementById('aging-count').textContent = data.rows.length + ' clients with open balances';
+    document.getElementById('aging-tbody').innerHTML = data.rows.length ? data.rows.map(r => `
+      <tr>
+        <td style="font-weight:600">${r.client_name}${r.account_name && r.account_name !== r.client_name ? ' — ' + r.account_name : ''}</td>
+        <td class="num">${r.current ? fmt(r.current) : '—'}</td>
+        <td class="num">${r.days_1_30 ? fmt(r.days_1_30) : '—'}</td>
+        <td class="num">${r.days_31_60 ? fmt(r.days_31_60) : '—'}</td>
+        <td class="num" style="color:${r.days_61_90 ? 'var(--warning)' : 'inherit'}">${r.days_61_90 ? fmt(r.days_61_90) : '—'}</td>
+        <td class="num" style="color:${r.days_over_90 ? 'var(--error)' : 'inherit'}">${r.days_over_90 ? fmt(r.days_over_90) : '—'}</td>
+        <td class="num">${fmt(r.total)}</td>
+        <td class="num">${r.open_invoices}</td>
+      </tr>`).join('')
+      : '<tr><td colspan="8" class="empty-state">🎉 No open receivables</td></tr>';
+  } catch (err) {
+    document.getElementById('aging-tbody').innerHTML = `<tr><td colspan="8" class="empty-state" style="color:var(--error)">${err.message}</td></tr>`;
+  }
+}
+
+async function loadPayments() {
+  const q = document.getElementById('search-input').value.trim();
+  const method = document.getElementById('filter-method').value;
+  let url = '/payments?limit=200';
+  if (q) url += `&q=${encodeURIComponent(q)}`;
+  if (method) url += `&method=${method}`;
+  try {
+    payments = await apiFetch(url);
+    document.getElementById('payments-tbody').innerHTML = payments.length ? payments.map(p => `
+      <tr>
+        <td>${p.payment_date}</td>
+        <td>${p.client_name || '—'}</td>
+        <td><span class="method-pill">${p.method}</span></td>
+        <td>${p.reference || '—'}</td>
+        <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${p.applications.map(a => a.invoice_number).join(', ') || '<span style="color:var(--muted)">unapplied</span>'}</td>
+        <td class="num">${fmt(p.amount)}</td>
+        <td>${canDelete ? `<button class="btn btn-error" style="font-size:0.7rem;padding:0.22rem 0.55rem" onclick="deletePayment('${p.id}')">Delete</button>` : ''}</td>
+      </tr>`).join('')
+      : '<tr><td colspan="7" class="empty-state">No payments recorded yet.</td></tr>';
+  } catch (err) {
+    document.getElementById('payments-tbody').innerHTML = `<tr><td colspan="7" class="empty-state" style="color:var(--error)">${err.message}</td></tr>`;
+  }
+}
+
+async function deletePayment(id) {
+  if (!confirm('Delete this payment? Invoice balances will be restored.')) return;
+  try { await apiFetch(`/payments/${id}`, { method: 'DELETE' }); refresh(); }
+  catch (err) { alert(err.message); }
+}
+
+// ── Record Payment modal ─────────────────────────────────────────────────────
+
+async function openRecordPayment(presetAccountId) {
+  if (!accounts.length) {
+    try { accounts = await apiFetch('/client-accounts?is_active=true&limit=500'); } catch {}
+  }
+  const acctOpts = '<option value="">— Any / multiple clients —</option>' + accounts.map(a =>
+    `<option value="${a.id}" ${presetAccountId === a.id ? 'selected' : ''}>${a.client_name} — ${a.account_name}</option>`).join('');
+  const today = new Date().toISOString().split('T')[0];
+
+  document.getElementById('modal-body').innerHTML = `
+    <div class="form-grid">
+      <div class="form-group"><label>Payment Date</label><input type="date" id="f-date" class="form-control" value="${today}" /></div>
+      <div class="form-group"><label>Amount</label><input type="number" step="0.01" id="f-amount" class="form-control" placeholder="0.00" /></div>
+      <div class="form-group"><label>Method</label>
+        <select id="f-method" class="form-control">
+          <option value="check">Check</option><option value="ach">ACH</option><option value="wire">Wire</option>
+          <option value="zelle">Zelle</option><option value="cash">Cash</option><option value="other">Other</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-grid">
+      <div class="form-group" style="grid-column:span 2"><label>Client Account (filters invoice list)</label>
+        <select id="f-acct" class="form-control">${acctOpts}</select>
+      </div>
+      <div class="form-group"><label>Reference (check #…)</label><input id="f-ref" class="form-control" /></div>
+    </div>
+    <div class="form-group"><label>Memo</label><input id="f-memo" class="form-control" /></div>
+    <h4 style="margin:0.5rem 0;font-size:0.9rem">Apply to Invoices
+      <button class="btn btn-secondary" style="font-size:0.7rem;padding:0.2rem 0.6rem;margin-left:0.5rem" onclick="autoAllocate()">Auto-fill oldest first</button>
+    </h4>
+    <table class="alloc-table" style="width:100%">
+      <thead><tr><th>Invoice</th><th>Due</th><th>Status</th><th class="num">Balance</th><th class="num">Apply</th></tr></thead>
+      <tbody id="alloc-tbody"><tr><td colspan="5" class="empty-state">Loading open invoices…</td></tr></tbody>
+    </table>
+  `;
+  document.getElementById('alloc-summary').textContent = '';
+  document.getElementById('pay-modal').classList.add('show');
+
+  document.getElementById('f-acct').addEventListener('change', loadOpenInvoices);
+  document.getElementById('f-amount').addEventListener('input', updateAllocSummary);
+  await loadOpenInvoices();
+}
+
+async function loadOpenInvoices() {
+  const acct = document.getElementById('f-acct').value;
+  let url = '/payments/open-invoices';
+  if (acct) url += `?client_account_id=${acct}`;
+  try {
+    openInvoices = await apiFetch(url);
+    document.getElementById('alloc-tbody').innerHTML = openInvoices.length ? openInvoices.map(inv => `
+      <tr>
+        <td style="font-weight:600">${inv.invoice_number}</td>
+        <td>${inv.due_date || '—'}</td>
+        <td>${inv.status}</td>
+        <td class="num">${fmt(inv.balance_due)}</td>
+        <td class="num"><input type="number" step="0.01" min="0" max="${inv.balance_due}"
+             class="alloc-input" data-invoice="${inv.id}" data-balance="${inv.balance_due}"
+             oninput="updateAllocSummary()" placeholder="0.00" /></td>
+      </tr>`).join('')
+      : '<tr><td colspan="5" class="empty-state">No open invoices for this selection.</td></tr>';
+    updateAllocSummary();
+  } catch (err) {
+    document.getElementById('alloc-tbody').innerHTML = `<tr><td colspan="5" class="empty-state" style="color:var(--error)">${err.message}</td></tr>`;
+  }
+}
+
+function autoAllocate() {
+  let remaining = parseFloat(document.getElementById('f-amount').value) || 0;
+  document.querySelectorAll('.alloc-input').forEach(input => {
+    const bal = parseFloat(input.dataset.balance);
+    const apply = Math.min(remaining, bal);
+    input.value = apply > 0 ? apply.toFixed(2) : '';
+    remaining = Math.max(0, remaining - apply);
+  });
+  updateAllocSummary();
+}
+
+function updateAllocSummary() {
+  const amount = parseFloat(document.getElementById('f-amount')?.value) || 0;
+  let applied = 0;
+  document.querySelectorAll('.alloc-input').forEach(i => { applied += parseFloat(i.value) || 0; });
+  const el = document.getElementById('alloc-summary');
+  const left = amount - applied;
+  el.innerHTML = `Applied ${fmt(applied)} of ${fmt(amount)}` +
+    (left < -0.004 ? ` — <span class="over">over-applied by ${fmt(-left)}</span>` :
+     left > 0.004 ? ` — ${fmt(left)} unapplied` : ' ✓');
+}
+
+async function savePayment() {
+  const amount = parseFloat(document.getElementById('f-amount').value);
+  if (!amount || amount <= 0) { alert('Enter a payment amount.'); return; }
+  const applications = [];
+  document.querySelectorAll('.alloc-input').forEach(input => {
+    const v = parseFloat(input.value) || 0;
+    if (v > 0) applications.push({ invoice_id: input.dataset.invoice, amount_applied: v });
+  });
+  const applied = applications.reduce((s, a) => s + a.amount_applied, 0);
+  if (applied - amount > 0.004) { alert('Applied total exceeds the payment amount.'); return; }
+
+  const payload = {
+    payment_date: document.getElementById('f-date').value,
+    amount,
+    method: document.getElementById('f-method').value,
+    client_account_id: document.getElementById('f-acct').value || null,
+    reference: document.getElementById('f-ref').value.trim() || null,
+    memo: document.getElementById('f-memo').value.trim() || null,
+    applications,
+  };
+  try {
+    await apiFetch('/payments', { method: 'POST', body: JSON.stringify(payload) });
+    closeModal();
+    refresh();
+  } catch (err) { alert(err.message); }
+}
+
+function closeModal() { document.getElementById('pay-modal').classList.remove('show'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+</script>
+</body>
+</html>

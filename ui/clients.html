@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Clients & Rates — LASIE TMS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <style>
+    :root {
+      --sidebar-width: 240px;
+      --primary: #1f6feb;
+      --primary-hover: #1854d4;
+      --success: #1a7f37;
+      --warning: #bf8700;
+      --error: #cf222e;
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --text: #0d1117;
+      --muted: #57606a;
+      --border: #d0d7de;
+      --row-even: #f6f8fa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body { font-family: 'Source Sans 3', sans-serif; background: var(--bg); color: var(--text); overflow: hidden; font-size: 14px; }
+    h1, h2, h3, h4, h5 { font-family: 'Poppins', sans-serif; font-weight: 600; }
+
+    .layout { display: flex; height: 100%; }
+    .content { margin-left: var(--sidebar-width); padding: 1.5rem 2rem 1.5rem 2rem; flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+    .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-shrink: 0; }
+    .page-header h1 { font-size: 1.6rem; font-weight: 700; }
+    .user-bar { display: flex; align-items: center; gap: 0.75rem; font-size: 0.875rem; color: var(--muted); }
+    .user-bar .role-badge { padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; }
+    .role-admin { background: #fff0f0; color: #cf222e; }
+    .role-accounting { background: #f0f0ff; color: #8250df; }
+    .role-dispatch { background: #f0fff0; color: #1a7f37; }
+    .role-viewer { background: #f6f8fa; color: var(--muted); }
+
+    .tab-bar { display: flex; gap: 0.25rem; margin-bottom: 1rem; flex-shrink: 0; border-bottom: 1px solid var(--border); }
+    .tab-btn {
+      padding: 0.55rem 1.1rem; border: none; background: none; cursor: pointer;
+      font-family: 'Poppins', sans-serif; font-weight: 600; font-size: 0.85rem; color: var(--muted);
+      border-bottom: 2px solid transparent; margin-bottom: -1px;
+    }
+    .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+    .toolbar { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 0.75rem; flex-shrink: 0; flex-wrap: wrap; }
+    .search-input {
+      padding: 0.45rem 0.8rem; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 0.875rem; font-family: inherit; width: 240px; background: var(--card);
+    }
+    .search-input:focus { outline: none; border-color: var(--primary); }
+    select.filter-select { padding: 0.45rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.875rem; font-family: inherit; background: var(--card); cursor: pointer; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      padding: 0.45rem 0.9rem; border: none; border-radius: 8px;
+      font-size: 0.8rem; font-weight: 600; cursor: pointer;
+      font-family: 'Poppins', sans-serif; transition: all 0.2s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-error { background: var(--error); color: #fff; }
+    .btn-secondary { background: #eaeef2; color: var(--text); }
+    .btn-secondary:hover { background: #d0d7de; }
+
+    .table-card { background: var(--card); border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); flex: 1; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+    .table-scroll { flex: 1; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    thead th {
+      background: var(--bg); padding: 0.55rem 0.75rem; text-align: left; font-size: 0.72rem;
+      font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+      border-bottom: 1px solid var(--border); white-space: nowrap; position: sticky; top: 0; z-index: 2;
+    }
+    tbody td { padding: 0.6rem 0.75rem; font-size: 0.85rem; border-bottom: 1px solid #eaeef2; }
+    tbody tr:nth-child(even) td { background: var(--row-even); }
+    tbody tr:hover td { background: #eaeef2; }
+    .pill { display: inline-block; padding: 0.18rem 0.55rem; border-radius: 12px; font-size: 0.72rem; font-weight: 600; }
+    .pill-direct { background: #e8f0fe; color: var(--primary); }
+    .pill-broker { background: #f0f0ff; color: #8250df; }
+    .pill-on  { background: #e8f8ec; color: var(--success); }
+    .pill-off { background: #fde8e8; color: var(--error); }
+    .empty-state { text-align: center; padding: 3rem; color: var(--muted); }
+
+    .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(13,17,23,0.6); justify-content: center; align-items: center; z-index: 2000; }
+    .modal-overlay.show { display: flex; }
+    .modal { background: var(--card); border-radius: 14px; width: 560px; max-width: 95vw; max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 16px 48px rgba(0,0,0,0.15); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); }
+    .modal-header h2 { font-size: 1.1rem; }
+    .modal-close { font-size: 1.6rem; color: var(--muted); cursor: pointer; line-height: 1; background: none; border: none; }
+    .modal-body { padding: 1.25rem 1.5rem; overflow-y: auto; flex: 1; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 0.6rem; padding: 0.9rem 1.5rem; border-top: 1px solid var(--border); }
+
+    .form-group { margin-bottom: 0.75rem; }
+    .form-group label { display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.3rem; }
+    .form-control { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.875rem; font-family: inherit; }
+    .form-control:focus { outline: none; border-color: var(--primary); }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  </style>
+</head>
+<body>
+
+<div id="sidebar-container"></div>
+
+<div class="content">
+  <div class="page-header">
+    <div>
+      <h1>Clients &amp; Rates</h1>
+      <div class="user-bar" id="user-bar"></div>
+    </div>
+    <button class="btn btn-success" id="btn-new" onclick="openNew()">+ New</button>
+  </div>
+
+  <div class="tab-bar">
+    <button class="tab-btn active" id="tab-clients" onclick="setTab('clients')">Clients</button>
+    <button class="tab-btn" id="tab-accounts" onclick="setTab('accounts')">Accounts</button>
+    <button class="tab-btn" id="tab-rates" onclick="setTab('rates')">Rate Sheets</button>
+  </div>
+
+  <div class="toolbar">
+    <input type="text" class="search-input" id="search-input" placeholder="Search…" />
+    <select class="filter-select" id="filter-client" style="display:none">
+      <option value="">All Clients</option>
+    </select>
+    <select class="filter-select" id="filter-account" style="display:none">
+      <option value="">All Accounts</option>
+    </select>
+    <button class="btn btn-secondary" onclick="refresh()">Refresh</button>
+  </div>
+
+  <div class="table-card">
+    <div class="table-scroll">
+      <table>
+        <thead id="thead"></thead>
+        <tbody id="tbody"><tr><td class="empty-state">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="edit-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modal-title"></h2>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-footer" id="modal-footer"></div>
+  </div>
+</div>
+
+<script src="sidebar.js"></script>
+<script src="auth.js"></script>
+<script>
+let currentTab = 'clients';
+let clients = [];
+let accounts = [];
+let rates = [];
+let canEdit = false;
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (!initAuth()) return;
+  const user = getUser();
+  document.getElementById('user-bar').innerHTML = `
+    <span>${user.email}</span>
+    <span class="role-badge role-${user.role}">${user.role}</span>
+    <span style="cursor:pointer;color:var(--primary)" onclick="logout()">Logout</span>
+  `;
+  canEdit = user.role === 'admin' || user.role === 'accounting';
+  document.getElementById('btn-new').style.display = canEdit ? '' : 'none';
+
+  let searchTimer;
+  document.getElementById('search-input').addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(render, 250);
+  });
+  document.getElementById('filter-client').addEventListener('change', render);
+  document.getElementById('filter-account').addEventListener('change', render);
+
+  refresh();
+});
+
+async function refresh() {
+  try {
+    [clients, accounts, rates] = await Promise.all([
+      apiFetch('/clients?limit=500'),
+      apiFetch('/client-accounts?limit=500'),
+      apiFetch('/rate-sheets?limit=500'),
+    ]);
+    populateFilters();
+    render();
+  } catch (err) {
+    document.getElementById('tbody').innerHTML = `<tr><td class="empty-state" style="color:var(--error)">${err.message}</td></tr>`;
+  }
+}
+
+function populateFilters() {
+  const cf = document.getElementById('filter-client');
+  cf.innerHTML = '<option value="">All Clients</option>' +
+    clients.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  const af = document.getElementById('filter-account');
+  af.innerHTML = '<option value="">All Accounts</option>' +
+    accounts.map(a => `<option value="${a.id}">${a.client_name} — ${a.account_name}</option>`).join('');
+}
+
+function setTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  document.getElementById('filter-client').style.display = tab === 'accounts' ? '' : 'none';
+  document.getElementById('filter-account').style.display = tab === 'rates' ? '' : 'none';
+  render();
+}
+
+function render() {
+  const q = document.getElementById('search-input').value.trim().toLowerCase();
+  const thead = document.getElementById('thead');
+  const tbody = document.getElementById('tbody');
+  const editBtns = (fn, id, delFn) => canEdit
+    ? `<td style="white-space:nowrap"><button class="btn btn-secondary" style="font-size:0.72rem;padding:0.25rem 0.6rem" onclick="${fn}('${id}')">Edit</button>
+       <button class="btn btn-error" style="font-size:0.72rem;padding:0.25rem 0.6rem" onclick="${delFn}('${id}')">Delete</button></td>`
+    : '<td></td>';
+
+  if (currentTab === 'clients') {
+    thead.innerHTML = '<tr><th>Name</th><th>Type</th><th>Email</th><th>Phone</th><th>Accounts</th><th style="width:140px">Actions</th></tr>';
+    const rows = clients.filter(c => !q || c.name.toLowerCase().includes(q));
+    tbody.innerHTML = rows.length ? rows.map(c => `
+      <tr>
+        <td style="font-weight:600">${c.name}</td>
+        <td><span class="pill pill-${c.client_type}">${c.client_type}</span></td>
+        <td>${c.email || '—'}</td>
+        <td>${c.phone || '—'}</td>
+        <td>${accounts.filter(a => a.client_id === c.id).length}</td>
+        ${editBtns('editClient', c.id, 'deleteClient')}
+      </tr>`).join('')
+      : '<tr><td colspan="6" class="empty-state">No clients yet. Add your first client.</td></tr>';
+  } else if (currentTab === 'accounts') {
+    thead.innerHTML = '<tr><th>Client</th><th>Account</th><th>Code</th><th>Billing Email</th><th>Terms</th><th>Active</th><th style="width:140px">Actions</th></tr>';
+    const clientFilter = document.getElementById('filter-client').value;
+    const rows = accounts.filter(a =>
+      (!clientFilter || a.client_id === clientFilter) &&
+      (!q || a.account_name.toLowerCase().includes(q) || a.account_code.toLowerCase().includes(q) || (a.client_name || '').toLowerCase().includes(q)));
+    tbody.innerHTML = rows.length ? rows.map(a => `
+      <tr>
+        <td>${a.client_name || '—'}</td>
+        <td style="font-weight:600">${a.account_name}</td>
+        <td>${a.account_code}</td>
+        <td>${a.billing_contact_email || '—'}</td>
+        <td>Net ${a.payment_terms_days}</td>
+        <td><span class="pill ${a.is_active ? 'pill-on' : 'pill-off'}">${a.is_active ? 'active' : 'inactive'}</span></td>
+        ${editBtns('editAccount', a.id, 'deleteAccount')}
+      </tr>`).join('')
+      : '<tr><td colspan="7" class="empty-state">No accounts found.</td></tr>';
+  } else {
+    thead.innerHTML = '<tr><th>Account</th><th>Description</th><th>Type</th><th>Product/Service</th><th>Amount</th><th>Effective</th><th style="width:140px">Actions</th></tr>';
+    const acctFilter = document.getElementById('filter-account').value;
+    const rows = rates.filter(r =>
+      (!acctFilter || r.client_account_id === acctFilter) &&
+      (!q || r.description.toLowerCase().includes(q) || r.product_service.toLowerCase().includes(q)));
+    tbody.innerHTML = rows.length ? rows.map(r => {
+      const acct = accounts.find(a => a.id === r.client_account_id);
+      return `
+      <tr>
+        <td>${acct ? `${acct.client_name} — ${acct.account_name}` : '—'}</td>
+        <td style="font-weight:600">${r.description}</td>
+        <td>${r.rate_type.replace(/_/g, ' ')}</td>
+        <td>${r.product_service}</td>
+        <td style="font-weight:600">$${Number(r.amount).toLocaleString('en-US', {minimumFractionDigits:2})}</td>
+        <td>${r.effective_from}${r.effective_to ? ' → ' + r.effective_to : ''}</td>
+        ${editBtns('editRate', r.id, 'deleteRate')}
+      </tr>`;
+    }).join('')
+      : '<tr><td colspan="7" class="empty-state">No rate sheets found.</td></tr>';
+  }
+}
+
+// ── New / Edit modals ────────────────────────────────────────────────────────
+
+function openNew() {
+  if (currentTab === 'clients') editClient(null);
+  else if (currentTab === 'accounts') editAccount(null);
+  else editRate(null);
+}
+
+function showModal(title, bodyHtml, saveFn) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').innerHTML = bodyHtml;
+  document.getElementById('modal-footer').innerHTML = `
+    <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+    <button class="btn btn-success" onclick="${saveFn}">Save</button>
+  `;
+  document.getElementById('edit-modal').classList.add('show');
+}
+
+function closeModal() {
+  document.getElementById('edit-modal').classList.remove('show');
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+// ── Clients ──────────────────────────────────────────────────────────────────
+
+function editClient(id) {
+  const c = id ? clients.find(x => x.id === id) : null;
+  showModal(c ? `Edit ${c.name}` : 'New Client', `
+    <div class="form-group"><label>Name</label><input id="f-name" class="form-control" value="${c?.name || ''}" /></div>
+    <div class="form-grid">
+      <div class="form-group"><label>Type</label>
+        <select id="f-ctype" class="form-control">
+          <option value="direct" ${c?.client_type === 'direct' ? 'selected' : ''}>Direct</option>
+          <option value="broker" ${c?.client_type === 'broker' ? 'selected' : ''}>Broker</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Phone</label><input id="f-phone" class="form-control" value="${c?.phone || ''}" /></div>
+    </div>
+    <div class="form-group"><label>Email</label><input id="f-email" class="form-control" value="${c?.email || ''}" /></div>
+    <div class="form-group"><label>Address</label><textarea id="f-address" class="form-control" rows="2">${c?.address || ''}</textarea></div>
+  `, `saveClient('${id || ''}')`);
+}
+
+async function saveClient(id) {
+  const payload = {
+    name: document.getElementById('f-name').value.trim(),
+    client_type: document.getElementById('f-ctype').value,
+    email: document.getElementById('f-email').value.trim() || null,
+    phone: document.getElementById('f-phone').value.trim() || null,
+    address: document.getElementById('f-address').value.trim() || null,
+  };
+  if (!payload.name) { alert('Name is required.'); return; }
+  try {
+    if (id) await apiFetch(`/clients/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+    else await apiFetch('/clients', { method: 'POST', body: JSON.stringify(payload) });
+    closeModal();
+    refresh();
+  } catch (err) { alert(err.message); }
+}
+
+async function deleteClient(id) {
+  if (!confirm('Delete this client?')) return;
+  try { await apiFetch(`/clients/${id}`, { method: 'DELETE' }); refresh(); }
+  catch (err) { alert(err.message); }
+}
+
+// ── Accounts ─────────────────────────────────────────────────────────────────
+
+function editAccount(id) {
+  const a = id ? accounts.find(x => x.id === id) : null;
+  const clientOpts = clients.map(c =>
+    `<option value="${c.id}" ${a?.client_id === c.id ? 'selected' : ''}>${c.name}</option>`).join('');
+  showModal(a ? `Edit ${a.account_name}` : 'New Account', `
+    <div class="form-group"><label>Client</label>
+      <select id="f-client" class="form-control" ${a ? 'disabled' : ''}>${clientOpts}</select>
+    </div>
+    <div class="form-grid">
+      <div class="form-group"><label>Account Name</label><input id="f-aname" class="form-control" value="${a?.account_name || ''}" /></div>
+      <div class="form-group"><label>Account Code</label><input id="f-acode" class="form-control" value="${a?.account_code || ''}" /></div>
+    </div>
+    <div class="form-grid">
+      <div class="form-group"><label>Billing Email</label><input id="f-bemail" class="form-control" value="${a?.billing_contact_email || ''}" /></div>
+      <div class="form-group"><label>Payment Terms (days)</label><input id="f-terms" type="number" class="form-control" value="${a?.payment_terms_days ?? 30}" /></div>
+    </div>
+    <div class="form-group"><label><input type="checkbox" id="f-active" ${a === null || a.is_active ? 'checked' : ''} /> Active</label></div>
+  `, `saveAccount('${id || ''}')`);
+}
+
+async function saveAccount(id) {
+  const payload = {
+    account_name: document.getElementById('f-aname').value.trim(),
+    account_code: document.getElementById('f-acode').value.trim(),
+    billing_contact_email: document.getElementById('f-bemail').value.trim() || null,
+    payment_terms_days: parseInt(document.getElementById('f-terms').value) || 30,
+    is_active: document.getElementById('f-active').checked,
+  };
+  if (!payload.account_name || !payload.account_code) { alert('Account name and code are required.'); return; }
+  try {
+    if (id) {
+      await apiFetch(`/client-accounts/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+    } else {
+      payload.client_id = document.getElementById('f-client').value;
+      if (!payload.client_id) { alert('Pick a client (create one first).'); return; }
+      await apiFetch('/client-accounts', { method: 'POST', body: JSON.stringify(payload) });
+    }
+    closeModal();
+    refresh();
+  } catch (err) { alert(err.message); }
+}
+
+async function deleteAccount(id) {
+  if (!confirm('Delete this account?')) return;
+  try { await apiFetch(`/client-accounts/${id}`, { method: 'DELETE' }); refresh(); }
+  catch (err) { alert(err.message); }
+}
+
+// ── Rate sheets ──────────────────────────────────────────────────────────────
+
+function editRate(id) {
+  const r = id ? rates.find(x => x.id === id) : null;
+  const acctOpts = accounts.map(a =>
+    `<option value="${a.id}" ${r?.client_account_id === a.id ? 'selected' : ''}>${a.client_name} — ${a.account_name}</option>`).join('');
+  const today = new Date().toISOString().split('T')[0];
+  showModal(r ? 'Edit Rate Sheet' : 'New Rate Sheet', `
+    <div class="form-group"><label>Client Account</label>
+      <select id="f-acct" class="form-control" ${r ? 'disabled' : ''}>${acctOpts}</select>
+    </div>
+    <div class="form-group"><label>Description</label><input id="f-desc" class="form-control" value="${r?.description || ''}" /></div>
+    <div class="form-grid">
+      <div class="form-group"><label>Rate Type</label>
+        <select id="f-rtype" class="form-control">
+          <option value="per_container" ${r?.rate_type === 'per_container' ? 'selected' : ''}>Per Container</option>
+          <option value="flat" ${r?.rate_type === 'flat' ? 'selected' : ''}>Flat</option>
+          <option value="per_chassis" ${r?.rate_type === 'per_chassis' ? 'selected' : ''}>Per Chassis</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Amount</label><input id="f-amount" type="number" step="0.01" class="form-control" value="${r?.amount ?? ''}" /></div>
+    </div>
+    <div class="form-group"><label>Product/Service</label><input id="f-ps" class="form-control" value="${r?.product_service || ''}" /></div>
+    <div class="form-grid">
+      <div class="form-group"><label>Effective From</label><input id="f-from" type="date" class="form-control" value="${r?.effective_from || today}" /></div>
+      <div class="form-group"><label>Effective To (optional)</label><input id="f-to" type="date" class="form-control" value="${r?.effective_to || ''}" /></div>
+    </div>
+  `, `saveRate('${id || ''}')`);
+}
+
+async function saveRate(id) {
+  const payload = {
+    description: document.getElementById('f-desc').value.trim(),
+    rate_type: document.getElementById('f-rtype').value,
+    amount: parseFloat(document.getElementById('f-amount').value),
+    product_service: document.getElementById('f-ps').value.trim(),
+    effective_from: document.getElementById('f-from').value,
+    effective_to: document.getElementById('f-to').value || null,
+  };
+  if (!payload.description || !payload.product_service || isNaN(payload.amount)) {
+    alert('Description, product/service, and amount are required.'); return;
+  }
+  try {
+    if (id) {
+      await apiFetch(`/rate-sheets/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+    } else {
+      payload.client_account_id = document.getElementById('f-acct').value;
+      if (!payload.client_account_id) { alert('Pick a client account (create one first).'); return; }
+      await apiFetch('/rate-sheets', { method: 'POST', body: JSON.stringify(payload) });
+    }
+    closeModal();
+    refresh();
+  } catch (err) { alert(err.message); }
+}
+
+async function deleteRate(id) {
+  if (!confirm('Delete this rate sheet?')) return;
+  try { await apiFetch(`/rate-sheets/${id}`, { method: 'DELETE' }); refresh(); }
+  catch (err) { alert(err.message); }
+}
+</script>
+</body>
+</html>
