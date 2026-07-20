@@ -194,18 +194,15 @@ services:
       - tms-network
     restart: unless-stopped
 
-  apm-scraper:
-    build: /data/projects/tms/appointments/apm
-    container_name: tms-apm-scraper
+  apm-api:
+    image: python:3.11-slim
+    container_name: tms-apm-api
+    working_dir: /app
+    command: sh -c "pip install --no-cache-dir requests && python server.py"
+    ports:
+      - "8040:8040"
     volumes:
-      - /data/projects/tms/appointments/apm:/app
-    environment:
-      - SUPABASE_URL=${SUPABASE_URL}
-      - SUPABASE_KEY=${SUPABASE_KEY}
-      - APM_USERNAME=${APM_USERNAME}
-      - APM_PASSWORD=${APM_PASSWORD}
-      - TERMINAL=APM
-      - COMPANY_NAME=${COMPANY_NAME}
+      - /data/projects/tms/api/apm:/app
     networks:
       - tms-network
     restart: unless-stopped
