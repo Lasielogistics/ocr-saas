@@ -16,7 +16,11 @@ import sys
 
 sys.path.insert(0, "/app")
 
-from shared.zone_ocr import filter_trustworthy, is_trustworthy_unattended  # noqa: E402
+from shared.zone_ocr import (  # noqa: E402
+    filter_trustworthy,
+    is_trustworthy_unattended,
+    normalize_value,
+)
 
 FIELD_CASES = [
     # (field, value, confidence, engine, should_keep, why)
@@ -40,6 +44,27 @@ FIELD_CASES = [
     ("terminal", "APM TERMINALS", 0.945, "tesseract", True, "confident tesseract"),
     ("terminal", "APM TERMINALS", 0.75, "vision_llm", False, "no shape check possible"),
     ("terminal", "", 0.9, "tesseract", False, "empty"),
+]
+
+# A SCAC and the carrier's name are printed together - same line or stacked - so one box
+# round the carrier block has to yield each of them separately. Strings taken verbatim from
+# the corpus.
+CARRIER_CASES = [
+    ("Carrier: BEST BAY TRUCKING ING SCAC: BBYG Truck Plt: #59805",
+     "BBYG", "BEST BAY TRUCKING ING"),
+    ("BAY TRUCKING ING SCAC: BBYG", "BBYG", "BAY TRUCKING ING"),
+    ("Truck SCAC :LLOV", "LLOV", ""),
+    ("Dray SCAC: PGLT", "PGLT", ""),
+    # The two-line case, in both orders - the box spans whichever way the form prints it.
+    ("BEST BAY TRUCKING INC\nSCAC: BBYG", "BBYG", "BEST BAY TRUCKING INC"),
+    ("LAND AIR SEA IMPORT EXPORT\nLLOV", "LLOV", "LAND AIR SEA IMPORT EXPORT"),
+    ("LLOV\nLAND AIR SEA IMPORT EXPORT", "LLOV", "LAND AIR SEA IMPORT EXPORT"),
+    # Name only. Guessing a code out of the name is worse than returning none - LAND, BEST
+    # and BAY are all shaped exactly like a SCAC.
+    ("LAND AIR SEA IMPORT EXPORT", "", "LAND AIR SEA IMPORT EXPORT"),
+    ("BEST BAY TRUCKING INC", "", "BEST BAY TRUCKING INC"),
+    # Code only.
+    ("BBYG", "BBYG", ""),
 ]
 
 TEMPLATE_FIELDS = ["chassis_number", "date", "time"]
@@ -85,6 +110,18 @@ def main() -> int:
         print(f"  {'ok  ' if ok else 'FAIL'} {'KEEP' if got else 'DROP'} "
               f"{field:<15} {shown!r:<26} {why}")
 
+    print("\ncarrier block: one box, two fields")
+    for text, want_scac, want_company in CARRIER_CASES:
+        got_scac = normalize_value("scac", text)
+        got_company = normalize_value("company", text)
+        ok = got_scac == want_scac and got_company == want_company
+        failures += not ok
+        shown = text.replace("\n", " / ")
+        print(f"  {'ok  ' if ok else 'FAIL'} {shown[:44]!r:<46} "
+              f"scac={got_scac!r:<8} company={got_company!r}")
+        if not ok:
+            print(f"       expected scac={want_scac!r} company={want_company!r}")
+
     print("\nwhole-document gate")
     for label, results, expected_kept in DOC_CASES:
         kept, reason = filter_trustworthy(results, expected_fields=TEMPLATE_FIELDS)
@@ -96,7 +133,7 @@ def main() -> int:
     if failures:
         print(f"FAILED: {failures} case(s)")
         return 1
-    print(f"all {len(FIELD_CASES) + len(DOC_CASES)} cases passed")
+    print(f"all {len(FIELD_CASES) + len(CARRIER_CASES) + len(DOC_CASES)} cases passed")
     return 0
 
 

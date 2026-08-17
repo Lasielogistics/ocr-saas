@@ -46,7 +46,7 @@ ALLOWED_ZONE_FIELDS = frozenset({
     "gate_in", "gate_out", "driver_name", "notes", "invoice_number", "amount", "date",
     "time", "company", "receipt_number", "reference_number", "rate", "fuel_type",
     "location", "weight", "load_number", "pickup_location", "delivery_location",
-    "appointment_date", "appointment_time", "yard_location",
+    "appointment_date", "appointment_time", "yard_location", "scac",
 })
 
 # A zone is only meaningful for a type whose pages share a layout. "unknown" is the single
@@ -68,7 +68,7 @@ FIELD_LABELS = {
     "location": "location", "weight": "weight", "load_number": "load number",
     "pickup_location": "pickup location", "delivery_location": "delivery location",
     "appointment_date": "appointment date", "appointment_time": "appointment time",
-    "yard_location": "yard location",
+    "yard_location": "yard location", "scac": "carrier SCAC code",
 }
 
 # Shape a correct value has. Used both to decide whether Tesseract's answer is plausible and
@@ -90,6 +90,9 @@ FIELD_PATTERNS = {
         r"|[A-Z]{3,9}\s+\d{1,2},?\s+\d{2,4}"
     ),
     "time": re.compile(r"\d{1,2}:\d{2}"),
+    # A SCAC is exactly a 2-4 letter code once extracted, so anchor it - an unanchored
+    # pattern would match a fragment of any word and wave junk through the gate.
+    "scac": re.compile(r"^[A-Z]{2,4}$"),
     "appointment_time": re.compile(r"\d{1,2}:\d{2}"),
     "gate_in": re.compile(r"\d"),
     "gate_out": re.compile(r"\d"),
@@ -104,7 +107,7 @@ FIELD_MAX_LEN = {
     "gate_in": 28, "gate_out": 28, "amount": 20, "rate": 20, "weight": 20,
     "invoice_number": 32, "receipt_number": 32, "reference_number": 40,
     "fuel_type": 24, "load_number": 32, "vessel_voyage": 48, "terminal": 64,
-    "company": 64, "driver_name": 48, "location": 64,
+    "company": 64, "driver_name": 48, "location": 64, "scac": 4,
     "pickup_location": 96, "delivery_location": 96, "yard_location": 48,
 }
 
@@ -416,6 +419,67 @@ def vision_llm_region(crop, field_name: str) -> tuple[str, float]:
     return text, confidence
 
 
+# A SCAC is a 2-4 letter carrier code. On these documents it is usually printed right next to
+# the carrier's name - "BEST BAY TRUCKING INC SCAC: BBYG" - or on the line under it, so a box
+# drawn round the carrier block catches both. Each field takes its own half.
+_SCAC_LABELLED = re.compile(
+    r"\b(?:truck|dray|ssl|carrier|motor)?\s*scac\s*[:.\-]?\s*([A-Z]{2,4})\b", re.I)
+_SCAC_LABEL_BLOCK = re.compile(
+    r"\b(?:truck|dray|ssl|carrier|motor)?\s*scac\s*[:.\-]?\s*[A-Z]{2,4}\b", re.I)
+# Trailing junk that shares the line with the carrier block on some terminal forms.
+_AFTER_COMPANY = re.compile(
+    r"\b(?:truck\s*(?:plt|plate)|trailer|chassis\s*id|plt)\b.*$", re.I)
+_COMPANY_LABEL = re.compile(r"^\s*(?:del/rec\s*)?(?:carrier|company|motor\s*carrier|trucker)\s*[:.\-]\s*", re.I)
+_COMPANY_SUFFIX_NOISE = re.compile(r"[\s,;:._\-]+$")
+
+
+def _lone_code_line(line: str) -> bool:
+    """A line holding nothing but a 2-4 letter token, which is how a bare SCAC is printed."""
+    t = line.strip().strip(":.-,")
+    return bool(t) and t.isalpha() and 2 <= len(t) <= 4
+
+
+def extract_scac(text: str) -> str:
+    """Pull the carrier code out of a crop that may also hold the carrier's name.
+
+    Only two things are treated as a code: an explicitly labelled one, and a line containing
+    nothing else. Guessing by shape does not work here - carrier names are printed in capitals
+    and full of short words, so LAND, BEST and BAY are indistinguishable from a real code.
+    Returning nothing is better than returning a word out of the company's name.
+    """
+    if not text:
+        return ""
+    m = _SCAC_LABELLED.search(text)
+    if m:
+        return m.group(1).upper()
+    for line in text.splitlines():
+        if _lone_code_line(line):
+            return line.strip().strip(":.-,").upper()
+    return ""
+
+
+def extract_company(text: str) -> str:
+    """Pull the carrier's name out of the same crop, without the code.
+
+    A box drawn round the carrier block often spans two lines - the name on one, the code on
+    the other - so whole lines are dropped rather than tokens. Nothing is ever removed from
+    inside a line, which is what previously turned "LAND AIR SEA IMPORT EXPORT" into
+    "AIR SEA IMPORT EXPORT".
+    """
+    if not text:
+        return ""
+    # Drop the labelled construct, label and code together, before looking at lines.
+    cleaned = _SCAC_LABEL_BLOCK.sub(" ", text)
+
+    kept = [ln for ln in cleaned.splitlines() if ln.strip() and not _lone_code_line(ln)]
+    s = " ".join(kept) if kept else ""
+
+    s = _AFTER_COMPANY.sub(" ", s)
+    s = _COMPANY_LABEL.sub("", s.strip())
+    s = re.sub(r"\s+", " ", s).strip()
+    return _COMPANY_SUFFIX_NOISE.sub("", s).strip()
+
+
 def normalize_value(field_name: str, text: str) -> str:
     """Tidy a raw reading into something worth putting in the form."""
     value = re.sub(r"\s+", " ", (text or "").strip())
@@ -426,6 +490,11 @@ def normalize_value(field_name: str, text: str) -> str:
     value = re.sub(r"^[A-Za-z ./#]{2,24}\s*[:#]\s*", "", value).strip()
     # And when the caption sits just outside the box, its separator is still inside it.
     value = value.lstrip(":#|-–— \t").rstrip(":#|,; \t")
+
+    if field_name == "scac":
+        return extract_scac(text)
+    if field_name == "company":
+        return extract_company(text)
 
     if field_name in ("container_number", "chassis_number", "seal_number"):
         value = value.upper().replace(" ", "").replace("-", "")

@@ -1113,7 +1113,8 @@
       { id: 'field-gate_in',            label: 'Gate In' },
       { id: 'field-gate_out',           label: 'Gate Out' },
       { id: 'field-driver_name',        label: 'Driver Name' },
-      { id: 'field-company',            label: 'Company' },
+      { id: 'field-company',            label: 'Company Name' },
+      { id: 'field-scac',               label: 'SCAC Code' },
       { id: 'field-reference_number',   label: 'Reference Number' },
       { id: 'field-invoice_number',     label: 'Invoice Number' },
       { id: 'field-receipt_number',     label: 'Receipt Number' },
@@ -1133,6 +1134,8 @@
 
     const DOC_FIELDS = {
       pod: [
+        { id: 'field-scac', label: 'SCAC Code' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-container_number', label: 'Container Number' },
         { id: 'field-seal_number', label: 'Seal Number' },
         { id: 'field-terminal', label: 'Terminal' },
@@ -1148,10 +1151,12 @@
         { id: 'field-amount', label: 'Amount' },
         { id: 'field-date', label: 'Date' },
         { id: 'field-time', label: 'Time' },
-        { id: 'field-company', label: 'Company' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-notes', label: 'Notes' },
       ],
       container_eir_in: [
+        { id: 'field-scac', label: 'SCAC Code' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-container_number', label: 'Container Number' },
         { id: 'field-chassis_number', label: 'Chassis Number' },
         { id: 'field-terminal', label: 'Terminal' },
@@ -1162,6 +1167,8 @@
         { id: 'field-notes', label: 'Notes' },
       ],
       container_eir_out: [
+        { id: 'field-scac', label: 'SCAC Code' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-container_number', label: 'Container Number' },
         { id: 'field-chassis_number', label: 'Chassis Number' },
         { id: 'field-terminal', label: 'Terminal' },
@@ -1171,6 +1178,8 @@
         { id: 'field-notes', label: 'Notes' },
       ],
       chassis_eir_in: [
+        { id: 'field-scac', label: 'SCAC Code' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-chassis_number', label: 'Chassis Number' },
         { id: 'field-container_number', label: 'Container Number' },
         { id: 'field-terminal', label: 'Terminal' },
@@ -1179,6 +1188,8 @@
         { id: 'field-notes', label: 'Notes' },
       ],
       chassis_eir_out: [
+        { id: 'field-scac', label: 'SCAC Code' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-chassis_number', label: 'Chassis Number' },
         { id: 'field-container_number', label: 'Container Number' },
         { id: 'field-terminal', label: 'Terminal' },
@@ -1200,7 +1211,7 @@
         { id: 'field-reference_number', label: 'Reference Number' },
         { id: 'field-rate', label: 'Rate' },
         { id: 'field-date', label: 'Date' },
-        { id: 'field-company', label: 'Company' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-notes', label: 'Notes' },
       ],
       fuel_receipt: [
@@ -1234,6 +1245,8 @@
         { id: 'field-notes', label: 'Notes' },
       ],
       load_confirmation: [
+        { id: 'field-scac', label: 'SCAC Code' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-container_number', label: 'Container Number' },
         { id: 'field-load_number', label: 'Load Number' },
         { id: 'field-reference_number', label: 'Reference Number' },
@@ -1282,7 +1295,7 @@
         { id: 'field-container_number', label: 'Container Number' },
         { id: 'field-date', label: 'Date' },
         { id: 'field-time', label: 'Time' },
-        { id: 'field-company', label: 'Company' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-notes', label: 'Notes' },
       ],
       // Deliberately the full set: these are the documents most in need of a template.

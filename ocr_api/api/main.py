@@ -806,6 +806,9 @@ class DocumentSaveRequest(BaseModel):
     # the extractor writes `date` rows. Without it here Pydantic silently drops whatever the
     # reviewer typed, and the delete-then-reinsert below then removes the extractor's row too.
     date: Optional[str] = None
+    # Carrier code, recorded separately from the carrier's name because the two are printed
+    # together and each is wanted on its own.
+    scac: Optional[str] = None
 
 
 @app.post("/api/v1/documents/{job_id}/save")
@@ -860,6 +863,7 @@ async def save_document_review(
         "yard_location": request.yard_location,
         "time": request.time,
         "date": request.date,
+        "scac": request.scac,
     }
 
     # Remove None values
@@ -924,6 +928,7 @@ async def save_document_fields(
         "yard_location": request.yard_location,
         "time": request.time,
         "date": request.date,
+        "scac": request.scac,
     }
 
     # Remove None values
