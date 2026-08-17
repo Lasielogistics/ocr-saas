@@ -31,6 +31,10 @@ from api.models import (
 from api.celery_app import celery_app
 from shared.zone_routes import register_zone_routes
 
+# ocr_documents.tenant_id is NOT NULL with no default and nothing here was setting it, so
+# every upload failed the insert. Single-tenant today; override via env if that changes.
+TENANT_ID = os.getenv("TMS_TENANT_ID", "00000000-0000-0000-0000-000000000001")
+
 
 # Initialize FastAPI app
 app = FastAPI(
@@ -260,9 +264,10 @@ async def upload_document(
                     "job_id": page_job_id,
                     "filename": f"{Path(file.filename).stem}_page_{page_num + 1}.png",
                     "status": "queued",
-                    "webhook_url": webhook_url or config.webhook_url,
+                    "webhook_url": webhook_url or config.get("webhook_url"),
                     "page_count": 1,
                     "parent_job_id": parent_job_id,
+                    "tenant_id": TENANT_ID,
                 }
                 supabase.table("ocr_documents").insert([doc_record]).execute()
 
@@ -297,8 +302,9 @@ async def upload_document(
         "job_id": job_id,
         "filename": file.filename,
         "status": "queued",
-        "webhook_url": webhook_url or config.webhook_url,
+        "webhook_url": webhook_url or config.get("webhook_url"),
         "page_count": 1,
+        "tenant_id": TENANT_ID,
     }
     supabase.table("ocr_documents").insert([doc_record]).execute()
 

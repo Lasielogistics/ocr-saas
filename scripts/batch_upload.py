@@ -7,7 +7,9 @@ from pathlib import Path
 
 import requests
 
-API_BASE = "http://localhost:3000/api/v1"
+# Port 3000 was the old UI port; nginx moved to :80 and ocr_api is published on :9010.
+# Going straight at ocr_api skips the proxy's body-size limit for large scans.
+API_BASE = os.getenv("OCR_API_BASE", "http://localhost:9010/api/v1")
 CUSTOMER_ID = "cust_test_001"
 API_KEY = "ocr_test_key_123"
 PENDING_DIR = Path("/data/ocr/pending")
@@ -28,17 +30,14 @@ def upload_file(filepath: Path) -> dict:
 
 
 def main():
-    # Get all PDF/image files from pending directory (not in subdirs)
+    # Only the drop directory itself, never its subdirectories. pending/{customer_id}/ is
+    # the upload endpoint's own storage - the files in there are named by job_id and are
+    # already ingested, so uploading from it just re-creates them as new documents.
     files = []
     for ext in ("*.pdf", "*.jpg", "*.jpeg", "*.png", "*.tiff", "*.tif", "*.bmp"):
-        files.extend(PENDING_DIR.glob(ext))
-        # Also check customer subdirectories
-        for subdir in PENDING_DIR.iterdir():
-            if subdir.is_dir():
-                files.extend(subdir.glob(ext))
+        files.extend(f for f in PENDING_DIR.glob(ext) if f.is_file())
 
-    # Deduplicate
-    files = list(set(files))
+    files = sorted(set(files))
     total = len(files)
 
     print(f"Found {total} files to upload")
@@ -48,7 +47,7 @@ def main():
     success = 0
     failed = 0
 
-    for i, filepath in enumerate(sorted(files), 1):
+    for i, filepath in enumerate(files, 1):
         try:
             result = upload_file(filepath)
             if "job_id" in result:

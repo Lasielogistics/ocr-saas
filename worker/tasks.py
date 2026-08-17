@@ -149,7 +149,7 @@ def backfill_zones(run_id: str) -> dict:
 
     Resumable via last_job_id, and cancellable between documents.
     """
-    from shared.zone_ocr import get_conn, load_templates, ocr_regions
+    from shared.zone_ocr import filter_trustworthy, get_conn, load_templates, ocr_regions
 
     conn = get_conn()
     processed = fields_written = skipped = 0
@@ -233,6 +233,11 @@ def backfill_zones(run_id: str) -> dict:
                     job_id, rects, page_number=1,
                     llm_budget=(3 if use_vision else 0),
                 )
+                # Same gate the ingest hook uses: shape-check the values and drop the whole
+                # pass when the layout clearly is not the one the template was drawn on.
+                results, dropped_reason = filter_trustworthy(results, expected_fields=rects.keys())
+                if dropped_reason:
+                    skipped += 1
             except Exception as exc:
                 logger.warning("backfill: skipping %s: %s", job_id, exc)
                 results = {}
@@ -254,10 +259,9 @@ def backfill_zones(run_id: str) -> dict:
                 for field_name, r in results.items():
                     if not r["value"] or field_name in taken:
                         continue
-                    if r["engine"] not in ("tesseract", "vision_llm"):
-                        skipped += 1
-                        continue
-                    if r["confidence"] < min_confidence:
+                    # filter_trustworthy already shape-checked these; min_confidence stays
+                    # as an extra floor a caller can raise, but is not the primary guard.
+                    if r["confidence"] < min_confidence and r["engine"] != "vision_llm":
                         skipped += 1
                         continue
 

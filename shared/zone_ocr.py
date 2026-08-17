@@ -79,12 +79,33 @@ FIELD_PATTERNS = {
     "amount": re.compile(r"\d"),
     "rate": re.compile(r"\d"),
     "weight": re.compile(r"\d"),
-    "date": re.compile(r"\d{1,4}[-/]\d{1,2}"),
-    "appointment_date": re.compile(r"\d{1,4}[-/]\d{1,2}"),
+    # Terminals print dates as 06-Jan-2026 as often as 01/06/2026, so a purely numeric
+    # pattern rejects perfectly good values. Values are upper-cased before matching.
+    "date": re.compile(
+        r"\d{1,4}[-/.\s](?:\d{1,2}|[A-Z]{3,9})[-/.\s]\d{2,4}"
+        r"|[A-Z]{3,9}\s+\d{1,2},?\s+\d{2,4}"
+    ),
+    "appointment_date": re.compile(
+        r"\d{1,4}[-/.\s](?:\d{1,2}|[A-Z]{3,9})[-/.\s]\d{2,4}"
+        r"|[A-Z]{3,9}\s+\d{1,2},?\s+\d{2,4}"
+    ),
     "time": re.compile(r"\d{1,2}:\d{2}"),
     "appointment_time": re.compile(r"\d{1,2}:\d{2}"),
     "gate_in": re.compile(r"\d"),
     "gate_out": re.compile(r"\d"),
+}
+
+# Longest a field's value can plausibly be. A vision model that loses the thread emits
+# repetition ("IOOO000000000...", 48 chars), which satisfies a container-number regex by
+# accident because the pattern only has to match *somewhere* in the string.
+FIELD_MAX_LEN = {
+    "container_number": 15, "chassis_number": 15, "seal_number": 20,
+    "date": 24, "appointment_date": 24, "time": 12, "appointment_time": 12,
+    "gate_in": 28, "gate_out": 28, "amount": 20, "rate": 20, "weight": 20,
+    "invoice_number": 32, "receipt_number": 32, "reference_number": 40,
+    "fuel_type": 24, "load_number": 32, "vessel_voyage": 48, "terminal": 64,
+    "company": 64, "driver_name": 48, "location": 64,
+    "pickup_location": 96, "delivery_location": 96, "yard_location": 48,
 }
 
 TESSERACT_MIN_CONFIDENCE = 0.70
@@ -254,6 +275,64 @@ def tesseract_region(crop, psm: int = 7) -> tuple[str, float, int]:
     if not words:
         return "", 0.0, 0
     return " ".join(words), sum(confs) / len(confs) / 100.0, len(words)
+
+
+def is_trustworthy_unattended(field_name: str, value: str, confidence: float,
+                              engine: str) -> bool:
+    """Is this reading good enough to write with nobody looking at it?
+
+    A confidence threshold alone does not work here. `vision_llm` reports a flat 0.75 for
+    anything it manages to read, so any floor at or below that passes every vision result,
+    including one read off a document whose layout the template does not fit.
+
+    The real signal is whether the value has the shape the field is supposed to have - which
+    is already computed, since vision scores 0.90 exactly when the pattern matched. So for a
+    field with an expected format, demand the format. For one without (terminal, notes,
+    company), fall back to requiring a confident tesseract reading, because a vision reading
+    of free text carries no check at all.
+    """
+    if engine not in ("tesseract", "vision_llm"):
+        return False
+    value = (value or "").strip()
+    if not value:
+        return False
+    if len(value) > FIELD_MAX_LEN.get(field_name, 128):
+        return False
+
+    pattern = FIELD_PATTERNS.get(field_name)
+    if pattern:
+        return bool(pattern.search(value.upper()))
+    return engine == "tesseract" and confidence >= TESSERACT_MIN_CONFIDENCE
+
+
+# If a template really fits a document, most of its zones produce well-shaped values. When
+# most of them fail, the document is a different layout wearing the same document_type, and
+# the handful that happen to validate are coincidence rather than signal - so the whole pass
+# is discarded rather than cherry-picked.
+LAYOUT_MATCH_MIN_RATIO = 0.5
+
+
+def filter_trustworthy(results: dict, expected_fields=None) -> tuple[dict, str]:
+    """Keep only readings safe to write unattended. Returns (kept, reason_if_all_dropped).
+
+    `expected_fields` is every field the template defines. It matters because a zone that
+    read nothing produces no entry in `results`, and scoring the ratio over only what came
+    back would let a document that failed two of three zones pass on the strength of the one
+    that happened to work.
+    """
+    basis = set(expected_fields) if expected_fields is not None else set(results)
+    checkable = {n for n in basis if n in FIELD_PATTERNS}
+    if checkable:
+        good = sum(1 for n in checkable
+                   if n in results and is_trustworthy_unattended(
+                       n, results[n]["value"], results[n]["confidence"], results[n]["engine"]))
+        if good / len(checkable) < LAYOUT_MATCH_MIN_RATIO:
+            return {}, (f"layout mismatch: only {good}/{len(checkable)} shape-checked zones "
+                        f"produced a well-formed value")
+
+    kept = {n: r for n, r in results.items()
+            if is_trustworthy_unattended(n, r["value"], r["confidence"], r["engine"])}
+    return kept, "" if kept else "no zone produced a trustworthy value"
 
 
 def needs_fallback(field_name: str, text: str, confidence: float, word_count: int) -> bool:
@@ -657,6 +736,13 @@ def merge_zone_fields(extracted_fields: list, job_id: str, document_type: str,
         return extracted_fields
     finally:
         conn.close()
+
+    # Nobody is watching an ingest, and a zone value replaces whatever the extractor found,
+    # so a wrong one is worse than none. A document_type can cover several physical layouts.
+    results, dropped_reason = filter_trustworthy(results, expected_fields=templates.keys())
+    if dropped_reason:
+        logger.info("zone merge skipped for %s (%s): %s", job_id, document_type, dropped_reason)
+        return extracted_fields
 
     merged = {f["name"]: f for f in extracted_fields}
     for field_name, r in results.items():
