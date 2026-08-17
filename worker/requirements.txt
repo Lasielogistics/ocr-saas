@@ -6,6 +6,9 @@ pdf2image>=1.17.0
 Pillow>=10.0.0
 opencv-python-headless>=4.10.0
 pydantic>=2.10.0
+# shared/ talks to local Postgres via psycopg2. shared/ is bind-mounted but its dependencies
+# are not, so leaving this out makes every task die importing shared.supabase_client.
+psycopg2-binary>=2.9.0
 supabase>=2.10.0
 httpx>=0.28.0
 python-dotenv>=1.0.0

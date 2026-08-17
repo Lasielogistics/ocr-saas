@@ -112,6 +112,13 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - CUSTOMER_CONFIG_PATH=/app/shared/customers.json
       - DATABASE_URL=postgresql://tms:tms_secret_password@tms-postgres:5432/tms_main
+      # Zone OCR: falls back to the local vision model when tesseract reads a crop badly.
+      - LEMONADE_API_BASE=${LEMONADE_API_BASE}
+      - LEMONADE_VISION_MODEL=${LEMONADE_VISION_MODEL:-Qwen3.5-4B-GGUF}
+      - TMS_TENANT_ID=${TMS_TENANT_ID:-00000000-0000-0000-0000-000000000001}
+      - OCR_ZONE_DPI=200
+    extra_hosts:
+      - "lemonade-server.ai:host-gateway"
     depends_on:
       - redis
       - postgres
@@ -129,6 +136,13 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - CUSTOMER_CONFIG_PATH=/app/shared/customers.json
       - DATABASE_URL=postgresql://tms:tms_secret_password@tms-postgres:5432/tms_main
+      # Zone OCR runs at ingest too, and in the backfill task.
+      - LEMONADE_API_BASE=${LEMONADE_API_BASE}
+      - LEMONADE_VISION_MODEL=${LEMONADE_VISION_MODEL:-Qwen3.5-4B-GGUF}
+      - TMS_TENANT_ID=${TMS_TENANT_ID:-00000000-0000-0000-0000-000000000001}
+      - OCR_ZONE_DPI=200
+    extra_hosts:
+      - "lemonade-server.ai:host-gateway"
     depends_on:
       - redis
       - postgres

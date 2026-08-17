@@ -5,6 +5,8 @@ WORKDIR /app
 # System dependencies
 RUN apt-get update && apt-get install -y \
     poppler-utils \
+    tesseract-ocr \
+    tesseract-ocr-eng \
     libpq-dev \
     curl \
     && rm -rf /var/lib/apt/lists/*

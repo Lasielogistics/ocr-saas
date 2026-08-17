@@ -1,0 +1,674 @@
+"""Zone OCR: read one rectangle of a document instead of the whole page.
+
+The review UI lets a human drag a box around a value and have just that region OCR'd. The
+box is remembered per (document_type, field_name) as a "zone template", so the next document
+of the same type gets its fields filled from the same coordinates.
+
+Coordinates are normalized fractions of the page (0..1, x/y at the top-left). The browser
+divides mouse pixels by the rendered canvas size, this module multiplies by the rasterized
+page size, and neither side has to know the other's scale or DPI.
+
+Lives in shared/ because it is bind-mounted into both tms-ocr-api and tms-ocr-worker, so the
+review endpoints, the ingest pipeline and the backfill task all run the same code, and tuning
+it needs a container restart rather than an image rebuild.
+
+Heavy imports (pytesseract, pdf2image, httpx) are deliberately function-local: importing this
+module must stay cheap enough that the worker can do it unconditionally.
+"""
+import functools
+import io
+import logging
+import math
+import os
+import re
+from pathlib import Path
+from typing import Optional
+
+logger = logging.getLogger(__name__)
+
+# Rasterization DPI. Matches worker/processor.py and shared/storage.py so that a zone drawn
+# in the review UI lands on the same pixels the pipeline would have OCR'd.
+RENDER_DPI = int(os.getenv("OCR_ZONE_DPI", "200"))
+
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "postgresql://tms:tms_secret_password@tms-postgres:5432/tms_main",
+)
+DEFAULT_TENANT_ID = os.getenv("TMS_TENANT_ID", "00000000-0000-0000-0000-000000000001")
+
+LEMONADE_API_BASE = os.getenv("LEMONADE_API_BASE", "http://172.17.0.1:8000/api/v1")
+LEMONADE_VISION_MODEL = os.getenv("LEMONADE_VISION_MODEL", "Qwen3.5-4B-GGUF")
+
+# The exact field vocabulary DOC_FIELDS renders in ui/ocr_review.html. Anything outside this
+# set is rejected before it reaches SQL.
+ALLOWED_ZONE_FIELDS = frozenset({
+    "container_number", "chassis_number", "seal_number", "terminal", "vessel_voyage",
+    "gate_in", "gate_out", "driver_name", "notes", "invoice_number", "amount", "date",
+    "time", "company", "receipt_number", "reference_number", "rate", "fuel_type",
+    "location", "weight", "load_number", "pickup_location", "delivery_location",
+    "appointment_date", "appointment_time", "yard_location",
+})
+
+# A zone is only meaningful for a type whose pages share a layout. "unknown" is the single
+# largest bucket in the corpus and holds documents of every shape; a template keyed on it
+# would be averaged noise applied to unrelated paperwork.
+BLOCKED_DOC_TYPES = frozenset({"", "unknown", "new"})
+
+DOC_TYPE_RE = re.compile(r"^[a-z0-9_]{1,64}$")
+
+# Human-readable names, used to tell the vision model what it is looking at.
+FIELD_LABELS = {
+    "container_number": "container number", "chassis_number": "chassis number",
+    "seal_number": "seal number", "terminal": "terminal name",
+    "vessel_voyage": "vessel and voyage", "gate_in": "gate-in timestamp",
+    "gate_out": "gate-out timestamp", "driver_name": "driver name", "notes": "notes",
+    "invoice_number": "invoice number", "amount": "dollar amount", "date": "date",
+    "time": "time of day", "company": "company name", "receipt_number": "receipt number",
+    "reference_number": "reference number", "rate": "rate", "fuel_type": "fuel type",
+    "location": "location", "weight": "weight", "load_number": "load number",
+    "pickup_location": "pickup location", "delivery_location": "delivery location",
+    "appointment_date": "appointment date", "appointment_time": "appointment time",
+    "yard_location": "yard location",
+}
+
+# Shape a correct value has. Used both to decide whether Tesseract's answer is plausible and
+# to score the vision model's answer. A field absent from this map has no format expectation.
+FIELD_PATTERNS = {
+    "container_number": re.compile(r"[A-Z]{4}\d{7}"),
+    "chassis_number": re.compile(r"[A-Z]{4}\d{6,7}"),
+    "amount": re.compile(r"\d"),
+    "rate": re.compile(r"\d"),
+    "weight": re.compile(r"\d"),
+    "date": re.compile(r"\d{1,4}[-/]\d{1,2}"),
+    "appointment_date": re.compile(r"\d{1,4}[-/]\d{1,2}"),
+    "time": re.compile(r"\d{1,2}:\d{2}"),
+    "appointment_time": re.compile(r"\d{1,2}:\d{2}"),
+    "gate_in": re.compile(r"\d"),
+    "gate_out": re.compile(r"\d"),
+}
+
+TESSERACT_MIN_CONFIDENCE = 0.70
+DEFAULT_LLM_BUDGET = 3
+
+
+class ZoneError(ValueError):
+    """Bad zone input. Callers turn this into a 422."""
+
+
+# --------------------------------------------------------------------------------------
+# Validation
+# --------------------------------------------------------------------------------------
+
+def validate_field_name(field_name: str) -> str:
+    if field_name not in ALLOWED_ZONE_FIELDS:
+        raise ZoneError(f"unknown field_name: {field_name!r}")
+    return field_name
+
+
+def validate_document_type(document_type: Optional[str]) -> str:
+    dt = (document_type or "").strip().lower()
+    if dt in BLOCKED_DOC_TYPES:
+        raise ZoneError(
+            f"zones are not kept for document_type {dt!r} - pick a specific type first"
+        )
+    if not DOC_TYPE_RE.match(dt):
+        raise ZoneError(f"invalid document_type: {document_type!r}")
+    return dt
+
+
+def validate_rect(rect: dict) -> dict:
+    try:
+        x, y = float(rect["x"]), float(rect["y"])
+        w, h = float(rect["w"]), float(rect["h"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ZoneError("rect must have numeric x, y, w, h") from exc
+    if not (w > 0 and h > 0):
+        raise ZoneError("rect width and height must be positive")
+    if x < 0 or y < 0 or x + w > 1.0001 or y + h > 1.0001:
+        raise ZoneError("rect must lie within the page (normalized 0..1)")
+    return {"x": x, "y": y, "w": w, "h": h}
+
+
+# --------------------------------------------------------------------------------------
+# Files and rasterization
+# --------------------------------------------------------------------------------------
+
+def resolve_document_path(job_id: str) -> Path:
+    """Find a job's file regardless of extension.
+
+    The original endpoint assumed ``{job_id}.pdf``, which 404s every document that was
+    uploaded as an image. Glob instead, preferring PDF when a job somehow has both.
+    """
+    from shared.storage import get_storage
+
+    if not re.match(r"^[A-Za-z0-9_.-]{1,128}$", job_id or ""):
+        raise ZoneError(f"invalid job_id: {job_id!r}")
+
+    storage = get_storage()
+    candidates: list[Path] = sorted(storage.processed_path.glob(f"{job_id}.*"))
+    if not candidates and storage.pending_path.is_dir():
+        for cust_dir in storage.pending_path.iterdir():
+            if cust_dir.is_dir():
+                candidates.extend(sorted(cust_dir.glob(f"{job_id}.*")))
+
+    if not candidates:
+        raise FileNotFoundError(f"no file on disk for job {job_id}")
+
+    candidates.sort(key=lambda p: (p.suffix.lower() != ".pdf", p.name))
+    return candidates[0]
+
+
+@functools.lru_cache(maxsize=4)
+def _render_page_cached(path_str: str, mtime_ns: int, page_number: int, dpi: int):
+    """Rasterize one page. Cached because applying N zones must not re-render N times."""
+    from PIL import Image
+
+    path = Path(path_str)
+    if path.suffix.lower() == ".pdf":
+        from pdf2image import convert_from_path
+
+        pages = convert_from_path(
+            str(path), dpi=dpi, first_page=page_number, last_page=page_number
+        )
+        if not pages:
+            raise ZoneError(f"page {page_number} not found in {path.name}")
+        return pages[0].convert("RGB")
+
+    return Image.open(str(path)).convert("RGB")
+
+
+def render_page(path: Path, page_number: int = 1, dpi: int = RENDER_DPI):
+    """Raw rasterized page.
+
+    Deliberately NOT run through ImagePreprocessor: its deskew rotates the whole image and
+    its resize downscales large scans, either of which silently invalidates every stored
+    coordinate. Enhancement happens on the crop instead.
+    """
+    return _render_page_cached(str(path), path.stat().st_mtime_ns, int(page_number), int(dpi))
+
+
+def crop_normalized(img, rect: dict, pad_frac: float = 0.02, min_pad_px: int = 4):
+    """Normalized rectangle -> cropped tile, with a little padding.
+
+    Padding is cheap insurance: Tesseract reads a character that touches the crop edge far
+    worse than it reads one with a couple of pixels of margin.
+    """
+    W, H = img.width, img.height
+    x0, y0 = rect["x"] * W, rect["y"] * H
+    x1, y1 = (rect["x"] + rect["w"]) * W, (rect["y"] + rect["h"]) * H
+
+    pad_x = max(min_pad_px, pad_frac * (x1 - x0))
+    pad_y = max(min_pad_px, pad_frac * (y1 - y0))
+
+    box = (
+        int(max(0, x0 - pad_x)), int(max(0, y0 - pad_y)),
+        int(min(W, x1 + pad_x)), int(min(H, y1 + pad_y)),
+    )
+    if box[2] <= box[0] or box[3] <= box[1]:
+        raise ZoneError("rect collapsed to an empty crop")
+    return img.crop(box), box
+
+
+def upscale_for_ocr(crop):
+    """Grayscale, upscale and autocontrast the tile.
+
+    Tesseract wants roughly 30px of x-height. Gate tickets scanned at 200 DPI give it half
+    that, and upscaling before recognition is the single largest accuracy win available here.
+    """
+    from PIL import Image, ImageOps
+
+    k = max(2, min(4, math.ceil(110 / max(1, crop.height))))
+    out = crop.resize((crop.width * k, crop.height * k), Image.LANCZOS)
+    return ImageOps.autocontrast(out.convert("L"))
+
+
+# --------------------------------------------------------------------------------------
+# Recognition
+# --------------------------------------------------------------------------------------
+
+def tesseract_region(crop, psm: int = 7) -> tuple[str, float, int]:
+    """OCR a tile and return (text, confidence, word_count).
+
+    Uses image_to_data rather than image_to_string specifically to get a real confidence.
+    The pipeline's existing 0.85 is a hardcoded constant, not a measurement.
+    """
+    import pytesseract
+    from pytesseract import Output
+
+    data = pytesseract.image_to_data(
+        crop, config=f"--psm {psm} -l eng", output_type=Output.DICT
+    )
+
+    words, confs = [], []
+    for text, conf in zip(data.get("text", []), data.get("conf", [])):
+        text = (text or "").strip()
+        try:
+            conf = float(conf)
+        except (TypeError, ValueError):
+            continue
+        # Tesseract emits -1 for boxes it found no text in.
+        if text and conf >= 0:
+            words.append(text)
+            confs.append(conf)
+
+    if not words:
+        return "", 0.0, 0
+    return " ".join(words), sum(confs) / len(confs) / 100.0, len(words)
+
+
+def needs_fallback(field_name: str, text: str, confidence: float, word_count: int) -> bool:
+    """Decide whether the vision model should get a second look at this tile."""
+    text = (text or "").strip()
+    if word_count == 0 or not text:
+        return True
+    if confidence < TESSERACT_MIN_CONFIDENCE:
+        return True
+    if len(text) < 2:
+        return True
+
+    alnum = sum(c.isalnum() for c in text)
+    if alnum / len(text) < 0.5:
+        return True
+
+    # The strongest signal available: a container number that does not look like a container
+    # number is wrong no matter how confident Tesseract was about the characters.
+    pattern = FIELD_PATTERNS.get(field_name)
+    if pattern and not pattern.search(text.upper()):
+        return True
+
+    return False
+
+
+def vision_llm_region(crop, field_name: str) -> tuple[str, float]:
+    """Ask the local vision model to read the tile.
+
+    Qwen3.5 is a reasoning model: without enable_thinking=false the entire token budget is
+    spent in reasoning_content and `content` comes back empty.
+
+    Never raises. If Lemonade is busy, cold, or down, the caller keeps the Tesseract answer.
+    """
+    import base64
+    import httpx
+
+    buf = io.BytesIO()
+    crop.convert("RGB").save(buf, format="JPEG", quality=95)
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+    label = FIELD_LABELS.get(field_name, field_name.replace("_", " "))
+    prompt = (
+        f"This is a cropped region of a shipping document. It contains the {label}. "
+        "Reply with ONLY the exact characters visible, no explanation and no added "
+        "punctuation. If nothing is readable reply NONE."
+    )
+
+    try:
+        resp = httpx.post(
+            f"{LEMONADE_API_BASE}/chat/completions",
+            timeout=20.0,
+            json={
+                "model": LEMONADE_VISION_MODEL,
+                "temperature": 0,
+                "max_tokens": 48,
+                "stream": False,
+                "chat_template_kwargs": {"enable_thinking": False},
+                "messages": [{
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {"type": "image_url",
+                         "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+                    ],
+                }],
+            },
+        )
+        resp.raise_for_status()
+        content = resp.json()["choices"][0]["message"].get("content") or ""
+    except Exception as exc:
+        logger.warning("vision fallback unavailable for %s: %s", field_name, exc)
+        return "", 0.0
+
+    text = content.strip().splitlines()[0].strip() if content.strip() else ""
+    text = text.strip().strip('"').rstrip(".")
+    if not text or text.upper() == "NONE":
+        return "", 0.0
+
+    pattern = FIELD_PATTERNS.get(field_name)
+    confidence = 0.90 if (pattern and pattern.search(text.upper())) else 0.75
+    return text, confidence
+
+
+def normalize_value(field_name: str, text: str) -> str:
+    """Tidy a raw reading into something worth putting in the form."""
+    value = re.sub(r"\s+", " ", (text or "").strip())
+    if not value:
+        return ""
+
+    # Crops often catch the printed caption alongside the value.
+    value = re.sub(r"^[A-Za-z ./#]{2,24}\s*[:#]\s*", "", value).strip()
+    # And when the caption sits just outside the box, its separator is still inside it.
+    value = value.lstrip(":#|-–— \t").rstrip(":#|,; \t")
+
+    if field_name in ("container_number", "chassis_number", "seal_number"):
+        value = value.upper().replace(" ", "").replace("-", "")
+        value = _fix_iso6346(field_name, value)
+
+    return value
+
+
+def _fix_iso6346(field_name: str, value: str) -> str:
+    """Repair the classic OCR confusions in a container/chassis number.
+
+    Only applied when it actually turns a non-matching string into a matching one, so a
+    genuinely odd value is never mangled into a plausible-looking wrong one.
+    """
+    pattern = FIELD_PATTERNS.get(field_name)
+    if not pattern or pattern.search(value) or len(value) < 11:
+        return value
+
+    letters = {"0": "O", "1": "I", "5": "S", "8": "B"}
+    digits = {"O": "0", "Q": "0", "I": "1", "L": "1", "S": "5", "B": "8", "Z": "2"}
+
+    head = "".join(letters.get(c, c) for c in value[:4])
+    tail = "".join(digits.get(c, c) for c in value[4:11])
+    candidate = head + tail + value[11:]
+
+    return candidate if pattern.search(candidate) else value
+
+
+def _psm_for(field_name: str) -> int:
+    # Everything except free-text notes is a single line; PSM 3 (the Tesseract default) tries
+    # to find a page layout inside a 40-pixel strip and does badly.
+    return 6 if field_name == "notes" else 7
+
+
+def _read_tile(img, rect: dict, field_name: str, allow_llm: bool) -> dict:
+    crop, box = crop_normalized(img, rect)
+    prepared = upscale_for_ocr(crop)
+
+    text, conf, words = tesseract_region(prepared, _psm_for(field_name))
+    engine = "tesseract"
+
+    if allow_llm and needs_fallback(field_name, text, conf, words):
+        llm_text, llm_conf = vision_llm_region(crop, field_name)
+        if llm_text:
+            text, conf, engine = llm_text, llm_conf, "vision_llm"
+        else:
+            engine = "tesseract_low"
+    elif not allow_llm and needs_fallback(field_name, text, conf, words):
+        engine = "tesseract_low"
+
+    value = normalize_value(field_name, text)
+    if not value:
+        engine = "none"
+        conf = 0.0
+
+    return {
+        "field_name": field_name,
+        "value": value,
+        "raw_text": text,
+        "confidence": round(conf, 4),
+        "engine": engine,
+        "rect": rect,
+        "crop_px": {"x0": box[0], "y0": box[1], "x1": box[2], "y1": box[3]},
+    }
+
+
+def ocr_region(job_id: str, field_name: str, rect: dict, page_number: int = 1,
+               allow_llm: bool = True) -> dict:
+    """Read a single rectangle of one document."""
+    validate_field_name(field_name)
+    rect = validate_rect(rect)
+    img = render_page(resolve_document_path(job_id), page_number)
+    result = _read_tile(img, rect, field_name, allow_llm)
+    result["page_number"] = page_number
+    result["page_width_pt"] = img.width / (RENDER_DPI / 72.0)
+    result["page_height_pt"] = img.height / (RENDER_DPI / 72.0)
+    return result
+
+
+def ocr_regions(job_id: str, rects: dict, page_number: int = 1,
+                llm_budget: int = DEFAULT_LLM_BUDGET) -> dict:
+    """Read several rectangles of one document in a single page render.
+
+    Tesseract runs for every field first, then the vision model is offered only to the worst
+    offenders. Lemonade keeps one model loaded, so vision calls serialize; without a budget a
+    document type with six stale templates would take twenty seconds to open.
+    """
+    img = render_page(resolve_document_path(job_id), page_number)
+
+    results: dict[str, dict] = {}
+    for field_name, rect in rects.items():
+        validate_field_name(field_name)
+        try:
+            results[field_name] = _read_tile(img, validate_rect(rect), field_name,
+                                             allow_llm=False)
+        except ZoneError as exc:
+            logger.warning("skipping zone %s on %s: %s", field_name, job_id, exc)
+
+    if llm_budget > 0:
+        weak = [name for name, r in results.items() if r["engine"] in ("tesseract_low", "none")]
+        # Weakest first, so a limited budget is spent where it can help most.
+        weak.sort(key=lambda n: results[n]["confidence"])
+        for field_name in weak[:llm_budget]:
+            crop, _ = crop_normalized(img, results[field_name]["rect"])
+            text, conf = vision_llm_region(crop, field_name)
+            value = normalize_value(field_name, text)
+            if value:
+                results[field_name].update(
+                    value=value, raw_text=text, confidence=round(conf, 4), engine="vision_llm"
+                )
+
+    for r in results.values():
+        r["page_number"] = page_number
+
+    return results
+
+
+# --------------------------------------------------------------------------------------
+# Persistence
+# --------------------------------------------------------------------------------------
+
+def get_conn():
+    """A plain psycopg2 connection.
+
+    Not shared.db_client: TableQuery interpolates values into SQL as strings, and this module
+    handles user-supplied field names. Not shared.auth.get_db either, since importing that
+    module pulls in bcrypt/passlib, which the ocr_api image does not have.
+    """
+    import psycopg2
+
+    return psycopg2.connect(DATABASE_URL)
+
+
+def tenant_for_job(conn, job_id: str) -> str:
+    with conn.cursor() as cur:
+        cur.execute("SELECT tenant_id FROM ocr_documents WHERE job_id = %s", (job_id,))
+        row = cur.fetchone()
+    return str(row[0]) if row and row[0] else DEFAULT_TENANT_ID
+
+
+def document_type_for_job(conn, job_id: str) -> Optional[str]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT document_type FROM ocr_documents WHERE job_id = %s", (job_id,))
+        row = cur.fetchone()
+    return row[0] if row else None
+
+
+def load_templates(conn, tenant_id: str, document_type: str, page_number: int = 1) -> dict:
+    """Zone templates for a document type, as {field_name: {x, y, w, h, sample_count, ...}}."""
+    document_type = validate_document_type(document_type)
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT field_name, x, y, w, h, sample_count, updated_at
+              FROM ocr_zone_templates
+             WHERE tenant_id = %s AND document_type = %s AND page_number = %s
+             ORDER BY field_name
+            """,
+            (tenant_id, document_type, page_number),
+        )
+        rows = cur.fetchall()
+
+    return {
+        r[0]: {
+            "x": r[1], "y": r[2], "w": r[3], "h": r[4],
+            "sample_count": r[5],
+            "updated_at": r[6].isoformat() if r[6] else None,
+        }
+        for r in rows
+    }
+
+
+# How many recent samples the template is derived from. Long enough to be stable against one
+# careless drag, short enough that a genuine form redesign works its way in.
+TEMPLATE_WINDOW = 20
+# Templates are grown past the drawn median on purpose. A box that is slightly too big picks
+# up a neighbouring word, which the field pattern usually rejects; a box that is slightly too
+# small truncates the value silently, and nothing downstream can tell.
+TEMPLATE_GROW = 1.15
+
+
+def recompute_template(conn, tenant_id: str, document_type: str, field_name: str,
+                       page_number: int = 1,
+                       page_size_pt: Optional[tuple] = None) -> Optional[dict]:
+    """Rebuild one template from its sample log.
+
+    The template table is a cache, never authoritative state: recomputing from scratch means
+    a change to this rule can be replayed over the whole corpus, which an incrementally
+    updated average could never be.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            WITH recent AS (
+                SELECT x, y, w, h
+                  FROM ocr_zone_samples
+                 WHERE tenant_id = %s AND document_type = %s AND field_name = %s
+                   AND page_number = %s AND deleted_at IS NULL
+                 ORDER BY created_at DESC
+                 LIMIT %s
+            )
+            SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY x + w / 2.0),
+                   percentile_cont(0.5) WITHIN GROUP (ORDER BY y + h / 2.0),
+                   percentile_cont(0.9) WITHIN GROUP (ORDER BY w),
+                   percentile_cont(0.9) WITHIN GROUP (ORDER BY h),
+                   max(w), max(h), count(*)
+              FROM recent
+            """,
+            (tenant_id, document_type, field_name, page_number, TEMPLATE_WINDOW),
+        )
+        cx, cy, pw, ph, mw, mh, n = cur.fetchone()
+
+        if not n:
+            cur.execute(
+                """
+                DELETE FROM ocr_zone_templates
+                 WHERE tenant_id = %s AND document_type = %s
+                   AND field_name = %s AND page_number = %s
+                """,
+                (tenant_id, document_type, field_name, page_number),
+            )
+            return None
+
+        # Below a handful of samples the percentile is meaningless, so take the widest seen.
+        w = float(mw if n < 5 else pw) * TEMPLATE_GROW
+        h = float(mh if n < 5 else ph) * TEMPLATE_GROW
+        x = min(max(float(cx) - w / 2.0, 0.0), 1.0)
+        y = min(max(float(cy) - h / 2.0, 0.0), 1.0)
+        w = min(w, 1.0 - x)
+        h = min(h, 1.0 - y)
+
+        page_w, page_h = page_size_pt if page_size_pt else (None, None)
+        cur.execute(
+            """
+            INSERT INTO ocr_zone_templates
+                   (tenant_id, document_type, field_name, page_number,
+                    x, y, w, h, page_width_pt, page_height_pt, sample_count)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (tenant_id, document_type, field_name, page_number)
+            DO UPDATE SET x = EXCLUDED.x, y = EXCLUDED.y,
+                          w = EXCLUDED.w, h = EXCLUDED.h,
+                          sample_count = EXCLUDED.sample_count,
+                          page_width_pt  = COALESCE(EXCLUDED.page_width_pt,
+                                                    ocr_zone_templates.page_width_pt),
+                          page_height_pt = COALESCE(EXCLUDED.page_height_pt,
+                                                    ocr_zone_templates.page_height_pt)
+            """,
+            (tenant_id, document_type, field_name, page_number,
+             x, y, w, h, page_w, page_h, n),
+        )
+
+    return {"x": x, "y": y, "w": w, "h": h, "sample_count": n}
+
+
+def record_sample(conn, tenant_id: str, document_type: str, field_name: str, job_id: str,
+                  rect: dict, page_number: int = 1, ocr_text: Optional[str] = None,
+                  engine: Optional[str] = None,
+                  confidence: Optional[float] = None) -> str:
+    """Log one human-drawn rectangle. Only ever called for boxes a person actually dragged."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO ocr_zone_samples
+                   (tenant_id, document_type, field_name, page_number, job_id,
+                    x, y, w, h, ocr_text, engine, confidence, source)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'user_draw')
+            RETURNING id
+            """,
+            (tenant_id, document_type, field_name, page_number, job_id,
+             rect["x"], rect["y"], rect["w"], rect["h"], ocr_text, engine, confidence),
+        )
+        return str(cur.fetchone()[0])
+
+
+def merge_zone_fields(extracted_fields: list, job_id: str, document_type: str,
+                      file_path: Optional[str] = None) -> list:
+    """Ingest hook: overlay zone readings on the regex extractor's output.
+
+    Called from worker/tasks.py once the document has been classified. Zone values win for
+    fields they cover, because a rectangle a human placed on this exact layout beats a regex
+    sweeping the whole page; regex-only fields are left untouched.
+
+    Never raises - a zone problem must not fail an otherwise good OCR job.
+    """
+    try:
+        document_type = validate_document_type(document_type)
+    except ZoneError:
+        return extracted_fields
+
+    try:
+        conn = get_conn()
+    except Exception as exc:
+        logger.warning("zone merge skipped for %s: no database (%s)", job_id, exc)
+        return extracted_fields
+
+    try:
+        tenant_id = tenant_for_job(conn, job_id)
+        templates = load_templates(conn, tenant_id, document_type)
+        if not templates:
+            return extracted_fields
+
+        rects = {name: {k: t[k] for k in ("x", "y", "w", "h")}
+                 for name, t in templates.items()}
+        # Vision is left on here: ingest is not blocking a human, and it runs once per doc.
+        results = ocr_regions(job_id, rects, page_number=1)
+    except Exception as exc:
+        logger.warning("zone merge failed for %s: %s", job_id, exc)
+        return extracted_fields
+    finally:
+        conn.close()
+
+    merged = {f["name"]: f for f in extracted_fields}
+    for field_name, r in results.items():
+        if not r["value"]:
+            continue
+        merged[field_name] = {
+            "name": field_name,
+            "value": r["value"],
+            "confidence": r["confidence"],
+            "page": r.get("page_number", 1),
+            "bbox": {**r["rect"], "unit": "page_fraction",
+                     "source": "zone_template", "engine": r["engine"]},
+        }
+
+    return list(merged.values())

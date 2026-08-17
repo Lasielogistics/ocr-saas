@@ -1,4 +1,5 @@
 """OCR processing tasks for Celery worker."""
+import json
 import logging
 import os
 import sys
@@ -70,9 +71,20 @@ def process_document(self, job_id: str, customer_id: str, file_path: str) -> dic
         processor = OCRProcessor()
         result = processor.process(job_id, file_path)
 
-        # Update with results
+        # Overlay zone readings on the regex extractor's output. For a document type someone
+        # has drawn boxes for, a rectangle placed on this exact layout beats a regex sweeping
+        # the whole page; fields with no zone are left as the extractor found them.
+        from shared.zone_ocr import merge_zone_fields
+        result["extracted_fields"] = merge_zone_fields(
+            result["extracted_fields"], job_id, result["document_type"], file_path
+        )
+
+        # Update with results.
+        # "ocr" not "completed": the ocr_documents status CHECK constraint accepts
+        # pending/queued/processing/ocr/verified/failed/review, and a document is not
+        # complete until a human has reviewed it anyway.
         update_data = {
-            "status": "completed",
+            "status": "ocr",
             "document_type": result["document_type"],
             "ocr_text": result["ocr_text"],
             "page_count": result["page_count"],
@@ -122,6 +134,216 @@ def process_document(self, job_id: str, customer_id: str, file_path: str) -> dic
         storage.move_to_review(file_path, job_id, "failed")
 
         raise
+
+
+@celery_app.task(name="tasks.backfill_zones")
+def backfill_zones(run_id: str) -> dict:
+    """Apply a document type's zone templates across every document already in the queue.
+
+    The review UI only ever sees one document at a time, so a template proved on one gate
+    ticket does nothing for the thousand already waiting. This walks them.
+
+    Vision fallback is off by default: Lemonade keeps a single model loaded and this worker
+    runs two processes, so escalating every weak crop would serialize the whole run into
+    hours. Tesseract-only is roughly a second per document.
+
+    Resumable via last_job_id, and cancellable between documents.
+    """
+    from shared.zone_ocr import get_conn, load_templates, ocr_regions
+
+    conn = get_conn()
+    processed = fields_written = skipped = 0
+
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT tenant_id, document_type, options, processed, fields_written,
+                       last_job_id, status
+                  FROM ocr_zone_backfill_runs WHERE id = %s
+                """,
+                (run_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                logger.warning("backfill run %s not found", run_id)
+                return {"run_id": run_id, "status": "missing"}
+
+            tenant_id, document_type, options, processed, fields_written, last_job_id, status = row
+            if status == "cancelled":
+                return {"run_id": run_id, "status": "cancelled"}
+
+            cur.execute(
+                """
+                UPDATE ocr_zone_backfill_runs
+                   SET status = 'running', started_at = COALESCE(started_at, now())
+                 WHERE id = %s
+                """,
+                (run_id,),
+            )
+        conn.commit()
+
+        options = options or {}
+        use_vision = bool(options.get("use_vision"))
+        only_empty = options.get("only_empty", True)
+        limit = options.get("limit")
+        # A bulk write has no human watching it, so it must be conservative. A document type
+        # can cover more than one physical layout, and a template aimed at the wrong one
+        # still reads *something* - writing that into the review queue is worse than leaving
+        # the field empty. Only confident readings that satisfied the field's expected shape
+        # (which is what engine == "tesseract"/"vision_llm" already means) are kept.
+        min_confidence = float(options.get("min_confidence", 0.75))
+        # A template proved on one document is not proof it fits the rest of the type, and a
+        # type can span several physical layouts. Dry run reports exactly what would be
+        # written, and samples it, so the fit can be judged before touching 1300 records.
+        dry_run = bool(options.get("dry_run"))
+        preview = []
+
+        templates = load_templates(conn, str(tenant_id), document_type)
+        if not templates:
+            raise RuntimeError(f"no zone templates for {document_type}")
+        rects = {n: {k: t[k] for k in ("x", "y", "w", "h")} for n, t in templates.items()}
+
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, job_id FROM ocr_documents
+                 WHERE tenant_id = %s AND document_type = %s
+                   AND (%s IS NULL OR created_at > (
+                        SELECT created_at FROM ocr_documents WHERE job_id = %s))
+                 ORDER BY created_at
+                """,
+                (tenant_id, document_type, last_job_id, last_job_id),
+            )
+            docs = cur.fetchall()
+        if limit:
+            docs = docs[:max(0, int(limit) - processed)]
+
+        for doc_id, job_id in docs:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT status FROM ocr_zone_backfill_runs WHERE id = %s", (run_id,)
+                )
+                if (cur.fetchone() or ["cancelled"])[0] == "cancelled":
+                    logger.info("backfill %s cancelled after %s documents", run_id, processed)
+                    return {"run_id": run_id, "status": "cancelled", "processed": processed}
+
+            try:
+                results = ocr_regions(
+                    job_id, rects, page_number=1,
+                    llm_budget=(3 if use_vision else 0),
+                )
+            except Exception as exc:
+                logger.warning("backfill: skipping %s: %s", job_id, exc)
+                results = {}
+
+            with conn.cursor() as cur:
+                if only_empty:
+                    cur.execute(
+                        """
+                        SELECT field_name FROM ocr_extracted_fields
+                         WHERE document_id = %s
+                           AND field_value IS NOT NULL AND field_value <> ''
+                        """,
+                        (doc_id,),
+                    )
+                    taken = {r[0] for r in cur.fetchall()}
+                else:
+                    taken = set()
+
+                for field_name, r in results.items():
+                    if not r["value"] or field_name in taken:
+                        continue
+                    if r["engine"] not in ("tesseract", "vision_llm"):
+                        skipped += 1
+                        continue
+                    if r["confidence"] < min_confidence:
+                        skipped += 1
+                        continue
+
+                    fields_written += 1
+                    if dry_run:
+                        if len(preview) < 40:
+                            preview.append({"job_id": job_id, "field": field_name,
+                                            "value": r["value"][:80],
+                                            "confidence": r["confidence"],
+                                            "engine": r["engine"]})
+                        continue
+
+                    # Scoped to this one field rather than the wholesale delete the save
+                    # endpoints do, so a backfill cannot wipe unrelated extractions.
+                    cur.execute(
+                        "DELETE FROM ocr_extracted_fields WHERE document_id = %s AND field_name = %s",
+                        (doc_id, field_name),
+                    )
+                    cur.execute(
+                        """
+                        INSERT INTO ocr_extracted_fields
+                               (document_id, field_name, field_value, confidence,
+                                page_number, bbox)
+                        VALUES (%s, %s, %s, %s, %s, %s::jsonb)
+                        """,
+                        (doc_id, field_name, r["value"], r["confidence"], 1,
+                         json.dumps({
+                             **r["rect"], "unit": "page_fraction",
+                             "source": "zone_backfill", "engine": r["engine"],
+                         })),
+                    )
+
+            processed += 1
+            # Checkpoint periodically rather than per document: the progress bar does not
+            # need to be exact, but a killed run does need somewhere to restart from.
+            if processed % 10 == 0:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        UPDATE ocr_zone_backfill_runs
+                           SET processed = %s, fields_written = %s, last_job_id = %s
+                         WHERE id = %s
+                        """,
+                        (processed, fields_written, job_id, run_id),
+                    )
+                conn.commit()
+
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE ocr_zone_backfill_runs
+                   SET status = 'done', processed = %s, fields_written = %s,
+                       finished_at = now(),
+                       options = options || %s::jsonb
+                 WHERE id = %s AND status <> 'cancelled'
+                """,
+                (processed, fields_written,
+                 json.dumps({"skipped_low_confidence": skipped, "preview": preview}),
+                 run_id),
+            )
+        conn.commit()
+        logger.info("backfill %s done: %s docs, %s fields written, %s low-confidence readings skipped",
+                    run_id, processed, fields_written, skipped)
+        return {"run_id": run_id, "status": "done", "processed": processed,
+                "fields_written": fields_written, "skipped_low_confidence": skipped}
+
+    except Exception as exc:
+        logger.error("backfill %s failed: %s", run_id, exc)
+        try:
+            conn.rollback()
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE ocr_zone_backfill_runs
+                       SET status = 'failed', error = %s, processed = %s,
+                           fields_written = %s, finished_at = now()
+                     WHERE id = %s
+                    """,
+                    (str(exc)[:2000], processed, fields_written, run_id),
+                )
+            conn.commit()
+        except Exception:
+            pass
+        raise
+    finally:
+        conn.close()
 
 
 def get_document_id(supabase, job_id: str) -> str:

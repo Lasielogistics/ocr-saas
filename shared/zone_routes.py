@@ -1,0 +1,478 @@
+"""HTTP surface for zone OCR.
+
+Registered onto the ocr_api app by two lines in ocr_api/api/main.py. The route bodies live
+here, in the bind-mounted shared/ directory, rather than in the baked image: that way the
+image is rebuilt once (to add tesseract) and every subsequent change to this feature ships
+with `docker restart tms-ocr-api`.
+
+Every handler is a plain `def`, not `async def`. Tesseract and the call to Lemonade both
+block, and inside an async handler they would stall the whole event loop - including the
+document list the reviewer is scrolling. Plain `def` puts them on FastAPI's threadpool.
+"""
+import json
+import logging
+import time
+from typing import Optional
+
+from fastapi import Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from shared import zone_ocr
+from shared.zone_ocr import (
+    ZoneError,
+    get_conn,
+    load_templates,
+    ocr_region,
+    ocr_regions,
+    recompute_template,
+    record_sample,
+    tenant_for_job,
+    validate_document_type,
+    validate_field_name,
+    validate_rect,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class Rect(BaseModel):
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class OcrRegionRequest(BaseModel):
+    field_name: str
+    rect: Rect
+    document_type: Optional[str] = None
+    page_number: int = 1
+    save_sample: bool = True
+
+
+class ApplyZonesRequest(BaseModel):
+    document_type: Optional[str] = None
+    page_number: int = 1
+    fields: Optional[list[str]] = None
+    llm_budget: int = zone_ocr.DEFAULT_LLM_BUDGET
+
+
+class SaveZoneRequest(BaseModel):
+    document_type: str
+    field_name: str
+    rect: Rect
+    job_id: Optional[str] = None
+    page_number: int = 1
+    ocr_text: Optional[str] = None
+    engine: Optional[str] = None
+    confidence: Optional[float] = None
+
+
+class FinalizeRequest(BaseModel):
+    values: dict
+
+
+class BackfillRequest(BaseModel):
+    use_vision: bool = False
+    only_empty: bool = True
+    limit: Optional[int] = Field(default=None, ge=1, le=5000)
+    # Floor for an unattended write. A document type can span several physical layouts, and
+    # a template aimed at the wrong one still reads something; a junk value in the review
+    # queue costs more than an empty field.
+    min_confidence: float = Field(default=0.75, ge=0.0, le=1.0)
+    # Report what would be written, without writing it.
+    dry_run: bool = False
+
+
+def register_zone_routes(app, get_current_customer):
+    """Attach every zone endpoint to `app`."""
+
+    def _resolve_doc_type(conn, job_id: str, supplied: Optional[str]) -> str:
+        """Prefer what the reviewer currently has selected over what the DB still says."""
+        candidate = supplied or zone_ocr.document_type_for_job(conn, job_id)
+        return validate_document_type(candidate)
+
+    # ---------------------------------------------------------------- read one rectangle
+
+    @app.post("/api/v1/documents/{job_id}/ocr-region")
+    def ocr_region_endpoint(
+        job_id: str,
+        request: OcrRegionRequest,
+        customer_id: str = Depends(get_current_customer),
+    ):
+        """OCR one rectangle and remember it as training signal for this document type."""
+        started = time.monotonic()
+        try:
+            field_name = validate_field_name(request.field_name)
+            rect = validate_rect(request.rect.model_dump())
+            result = ocr_region(job_id, field_name, rect, request.page_number)
+        except ZoneError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+        # Reading a box always works. Saving it as a reusable template needs a real document
+        # type, so those two outcomes are reported separately rather than failing the read.
+        sample_id, template, template_note = None, None, None
+        if request.save_sample:
+            # A failure to record training signal must not lose the reading the user is
+            # waiting for, so this is best-effort.
+            conn = None
+            try:
+                conn = get_conn()
+                document_type = _resolve_doc_type(conn, job_id, request.document_type)
+                tenant_id = tenant_for_job(conn, job_id)
+                sample_id = record_sample(
+                    conn, tenant_id, document_type, field_name, job_id, rect,
+                    request.page_number, result["raw_text"], result["engine"],
+                    result["confidence"],
+                )
+                template = recompute_template(
+                    conn, tenant_id, document_type, field_name, request.page_number,
+                    (result["page_width_pt"], result["page_height_pt"]),
+                )
+                conn.commit()
+            except ZoneError as exc:
+                # An unsaveable doc type (e.g. still "unknown") is not a failed read.
+                template_note = str(exc)
+                logger.info("zone not saved for %s/%s: %s", job_id, field_name, exc)
+            except Exception as exc:
+                template_note = "could not be saved"
+                logger.warning("zone sample not saved for %s: %s", job_id, exc)
+                if conn:
+                    conn.rollback()
+            finally:
+                if conn:
+                    conn.close()
+
+        result["sample_id"] = sample_id
+        result["template"] = template
+        result["template_saved"] = template is not None
+        result["template_note"] = template_note
+        result["elapsed_ms"] = int((time.monotonic() - started) * 1000)
+        return result
+
+    # ------------------------------------------------------------- read every known zone
+
+    @app.post("/api/v1/documents/{job_id}/apply-zones")
+    def apply_zones_endpoint(
+        job_id: str,
+        request: ApplyZonesRequest,
+        customer_id: str = Depends(get_current_customer),
+    ):
+        """Read every template zone for this document type in a single page render.
+
+        Deliberately side-effect free: nothing is written, so the UI can call this on every
+        modal open and every document-type change without worrying about racing a save.
+        """
+        started = time.monotonic()
+        conn = None
+        try:
+            conn = get_conn()
+            document_type = _resolve_doc_type(conn, job_id, request.document_type)
+            tenant_id = tenant_for_job(conn, job_id)
+            templates = load_templates(conn, tenant_id, document_type, request.page_number)
+        except ZoneError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        finally:
+            if conn:
+                conn.close()
+
+        if request.fields:
+            wanted = set(request.fields)
+            templates = {k: v for k, v in templates.items() if k in wanted}
+
+        if not templates:
+            return {"document_type": document_type, "page_number": request.page_number,
+                    "results": {}, "elapsed_ms": 0}
+
+        rects = {name: {k: t[k] for k in ("x", "y", "w", "h")}
+                 for name, t in templates.items()}
+        try:
+            results = ocr_regions(job_id, rects, request.page_number, request.llm_budget)
+        except ZoneError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+        for name, r in results.items():
+            r["sample_count"] = templates[name]["sample_count"]
+
+        return {
+            "document_type": document_type,
+            "page_number": request.page_number,
+            "results": results,
+            "elapsed_ms": int((time.monotonic() - started) * 1000),
+        }
+
+    # ----------------------------------------------------------------------- template CRUD
+
+    @app.get("/api/v1/zones/{document_type}")
+    def list_zones(document_type: str, page_number: int = 1,
+                   customer_id: str = Depends(get_current_customer)):
+        """Template rectangles for a document type, for drawing the overlay."""
+        conn = None
+        try:
+            document_type = validate_document_type(document_type)
+            conn = get_conn()
+            templates = load_templates(conn, zone_ocr.DEFAULT_TENANT_ID,
+                                       document_type, page_number)
+        except ZoneError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        finally:
+            if conn:
+                conn.close()
+
+        return {
+            "document_type": document_type,
+            "page_number": page_number,
+            "zones": [{"field_name": name, **t} for name, t in templates.items()],
+        }
+
+    @app.post("/api/v1/zones")
+    def save_zone(request: SaveZoneRequest,
+                  customer_id: str = Depends(get_current_customer)):
+        """Record a rectangle and recompute its template. For seeding and scripted import."""
+        conn = None
+        try:
+            document_type = validate_document_type(request.document_type)
+            field_name = validate_field_name(request.field_name)
+            rect = validate_rect(request.rect.model_dump())
+
+            conn = get_conn()
+            tenant_id = (tenant_for_job(conn, request.job_id) if request.job_id
+                         else zone_ocr.DEFAULT_TENANT_ID)
+            sample_id = record_sample(
+                conn, tenant_id, document_type, field_name, request.job_id, rect,
+                request.page_number, request.ocr_text, request.engine, request.confidence,
+            )
+            template = recompute_template(conn, tenant_id, document_type, field_name,
+                                          request.page_number)
+            conn.commit()
+        except ZoneError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        finally:
+            if conn:
+                conn.close()
+
+        return {"success": True, "sample_id": sample_id, "template": template}
+
+    @app.delete("/api/v1/zones/{document_type}/{field_name}")
+    def delete_zone(document_type: str, field_name: str, page_number: int = 1,
+                    customer_id: str = Depends(get_current_customer)):
+        """Forget a zone.
+
+        Samples are soft-deleted as well as the template, otherwise the next recompute would
+        rebuild the very thing the user just cleared.
+        """
+        conn = None
+        try:
+            document_type = validate_document_type(document_type)
+            field_name = validate_field_name(field_name)
+
+            conn = get_conn()
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE ocr_zone_samples SET deleted_at = now()
+                     WHERE tenant_id = %s AND document_type = %s
+                       AND field_name = %s AND page_number = %s AND deleted_at IS NULL
+                    """,
+                    (zone_ocr.DEFAULT_TENANT_ID, document_type, field_name, page_number),
+                )
+                archived = cur.rowcount
+                cur.execute(
+                    """
+                    DELETE FROM ocr_zone_templates
+                     WHERE tenant_id = %s AND document_type = %s
+                       AND field_name = %s AND page_number = %s
+                    """,
+                    (zone_ocr.DEFAULT_TENANT_ID, document_type, field_name, page_number),
+                )
+                deleted = cur.rowcount
+            conn.commit()
+        except ZoneError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        finally:
+            if conn:
+                conn.close()
+
+        return {"success": True, "deleted_template": bool(deleted),
+                "archived_samples": archived}
+
+    # -------------------------------------------------------------- per-document overlay
+
+    @app.get("/api/v1/documents/{job_id}/zones")
+    def document_zones(job_id: str, customer_id: str = Depends(get_current_customer)):
+        """The rectangles actually drawn on THIS document, newest per field."""
+        conn = None
+        try:
+            conn = get_conn()
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT DISTINCT ON (field_name)
+                           field_name, x, y, w, h, page_number, ocr_text, engine, confidence
+                      FROM ocr_zone_samples
+                     WHERE job_id = %s AND deleted_at IS NULL
+                     ORDER BY field_name, created_at DESC
+                    """,
+                    (job_id,),
+                )
+                rows = cur.fetchall()
+        finally:
+            if conn:
+                conn.close()
+
+        return {"job_id": job_id, "zones": [
+            {"field_name": r[0], "x": r[1], "y": r[2], "w": r[3], "h": r[4],
+             "page_number": r[5], "ocr_text": r[6], "engine": r[7], "confidence": r[8]}
+            for r in rows
+        ]}
+
+    @app.post("/api/v1/documents/{job_id}/zone-samples/finalize")
+    def finalize_samples(job_id: str, request: FinalizeRequest,
+                         customer_id: str = Depends(get_current_customer)):
+        """Record what the human actually kept for each drawn box.
+
+        Called just before the document is saved. This is what later lets the training corpus
+        be filtered down to the readings a person accepted rather than merely saw.
+        """
+        conn = None
+        updated = 0
+        try:
+            conn = get_conn()
+            with conn.cursor() as cur:
+                for field_name, value in (request.values or {}).items():
+                    if field_name not in zone_ocr.ALLOWED_ZONE_FIELDS:
+                        continue
+                    cur.execute(
+                        """
+                        UPDATE ocr_zone_samples SET final_value = %s
+                         WHERE job_id = %s AND field_name = %s AND deleted_at IS NULL
+                        """,
+                        (value, job_id, field_name),
+                    )
+                    updated += cur.rowcount
+            conn.commit()
+        finally:
+            if conn:
+                conn.close()
+
+        return {"success": True, "updated": updated}
+
+    # ------------------------------------------------------------------------- backfill
+
+    @app.post("/api/v1/zones/{document_type}/backfill")
+    def start_backfill(document_type: str, request: BackfillRequest,
+                       customer_id: str = Depends(get_current_customer)):
+        """Apply this type's templates across every document already in the queue."""
+        conn = None
+        try:
+            document_type = validate_document_type(document_type)
+            conn = get_conn()
+
+            templates = load_templates(conn, zone_ocr.DEFAULT_TENANT_ID, document_type)
+            if not templates:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"no zone templates defined for {document_type}",
+                )
+
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT count(*) FROM ocr_documents
+                     WHERE tenant_id = %s AND document_type = %s
+                    """,
+                    (zone_ocr.DEFAULT_TENANT_ID, document_type),
+                )
+                total = cur.fetchone()[0]
+                if request.limit:
+                    total = min(total, request.limit)
+
+                cur.execute(
+                    """
+                    INSERT INTO ocr_zone_backfill_runs
+                           (tenant_id, document_type, status, total, options)
+                    VALUES (%s, %s, 'queued', %s, %s::jsonb)
+                    RETURNING id
+                    """,
+                    (zone_ocr.DEFAULT_TENANT_ID, document_type, total,
+                     json.dumps({
+                         "use_vision": request.use_vision,
+                         "only_empty": request.only_empty,
+                         "limit": request.limit,
+                         "min_confidence": request.min_confidence,
+                         "dry_run": request.dry_run,
+                     })),
+                )
+                run_id = str(cur.fetchone()[0])
+            conn.commit()
+        except ZoneError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        finally:
+            if conn:
+                conn.close()
+
+        from api.celery_app import celery_app
+        celery_app.send_task("tasks.backfill_zones", args=[run_id])
+
+        return {"run_id": run_id, "total": total, "document_type": document_type}
+
+    @app.get("/api/v1/zones/backfill/{run_id}")
+    def backfill_status(run_id: str, customer_id: str = Depends(get_current_customer)):
+        conn = None
+        try:
+            conn = get_conn()
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT document_type, status, total, processed, fields_written,
+                           error, started_at, finished_at, options
+                      FROM ocr_zone_backfill_runs WHERE id = %s
+                    """,
+                    (run_id,),
+                )
+                row = cur.fetchone()
+        finally:
+            if conn:
+                conn.close()
+
+        if not row:
+            raise HTTPException(status_code=404, detail="run not found")
+
+        options = row[8] or {}
+        return {
+            "run_id": run_id, "document_type": row[0], "status": row[1],
+            "total": row[2], "processed": row[3], "fields_written": row[4],
+            "error": row[5],
+            "started_at": row[6].isoformat() if row[6] else None,
+            "finished_at": row[7].isoformat() if row[7] else None,
+            "dry_run": bool(options.get("dry_run")),
+            "skipped_low_confidence": options.get("skipped_low_confidence"),
+            "preview": options.get("preview") or [],
+        }
+
+    @app.post("/api/v1/zones/backfill/{run_id}/cancel")
+    def cancel_backfill(run_id: str, customer_id: str = Depends(get_current_customer)):
+        """Ask a run to stop. The task checks this between documents."""
+        conn = None
+        try:
+            conn = get_conn()
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE ocr_zone_backfill_runs
+                       SET status = 'cancelled', finished_at = now()
+                     WHERE id = %s AND status IN ('queued', 'running')
+                    """,
+                    (run_id,),
+                )
+                changed = cur.rowcount
+            conn.commit()
+        finally:
+            if conn:
+                conn.close()
+
+        return {"success": bool(changed)}

@@ -1,53 +1,38 @@
 import { test, expect } from '@playwright/test';
 
-test('PDF viewer has text layer for selection', async ({ page }) => {
-  // Go to OCR review page
-  await page.goto('http://192.168.50.100:3000/ocr_review.html');
-  
-  // Wait for table to load
-  await page.waitForSelector('#review-tbody tr.doc-row', { timeout: 15000 });
-  await page.waitForTimeout(2000);
-  
-  // Debug: count rows and check visibility
-  const rowCount = await page.locator('#review-tbody tr.doc-row').count();
-  console.log('Doc rows found:', rowCount);
-  
-  // Check if rows are visible
-  if (rowCount > 0) {
-    const firstRowVisible = await page.locator('#review-tbody tr.doc-row').first().isVisible();
-    console.log('First row visible:', firstRowVisible);
-  }
-  
-  // Take screenshot for debugging
-  await page.screenshot({ path: 'test-results/debug.png' });
-  console.log('Screenshot saved');
-  
-  // Get page content
-  const html = await page.content();
-  console.log('Page has review-tbody:', html.includes('review-tbody'));
-  
-  // Click using JavaScript instead
+// The PDF preview renders to a canvas with a pdf.js text layer over it so the document stays
+// selectable. The canvas now sits inside a .pdf-canvas-wrap so zone boxes can be positioned
+// against the page rather than the scroll container - this guards that the text layer moved
+// with it and is still populated.
+
+test('PDF viewer renders a canvas with a selectable text layer', async ({ page }) => {
+  await page.goto('/ocr_review.html');
+  await page.waitForSelector('#review-tbody tr.doc-row', { timeout: 20000 });
+
   await page.evaluate(() => {
-    const btn = document.querySelector('#review-tbody tr.doc-row button[title="View PDF"]') as HTMLButtonElement;
-    if (btn) btn.click();
-    else console.error('Button not found');
+    const btn = document.querySelector(
+      '#review-tbody tr.doc-row button[title="View PDF"]') as HTMLButtonElement;
+    if (!btn) throw new Error('View PDF button not found');
+    btn.click();
   });
-  
-  await page.waitForTimeout(4000);
-  
-  // Take screenshot after click
-  await page.screenshot({ path: 'test-results/debug2.png' });
-  
-  // Check modal
-  const modalClass = await page.locator('#pdf-modal').getAttribute('class');
-  console.log('Modal class:', modalClass);
-  
-  const canvas = await page.locator('#pdf-canvas-standalone').isVisible();
-  console.log('Canvas visible:', canvas);
-  
-  const canvasWidth = await page.locator('#pdf-canvas-standalone').getAttribute('width');
-  console.log('Canvas width:', canvasWidth);
-  
-  const textLayerCount = await page.locator('#pdf-canvas-container-standalone .text-layer span').count();
-  console.log('Text spans:', textLayerCount);
+
+  await expect(page.locator('#pdf-modal')).toBeVisible();
+  const canvas = page.locator('#pdf-canvas-standalone');
+  await expect(canvas).toBeVisible();
+  expect(Number(await canvas.getAttribute('width'))).toBeGreaterThan(0);
+
+  // The text layer must live inside the wrapper, aligned to the page rather than the pane.
+  const wrap = page.locator('#pdf-canvas-container-standalone .pdf-canvas-wrap');
+  await expect(wrap).toBeVisible();
+  await expect(wrap.locator('.text-layer')).toHaveCount(1);
+  await expect
+    .poll(() => wrap.locator('.text-layer span').count(), { timeout: 15000 })
+    .toBeGreaterThan(0);
+
+  // The canvas must not be shrunk by its flex parent, or the overlay would drift from the page.
+  const geom = await wrap.evaluate(el => {
+    const c = el.querySelector('canvas') as HTMLCanvasElement;
+    return { rect: el.getBoundingClientRect().width, bitmap: c.width };
+  });
+  expect(Math.abs(geom.rect - geom.bitmap)).toBeLessThan(1);
 });

@@ -551,6 +551,62 @@
     }
     .text-layer ::selection { background: rgba(51, 102, 204, 0.4); user-select: text; }
 
+    /* Zone OCR overlay.
+       The canvas lives inside this wrapper rather than directly in the flex container so the
+       overlay can be positioned against the page instead of the pane. flex:0 0 auto matters:
+       as a plain flex item the canvas gets shrunk once it is wider than the pane, and every
+       coordinate derived from it would then be silently wrong. */
+    .pdf-canvas-wrap { position: relative; flex: 0 0 auto; }
+    .pdf-canvas-wrap .text-layer { z-index: 2; }
+    .zone-overlay { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+    /* Only swallow mouse events while a box is actually being drawn, so text stays selectable
+       the rest of the time. */
+    .zone-overlay.arming { pointer-events: auto; cursor: crosshair; }
+    .zone-box {
+      position: absolute;
+      border: 2px solid #dc2626;
+      background: rgba(220, 38, 38, 0.08);
+      box-sizing: border-box;
+      pointer-events: none;
+    }
+    .zone-box.pending { border-style: dashed; border-color: #d97706; background: rgba(217,119,6,0.10); }
+    .zone-box.dimmed { opacity: 0.4; }
+    .zone-tag {
+      position: absolute; top: -1.2em; left: -2px;
+      font-size: 0.62rem; font-weight: 700; color: #fff;
+      padding: 0 0.3rem; border-radius: 3px; white-space: nowrap;
+    }
+    .zone-live {
+      position: absolute; border: 2px dashed #dc2626;
+      background: rgba(220, 38, 38, 0.12); box-sizing: border-box; pointer-events: none;
+    }
+    .btn-zone {
+      border: none; background: transparent; color: var(--gray-400);
+      padding: 0 0.2rem; line-height: 1; cursor: pointer; font-size: 0.95rem;
+    }
+    .btn-zone:hover { color: #dc2626; }
+    .btn-zone.active { color: #dc2626; }
+    .btn-zone:disabled { opacity: 0.5; cursor: wait; }
+    .engine-chip {
+      font-size: 0.6rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.04em; padding: 0.1rem 0.3rem; border-radius: 3px;
+      background: var(--gray-100); color: var(--gray-500);
+    }
+    .engine-chip.eng-vision_llm { background: #ede9fe; color: #6d28d9; }
+    .engine-chip.eng-tesseract_low, .engine-chip.eng-none { background: #fee2e2; color: #dc2626; }
+    .zone-legend {
+      display: flex; flex-wrap: wrap; gap: 0.35rem;
+      padding: 0.4rem 1.25rem; background: white;
+      border-bottom: 1px solid var(--gray-200); font-size: 0.65rem;
+    }
+    .zone-legend span.swatch {
+      display: inline-block; width: 0.6rem; height: 0.6rem;
+      border-radius: 2px; margin-right: 0.25rem; vertical-align: middle;
+    }
+    .zone-error { font-size: 0.7rem; color: #dc2626; margin-top: 0.2rem; }
+    .backfill-bar { height: 4px; background: var(--gray-200); border-radius: 2px; overflow: hidden; }
+    .backfill-bar > div { height: 100%; background: #2563eb; width: 0%; transition: width .3s; }
+
     /* Edit Side */
     .edit-panel {
       padding: 1.5rem;
@@ -832,6 +888,30 @@
                   <button class="btn btn-sm btn-outline-secondary" onclick="pdfZoomIn()" title="Zoom in">+</button>
                 </div>
                 <i class="mdi mdi-file-pdf-box" style="margin-left:0.5rem;"></i> Document Preview
+                <div class="ms-auto d-flex gap-1">
+                  <button id="zone-toggle-btn" class="btn btn-sm btn-outline-secondary"
+                          onclick="toggleAllZones()" title="Show every saved zone for this document type">
+                    <i class="mdi mdi-eye-outline"></i> Zones
+                  </button>
+                  <button id="zone-runall-btn" class="btn btn-sm btn-outline-secondary"
+                          onclick="applyZones(null, { overwrite: true })"
+                          title="Re-read every field from its saved zone, overwriting current values">
+                    <i class="mdi mdi-refresh"></i> Run all
+                  </button>
+                  <button id="zone-backfill-btn" class="btn btn-sm btn-outline-secondary"
+                          onclick="startBackfill()"
+                          title="Apply these zones to every document of this type">
+                    <i class="mdi mdi-playlist-check"></i> Backfill
+                  </button>
+                </div>
+              </div>
+              <div id="zone-legend" class="zone-legend" style="display:none;"></div>
+              <div id="backfill-status" style="display:none;padding:0.4rem 1.25rem;background:white;border-bottom:1px solid var(--gray-200);font-size:0.7rem;">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span id="backfill-label">—</span>
+                  <button class="btn btn-sm btn-link p-0 text-danger" onclick="cancelBackfill()">Cancel</button>
+                </div>
+                <div class="backfill-bar"><div id="backfill-progress"></div></div>
               </div>
               <div id="pdf-canvas-container" style="flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;background:var(--gray-100);position:relative;">
                 <canvas id="modal-pdf-canvas" style="position:relative;z-index:1;"></canvas>
@@ -1288,12 +1368,15 @@
 
       // Cleanup blob URLs and memory when doc modal closes
       document.getElementById('doc-modal').addEventListener('hidden.bs.modal', () => {
-        const frame = document.getElementById('modal-pdf-frame');
-        if (frame && frame.dataset.blobUrl) {
-          URL.revokeObjectURL(frame.dataset.blobUrl);
-          frame.src = 'about:blank';
-          delete frame.dataset.blobUrl;
+        if (modalPreviewUrl) {
+          URL.revokeObjectURL(modalPreviewUrl);
+          modalPreviewUrl = null;
         }
+        disarmZone();
+        clearZoneBoxes();
+        zoneState = freshZoneState();
+        currentPdfDoc = null;
+        currentImageUrl = null;
         currentDoc = null;
       });
 
@@ -1600,31 +1683,58 @@
     const MIN_SCALE = 0.25;
     const MAX_SCALE = 4.0;
 
+    // Put the canvas in its own positioned wrapper, sized exactly to the page.
+    // Overlays anchored to the scroll container drift whenever the canvas is narrower than
+    // the pane, because the container centres its children while an absolute overlay pins to
+    // the left edge. Anchoring to the page itself removes that whole class of bug.
+    function ensureCanvasWrap(canvas) {
+      let wrap = canvas.parentElement;
+      if (!wrap || !wrap.classList.contains('pdf-canvas-wrap')) {
+        wrap = document.createElement('div');
+        wrap.className = 'pdf-canvas-wrap';
+        canvas.parentElement.insertBefore(wrap, canvas);
+        wrap.appendChild(canvas);
+      }
+      return wrap;
+    }
+
+    function ensureZoneOverlay(wrap) {
+      let overlay = wrap.querySelector('.zone-overlay');
+      if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.className = 'zone-overlay';
+        overlay.addEventListener('mousedown', onZoneDown);
+        wrap.appendChild(overlay);
+      }
+      return overlay;
+    }
+
     async function renderPdfPage(pdfDoc, canvasId, scale) {
       const page = await pdfDoc.getPage(1);
       const canvas = document.getElementById(canvasId);
       if (!canvas || !page) return;
 
-      // Find the container (canvas is inside a scrollable container)
-      const container = canvas.parentElement;
+      const wrap = ensureCanvasWrap(canvas);
 
       const viewport = page.getViewport({ scale });
       canvas.width = viewport.width;
       canvas.height = viewport.height;
+      wrap.style.width = viewport.width + 'px';
+      wrap.style.height = viewport.height + 'px';
 
       // Render canvas
       const ctx = canvas.getContext('2d');
       await page.render({ canvasContext: ctx, viewport }).promise;
 
       // Render text layer for selectable text
-      const textLayerDiv = container.querySelector('.text-layer');
+      const textLayerDiv = wrap.querySelector('.text-layer');
       if (textLayerDiv) textLayerDiv.remove();
 
       const textLayer = document.createElement('div');
       textLayer.className = 'text-layer';
       textLayer.style.width = viewport.width + 'px';
       textLayer.style.height = viewport.height + 'px';
-      container.appendChild(textLayer);
+      wrap.appendChild(textLayer);
 
       const textContent = await page.getTextContent();
       await pdfjsLib.renderTextLayer({
@@ -1633,23 +1743,518 @@
         viewport,
       }).promise;
 
+      // Zone boxes are positioned in percentages, so a zoom needs no recomputation at all -
+      // the overlay just has to survive the text layer being torn down and rebuilt.
+      ensureZoneOverlay(wrap);
+      redrawZoneOverlay();
+
       // Update zoom display
       const zoomEl = document.getElementById('pdf-zoom-level');
       if (zoomEl) zoomEl.textContent = Math.round(scale * 100) + '%';
     }
 
-    function pdfZoomIn() {
-      if (!currentPdfDoc) return;
-      currentScale = Math.min(currentScale + 0.25, MAX_SCALE);
+    // Documents uploaded as images have no PDF to hand to PDF.js, but they still need to be
+    // zonable, so draw the bitmap onto the same canvas at the same scale.
+    async function renderImagePage(blobUrl, canvasId, scale) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const wrap = ensureCanvasWrap(canvas);
+
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = blobUrl;
+      });
+
+      // Treat the bitmap as a 72-DPI page so `scale` means the same thing it does for a PDF.
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      wrap.style.width = canvas.width + 'px';
+      wrap.style.height = canvas.height + 'px';
+
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      const textLayerDiv = wrap.querySelector('.text-layer');
+      if (textLayerDiv) textLayerDiv.remove();
+
+      ensureZoneOverlay(wrap);
+      redrawZoneOverlay();
+
+      const zoomEl = document.getElementById('pdf-zoom-level');
+      if (zoomEl) zoomEl.textContent = Math.round(scale * 100) + '%';
+    }
+
+    // ===================== Zone OCR =====================
+    // A reviewer clicks the icon beside a field, drags a box on the page, and that region is
+    // OCR'd straight into the field. The box is remembered per (document type, field), so the
+    // next document of the same type arrives pre-filled.
+    //
+    // All rectangles are normalized fractions of the page. Dividing mouse pixels by the
+    // rendered size cancels the zoom factor, so a box drawn at 400% is the same box at 50%,
+    // and rendering in percentages means zoom needs no recomputation at all.
+
+    let currentImageUrl = null;
+    let zoneState = { armed: null, boxes: {}, templates: {}, showAll: false, provenance: {} };
+    let backfillRunId = null;
+    let backfillTimer = null;
+    let backfillDryRun = false;
+    let backfillDocType = null;
+
+    const FIELD_COLORS = ['#dc2626', '#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777',
+                          '#0891b2', '#65a30d', '#ea580c', '#4f46e5', '#be123c', '#0d9488'];
+
+    function freshZoneState() {
+      return { armed: null, boxes: {}, templates: {}, showAll: zoneState.showAll, provenance: {} };
+    }
+
+    // Stable per-field colour so the same field is the same colour on every document.
+    function fieldColor(name) {
+      let h = 0;
+      for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+      return FIELD_COLORS[h % FIELD_COLORS.length];
+    }
+
+    function fieldLabel(name) {
+      const docType = document.getElementById('edit-document-type').value;
+      const f = (DOC_FIELDS[docType] || []).find(f => f.id === 'field-' + name);
+      return f ? f.label : name.replace(/_/g, ' ');
+    }
+
+    function setFieldProvenance(field, source) {
+      zoneState.provenance[field] = source;
+    }
+
+    // A value the reviewer typed, or one already stored against the document, is never
+    // overwritten by a machine guess. Machine guesses may overwrite each other freely.
+    function canAutoFill(field, input, overwrite) {
+      if (overwrite) return true;
+      if (!input.value.trim()) return true;
+      const p = zoneState.provenance[field];
+      return p === 'zone' || p === 'ocr';
+    }
+
+    function getZoneOverlay() {
+      const canvas = document.getElementById('modal-pdf-canvas');
+      if (!canvas) return null;
+      const wrap = canvas.parentElement;
+      if (!wrap || !wrap.classList.contains('pdf-canvas-wrap')) return null;
+      return wrap.querySelector('.zone-overlay');
+    }
+
+    function redrawZoneOverlay() {
+      const overlay = getZoneOverlay();
+      if (!overlay) return;
+      overlay.querySelectorAll('.zone-box').forEach(el => el.remove());
+
+      // Boxes drawn on this document win over the type's template for the same field.
+      const source = zoneState.showAll
+        ? Object.assign({}, zoneState.templates, zoneState.boxes)
+        : zoneState.boxes;
+
+      Object.entries(source).forEach(([field, rect]) => {
+        const color = zoneState.showAll ? fieldColor(field) : '#dc2626';
+        const box = document.createElement('div');
+        box.className = 'zone-box' + (rect._pending ? ' pending' : '') +
+                        (rect._dimmed ? ' dimmed' : '');
+        box.dataset.field = field;
+        box.style.left = (rect.x * 100) + '%';
+        box.style.top = (rect.y * 100) + '%';
+        box.style.width = (rect.w * 100) + '%';
+        box.style.height = (rect.h * 100) + '%';
+        if (!rect._pending) box.style.borderColor = color;
+
+        if (zoneState.showAll) {
+          const tag = document.createElement('span');
+          tag.className = 'zone-tag';
+          tag.style.background = color;
+          tag.textContent = fieldLabel(field);
+          box.appendChild(tag);
+        }
+        overlay.appendChild(box);
+      });
+    }
+
+    function setZoneBox(field, rect, opts = {}) {
+      zoneState.boxes[field] = Object.assign({}, rect,
+        { _pending: !!opts.pending, _dimmed: !!opts.dimmed });
+      redrawZoneOverlay();
+    }
+
+    function clearZoneBoxes() {
+      zoneState.boxes = {};
+      const overlay = getZoneOverlay();
+      if (overlay) overlay.querySelectorAll('.zone-box, .zone-live').forEach(el => el.remove());
+    }
+
+    function disarmZone() {
+      const overlay = getZoneOverlay();
+      if (overlay) {
+        overlay.classList.remove('arming');
+        overlay.querySelectorAll('.zone-live').forEach(el => el.remove());
+      }
+      document.querySelectorAll('.btn-zone.active').forEach(b => b.classList.remove('active'));
+      zoneState.armed = null;
+    }
+
+    function startZoneDraw(fieldName) {
+      if (zoneState.armed === fieldName) { disarmZone(); return; }
+      disarmZone();
+
+      const overlay = getZoneOverlay();
+      if (!overlay) { alert('Open the document preview first'); return; }
+
+      zoneState.armed = fieldName;
+      overlay.classList.add('arming');
+      const btn = document.querySelector(`.btn-zone[data-field="${fieldName}"]`);
+      if (btn) btn.classList.add('active');
+
+      // The stale box would otherwise sit under the one being drawn.
+      delete zoneState.boxes[fieldName];
+      redrawZoneOverlay();
+    }
+
+    function onZoneDown(e) {
+      if (!zoneState.armed) return;
+      e.preventDefault();
+      const overlay = e.currentTarget;
+      const r = overlay.getBoundingClientRect();
+      const start = { x: e.clientX - r.left, y: e.clientY - r.top };
+
+      const live = document.createElement('div');
+      live.className = 'zone-live';
+      overlay.appendChild(live);
+
+      const move = ev => {
+        const x = Math.max(0, Math.min(ev.clientX - r.left, r.width));
+        const y = Math.max(0, Math.min(ev.clientY - r.top, r.height));
+        live.style.left = Math.min(start.x, x) + 'px';
+        live.style.top = Math.min(start.y, y) + 'px';
+        live.style.width = Math.abs(x - start.x) + 'px';
+        live.style.height = Math.abs(y - start.y) + 'px';
+      };
+
+      const up = ev => {
+        document.removeEventListener('mousemove', move);
+        document.removeEventListener('mouseup', up);
+        live.remove();
+
+        const x = Math.max(0, Math.min(ev.clientX - r.left, r.width));
+        const y = Math.max(0, Math.min(ev.clientY - r.top, r.height));
+        const w = Math.abs(x - start.x), h = Math.abs(y - start.y);
+
+        const field = zoneState.armed;
+        disarmZone();
+        // Ignore a click that was not really a drag.
+        if (w < 8 || h < 8 || !field) return;
+
+        runRegionOcr(field, {
+          x: Math.min(start.x, x) / r.width,
+          y: Math.min(start.y, y) / r.height,
+          w: w / r.width,
+          h: h / r.height,
+        });
+      };
+
+      document.addEventListener('mousemove', move);
+      document.addEventListener('mouseup', up);
+    }
+
+    function showFieldError(field, message) {
+      const input = document.getElementById('field-' + field);
+      if (!input) return;
+      let note = input.parentElement.querySelector('.zone-error');
+      if (!message) { if (note) note.remove(); return; }
+      if (!note) {
+        note = document.createElement('div');
+        note.className = 'zone-error';
+        input.parentElement.appendChild(note);
+      }
+      note.textContent = message;
+    }
+
+    function setEngineChip(field, engine) {
+      const badge = document.getElementById('conf-' + field);
+      if (!badge) return;
+      let chip = badge.parentElement.querySelector(`.engine-chip[data-field="${field}"]`);
+      if (!engine) { if (chip) chip.remove(); return; }
+      if (!chip) {
+        chip = document.createElement('span');
+        chip.className = 'engine-chip';
+        chip.dataset.field = field;
+        badge.parentElement.insertBefore(chip, badge);
+      }
+      chip.className = 'engine-chip eng-' + engine;
+      chip.textContent = engine === 'vision_llm' ? 'AI' :
+                         engine === 'tesseract' ? 'OCR' :
+                         engine === 'none' ? 'empty' : 'low';
+    }
+
+    async function runRegionOcr(field, rect) {
+      const input = document.getElementById('field-' + field);
+      const btn = document.querySelector(`.btn-zone[data-field="${field}"]`);
+      if (!input || !currentDoc || !currentDoc.doc) return;
+
+      setZoneBox(field, rect, { pending: true });
+      showFieldError(field, '');
+      input.disabled = true;
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+
+      try {
+        const docType = document.getElementById('edit-document-type').value;
+        const res = await api('POST', `/documents/${currentDoc.doc.job_id}/ocr-region`, {
+          field_name: field,
+          rect: rect,
+          document_type: docType || undefined,
+          page_number: 1,
+        });
+
+        input.value = res.value || '';
+        setFieldProvenance(field, 'zone');
+        updateConfidenceBadge(field, res.confidence);
+        setEngineChip(field, res.engine);
+        setZoneBox(field, rect);
+
+        if (!res.value) {
+          showFieldError(field, 'Nothing readable in that box - try a slightly larger one.');
+        } else if (!res.template_saved && res.template_note) {
+          showFieldError(field, res.template_note);
+        }
+        if (res.template) zoneState.templates[field] = res.template;
+      } catch (e) {
+        console.error('Zone OCR error:', e);
+        showFieldError(field, 'OCR failed: ' + e.message);
+        setZoneBox(field, rect, { pending: true });
+      } finally {
+        input.disabled = false;
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="mdi mdi-selection-drag"></i>'; }
+      }
+    }
+
+    async function loadZoneTemplates(docType) {
+      zoneState.templates = {};
+      if (!docType || docType === 'unknown' || docType === 'new') return;
+      try {
+        const res = await api('GET', `/zones/${encodeURIComponent(docType)}`);
+        (res.zones || []).forEach(z => {
+          zoneState.templates[z.field_name] = { x: z.x, y: z.y, w: z.w, h: z.h,
+                                                sample_count: z.sample_count };
+        });
+      } catch (e) {
+        // A type with no zones yet 422s; that is not worth surfacing.
+        console.debug('No zone templates for', docType, e.message);
+      }
+    }
+
+    async function applyZones(docType, opts = {}) {
+      if (!currentDoc || !currentDoc.doc) return;
+      docType = docType || document.getElementById('edit-document-type').value;
+      if (!docType || docType === 'unknown' || docType === 'new') return;
+
+      await loadZoneTemplates(docType);
+      if (!Object.keys(zoneState.templates).length) { redrawZoneOverlay(); return; }
+
+      let res;
+      try {
+        res = await api('POST', `/documents/${currentDoc.doc.job_id}/apply-zones`,
+                        { document_type: docType, page_number: 1 });
+      } catch (e) {
+        console.error('apply-zones failed:', e);
+        return;
+      }
+
+      Object.entries(res.results || {}).forEach(([field, r]) => {
+        const input = document.getElementById('field-' + field);
+        if (!input) return;
+
+        if (r.value && canAutoFill(field, input, opts.overwrite)) {
+          input.value = r.value;
+          setFieldProvenance(field, 'zone');
+          updateConfidenceBadge(field, r.confidence);
+          setEngineChip(field, r.engine);
+          setZoneBox(field, r.rect);
+        } else {
+          // The field is spoken for, but showing where the zone points still tells the
+          // reviewer whether the template is aimed at the right place.
+          setZoneBox(field, r.rect, { dimmed: true });
+        }
+      });
+    }
+
+    function toggleAllZones() {
+      zoneState.showAll = !zoneState.showAll;
+      const btn = document.getElementById('zone-toggle-btn');
+      if (btn) {
+        btn.classList.toggle('btn-outline-secondary', !zoneState.showAll);
+        btn.classList.toggle('btn-secondary', zoneState.showAll);
+        btn.innerHTML = `<i class="mdi mdi-eye${zoneState.showAll ? '' : '-outline'}"></i> Zones`;
+      }
+      renderZoneLegend();
+      redrawZoneOverlay();
+    }
+
+    function renderZoneLegend() {
+      const el = document.getElementById('zone-legend');
+      if (!el) return;
+      if (!zoneState.showAll) { el.style.display = 'none'; return; }
+
+      const fields = Object.keys(
+        Object.assign({}, zoneState.templates, zoneState.boxes)).sort();
+      if (!fields.length) {
+        el.style.display = 'block';
+        el.innerHTML = '<span class="text-muted">No saved zones for this document type yet - '
+                     + 'click the box icon beside a field to create one.</span>';
+        return;
+      }
+      el.style.display = 'flex';
+      el.innerHTML = fields.map(f => {
+        const n = (zoneState.templates[f] || {}).sample_count;
+        return `<span><span class="swatch" style="background:${fieldColor(f)}"></span>`
+             + `${fieldLabel(f)}${n ? ` (${n})` : ''}</span>`;
+      }).join('');
+    }
+
+    // Preserve typed work across a document-type change. Rebuilding the form used to discard
+    // everything, which made correcting a misclassification expensive.
+    async function onDocTypeChange() {
+      const typeSelect = document.getElementById('edit-document-type');
+      const newType = typeSelect.value;
+
+      const keep = {};
+      document.querySelectorAll('#dynamic-fields-container input, #dynamic-fields-container textarea')
+        .forEach(input => {
+          const name = input.dataset.field || input.id.replace('field-', '');
+          const prov = zoneState.provenance[name];
+          // Machine guesses were made for the old type; only human and stored values carry over.
+          if (input.value.trim() && (prov === 'user' || prov === 'db' || !prov)) {
+            keep[name] = { value: input.value, provenance: prov || 'user' };
+          }
+        });
+
+      buildDynamicFields(newType);
+
+      Object.entries(keep).forEach(([name, saved]) => {
+        const input = document.getElementById('field-' + name);
+        if (input) { input.value = saved.value; zoneState.provenance[name] = saved.provenance; }
+      });
+
+      clearZoneBoxes();
+      await applyZones(newType);
+      renderZoneLegend();
+    }
+
+    // ---- Backfill: apply this type's zones across every document already in the queue ----
+
+    async function startBackfill() {
+      const docType = document.getElementById('edit-document-type').value;
+      if (!docType || docType === 'unknown' || docType === 'new') {
+        alert('Pick a specific document type first.');
+        return;
+      }
+      if (!Object.keys(zoneState.templates).length) {
+        alert('No saved zones for this type yet - draw at least one box first.');
+        return;
+      }
+      // Always preview first. A document type can cover more than one physical layout, and
+      // a template that fits this document may read nonsense off the others - which is much
+      // easier to judge from a sample than to undo across a thousand records.
+      await runBackfill(docType, { dry_run: true });
+    }
+
+    async function runBackfill(docType, opts) {
+      try {
+        const res = await api('POST', `/zones/${encodeURIComponent(docType)}/backfill`, opts);
+        backfillRunId = res.run_id;
+        backfillDryRun = !!opts.dry_run;
+        backfillDocType = docType;
+        document.getElementById('backfill-status').style.display = 'block';
+        pollBackfill();
+      } catch (e) {
+        alert('Could not start backfill: ' + e.message);
+      }
+    }
+
+    function offerBackfillCommit(status) {
+      const lines = (status.preview || []).slice(0, 12)
+        .map(p => `  ${p.field}: ${p.value}  (${Math.round(p.confidence * 100)}%, ${p.engine})`);
+
+      if (!status.fields_written) {
+        alert(`Preview of "${backfillDocType}": nothing would be written across `
+            + `${status.processed} documents.\n\n`
+            + `${status.skipped_low_confidence || 0} readings were below the confidence floor. `
+            + 'The saved zones probably do not line up with the rest of this type - draw a '
+            + 'box on one of those documents to teach it that layout.');
+        return;
+      }
+
+      const ok = confirm(
+        `Preview of "${backfillDocType}"\n\n`
+        + `${status.fields_written} fields would be filled across ${status.processed} documents `
+        + `(${status.skipped_low_confidence || 0} low-confidence readings skipped).\n\n`
+        + `Sample of what would be written:\n${lines.join('\n')}\n\n`
+        + 'Do these look right? OK writes them; Cancel changes nothing.');
+
+      if (ok) runBackfill(backfillDocType, { dry_run: false });
+    }
+
+    async function pollBackfill() {
+      if (!backfillRunId) return;
+      try {
+        const s = await api('GET', `/zones/backfill/${backfillRunId}`);
+        const pct = s.total ? Math.round((s.processed / s.total) * 100) : 0;
+        document.getElementById('backfill-progress').style.width = pct + '%';
+        document.getElementById('backfill-label').textContent =
+          `${s.dry_run ? 'Previewing' : 'Backfilling'} ${s.document_type}: `
+          + `${s.processed}/${s.total} documents, `
+          + `${s.fields_written} fields ${s.dry_run ? 'would be written' : 'written'} (${s.status})`;
+
+        if (['done', 'failed', 'cancelled'].includes(s.status)) {
+          if (s.error) { console.error('Backfill error:', s.error); alert('Backfill failed: ' + s.error); }
+          const wasDryRun = s.dry_run && s.status === 'done';
+          backfillRunId = null;
+          clearTimeout(backfillTimer);
+          if (wasDryRun) offerBackfillCommit(s);
+          setTimeout(() => {
+            const el = document.getElementById('backfill-status');
+            if (el && !backfillRunId) el.style.display = 'none';
+          }, 8000);
+          return;
+        }
+      } catch (e) {
+        console.error('Backfill poll failed:', e);
+      }
+      backfillTimer = setTimeout(pollBackfill, 2000);
+    }
+
+    async function cancelBackfill() {
+      if (!backfillRunId) return;
+      try { await api('POST', `/zones/backfill/${backfillRunId}/cancel`); } catch (e) { /* ignore */ }
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && zoneState.armed) disarmZone();
+    });
+
+    // ===================== end Zone OCR =====================
+
+    function pdfRerender() {
       const canvasId = currentPdfPage ? 'modal-pdf-canvas' : 'pdf-canvas-standalone';
-      renderPdfPage(currentPdfDoc, canvasId, currentScale);
+      if (currentPdfDoc) return renderPdfPage(currentPdfDoc, canvasId, currentScale);
+      if (currentImageUrl) return renderImagePage(currentImageUrl, canvasId, currentScale);
+    }
+
+    function pdfZoomIn() {
+      if (!currentPdfDoc && !currentImageUrl) return;
+      currentScale = Math.min(currentScale + 0.25, MAX_SCALE);
+      pdfRerender();
     }
 
     function pdfZoomOut() {
-      if (!currentPdfDoc) return;
+      if (!currentPdfDoc && !currentImageUrl) return;
       currentScale = Math.max(currentScale - 0.25, MIN_SCALE);
-      const canvasId = currentPdfPage ? 'modal-pdf-canvas' : 'pdf-canvas-standalone';
-      renderPdfPage(currentPdfDoc, canvasId, currentScale);
+      pdfRerender();
     }
 
     // --- View PDF (standalone modal) ---
@@ -1671,11 +2276,18 @@
         downloadBtn.href = currentPdfBlobUrl;
         downloadBtn.download = (currentDoc?.doc?.filename) || (jobId + '.pdf');
 
-        // Load with PDF.js
         currentPdfPage = null;
-        currentPdfDoc = await pdfjsLib.getDocument(currentPdfBlobUrl).promise;
         currentScale = 1.5;
-        await renderPdfPage(currentPdfDoc, 'pdf-canvas-standalone', currentScale);
+        currentPdfDoc = null;
+        currentImageUrl = null;
+
+        if (blob.type && blob.type.startsWith('image/')) {
+          currentImageUrl = currentPdfBlobUrl;
+          await renderImagePage(currentPdfBlobUrl, 'pdf-canvas-standalone', currentScale);
+        } else {
+          currentPdfDoc = await pdfjsLib.getDocument(currentPdfBlobUrl).promise;
+          await renderPdfPage(currentPdfDoc, 'pdf-canvas-standalone', currentScale);
+        }
 
         pdfModal.show();
       } catch (e) {
@@ -1692,9 +2304,12 @@
         const fields = currentDoc.extracted_fields || [];
 
         currentDoc.doc = doc;
+        zoneState = freshZoneState();
 
         document.getElementById('modal-filename').textContent = doc.filename || 'Unknown';
-        loadPdfPreview(jobId);
+        // Awaited, because the zone pass below needs the canvas to exist before it can draw
+        // boxes on it.
+        await loadPdfPreview(jobId);
 
         let docType = doc.document_type || 'unknown';
         const knownType = DOC_TYPES.find(t => t.value === docType);
@@ -1719,6 +2334,7 @@
           if (fieldConfidenceMap[fieldName]) {
             input.value = fieldConfidenceMap[fieldName].field_value || '';
             updateConfidenceBadge(fieldName, fieldConfidenceMap[fieldName].confidence);
+            setFieldProvenance(fieldName, 'db');
           }
         });
 
@@ -1729,6 +2345,10 @@
         document.getElementById('container-matches').innerHTML = '';
 
         modal.show();
+
+        // Fill whatever is still empty from this type's saved zones. Runs after show() so the
+        // modal is not held closed waiting on OCR.
+        applyZones(docType).then(renderZoneLegend);
       } catch (e) {
         console.error('View error:', e);
         alert('Failed to load document: ' + e.message);
@@ -1744,13 +2364,21 @@
 
       let html = '';
       fields.forEach(field => {
+        const name = field.id.replace('field-', '');
+        // The zone trigger must be a <button>: saveDocument collects every input and textarea
+        // in this container, and an <input type=button> would be serialized as a field value.
         html += `
           <div class="col-md-6">
             <label class="field-label">
               <span>${field.label}</span>
-              <span id="conf-${field.id.replace('field-', '')}" class="badge bg-secondary confidence-badge">-</span>
+              <span class="d-flex align-items-center gap-1">
+                <button type="button" class="btn-zone" data-field="${name}"
+                        title="Draw a box on the document to read this field"
+                        onclick="startZoneDraw('${name}')"><i class="mdi mdi-selection-drag"></i></button>
+                <span id="conf-${name}" class="badge bg-secondary confidence-badge">-</span>
+              </span>
             </label>
-            <input type="text" class="form-control" id="${field.id}">
+            <input type="text" class="form-control" id="${field.id}" data-field="${name}">
           </div>
         `;
       });
@@ -1760,17 +2388,33 @@
           <div class="col-12">
             <label class="field-label">
               <span>Notes</span>
-              <span id="conf-notes" class="badge bg-secondary confidence-badge">-</span>
+              <span class="d-flex align-items-center gap-1">
+                <button type="button" class="btn-zone" data-field="notes"
+                        title="Draw a box on the document to read this field"
+                        onclick="startZoneDraw('notes')"><i class="mdi mdi-selection-drag"></i></button>
+                <span id="conf-notes" class="badge bg-secondary confidence-badge">-</span>
+              </span>
             </label>
-            <textarea class="form-control" id="field-notes" rows="2"></textarea>
+            <textarea class="form-control" id="field-notes" rows="2" data-field="notes"></textarea>
           </div>
         `;
       }
 
       container.innerHTML = html;
 
+      // Anything the reviewer types is theirs; zone results must never overwrite it.
+      // Delegated once - innerHTML replaces the children but not the container, so binding
+      // per rebuild would stack up a listener for every document type ever selected.
+      if (!container.dataset.provenanceBound) {
+        container.addEventListener('input', e => {
+          const name = e.target.dataset.field;
+          if (name) setFieldProvenance(name, 'user');
+        });
+        container.dataset.provenanceBound = '1';
+      }
+
       const typeSelect = document.getElementById('edit-document-type');
-      typeSelect.onchange = () => buildDynamicFields(typeSelect.value);
+      typeSelect.onchange = onDocTypeChange;
     }
 
     function updateConfidenceBadge(fieldName, confidence) {
@@ -1793,21 +2437,35 @@
       }
     }
 
+    let modalPreviewUrl = null;
+
     async function loadPdfPreview(jobId) {
       try {
         const response = await fetch(API_BASE + '/documents/' + jobId + '/file', {
           headers: { 'X-API-Key': API_KEY },
         });
-        if (response.ok) {
-          const blob = await response.blob();
-          const blobUrl = URL.createObjectURL(blob);
-          currentPdfPage = 1;
-          currentPdfDoc = await pdfjsLib.getDocument(blobUrl).promise;
-          currentScale = 1.5;
+        if (!response.ok) return;
+
+        const blob = await response.blob();
+        if (modalPreviewUrl) URL.revokeObjectURL(modalPreviewUrl);
+        modalPreviewUrl = URL.createObjectURL(blob);
+
+        currentPdfPage = 1;
+        currentScale = 1.5;
+        currentPdfDoc = null;
+        currentImageUrl = null;
+
+        // Plenty of documents were uploaded as photos rather than PDFs. They render onto the
+        // same canvas so that zones work identically for both.
+        if (blob.type && blob.type.startsWith('image/')) {
+          currentImageUrl = modalPreviewUrl;
+          await renderImagePage(modalPreviewUrl, 'modal-pdf-canvas', currentScale);
+        } else {
+          currentPdfDoc = await pdfjsLib.getDocument(modalPreviewUrl).promise;
           await renderPdfPage(currentPdfDoc, 'modal-pdf-canvas', currentScale);
         }
       } catch (e) {
-        console.error('PDF load error:', e);
+        console.error('Preview load error:', e);
       }
     }
 
@@ -1827,6 +2485,7 @@
           const badge = document.getElementById('conf-' + field);
           if (input && !input.value) {
             input.value = match[1].trim();
+            setFieldProvenance(field, 'ocr');
             if (badge) {
               badge.textContent = '60%';
               badge.className = 'badge confidence-badge conf-medium';
@@ -1834,6 +2493,25 @@
           }
         }
       });
+    }
+
+    async function finalizeZoneSamples() {
+      if (!currentDoc || !currentDoc.doc) return;
+      const drawn = Object.keys(zoneState.boxes);
+      if (!drawn.length) return;
+
+      const values = {};
+      drawn.forEach(field => {
+        const input = document.getElementById('field-' + field);
+        if (input) values[field] = input.value.trim();
+      });
+
+      try {
+        await api('POST', `/documents/${currentDoc.doc.job_id}/zone-samples/finalize`, { values });
+      } catch (e) {
+        // Losing the training annotation must never block saving the document itself.
+        console.warn('Could not finalize zone samples:', e.message);
+      }
     }
 
     async function searchContainers() {
@@ -1901,6 +2579,10 @@
         }
       });
 
+      // Record what the reviewer actually kept for each drawn box, so the training corpus can
+      // later be filtered to readings a human accepted rather than merely saw.
+      await finalizeZoneSamples();
+
       try {
         await api('POST', `/documents/${currentDoc.doc.job_id}/save`, saveData);
         modal.hide();
@@ -1925,6 +2607,8 @@
           saveData[fieldName] = input.value.trim();
         }
       });
+
+      await finalizeZoneSamples();
 
       try {
         await api('PATCH', `/documents/${currentDoc.doc.job_id}/fields`, saveData);

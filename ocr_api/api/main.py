@@ -29,6 +29,7 @@ from api.models import (
     EmailConfigRequest,
 )
 from api.celery_app import celery_app
+from shared.zone_routes import register_zone_routes
 
 
 # Initialize FastAPI app
@@ -45,6 +46,10 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Zone OCR endpoints. The bodies live in shared/zone_routes.py, which is bind-mounted, so
+# iterating on that feature needs a restart rather than an image rebuild.
+register_zone_routes(app, get_current_customer)
 
 
 @app.on_event("startup")
@@ -720,32 +725,26 @@ async def get_document_file(
     customer_id: str = Depends(get_current_customer),
 ):
     """Serve the original document file."""
-    from fastapi.responses import FileResponse, StreamingResponse
-    from shared.storage import get_storage
+    from fastapi.responses import FileResponse
+    from shared.zone_ocr import resolve_document_path
 
-    storage = get_storage()
+    # Resolve by extension rather than assuming .pdf: documents uploaded as images live on
+    # disk as .jpg/.png and used to 404 here, which also made them impossible to preview.
+    try:
+        path = resolve_document_path(job_id)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(status_code=404, detail="File not found")
 
-    # Check processed first, then pending
-    processed_path = storage.processed_path / f"{job_id}.pdf"
-    if processed_path.exists():
-        return FileResponse(
-            path=str(processed_path),
-            filename=f"{job_id}.pdf",
-            media_type="application/pdf"
-        )
-
-    # Check pending (customer subdirectory)
-    for cust_dir in storage.pending_path.iterdir():
-        if cust_dir.is_dir():
-            pending_file = cust_dir / f"{job_id}.pdf"
-            if pending_file.exists():
-                return FileResponse(
-                    path=str(pending_file),
-                    filename=f"{job_id}.pdf",
-                    media_type="application/pdf"
-                )
-
-    raise HTTPException(status_code=404, detail="File not found")
+    media_types = {
+        ".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+        ".png": "image/png", ".tif": "image/tiff", ".tiff": "image/tiff",
+        ".bmp": "image/bmp",
+    }
+    return FileResponse(
+        path=str(path),
+        filename=path.name,
+        media_type=media_types.get(path.suffix.lower(), "application/octet-stream"),
+    )
 
 
 @app.get("/api/v1/containers/search")
@@ -797,6 +796,10 @@ class DocumentSaveRequest(BaseModel):
     appointment_time: Optional[str] = None
     yard_location: Optional[str] = None
     time: Optional[str] = None
+    # DOC_FIELDS renders a plain "Date" input for invoices, receipts and fuel receipts, and
+    # the extractor writes `date` rows. Without it here Pydantic silently drops whatever the
+    # reviewer typed, and the delete-then-reinsert below then removes the extractor's row too.
+    date: Optional[str] = None
 
 
 @app.post("/api/v1/documents/{job_id}/save")
@@ -850,6 +853,7 @@ async def save_document_review(
         "appointment_time": request.appointment_time,
         "yard_location": request.yard_location,
         "time": request.time,
+        "date": request.date,
     }
 
     # Remove None values
@@ -913,6 +917,7 @@ async def save_document_fields(
         "appointment_time": request.appointment_time,
         "yard_location": request.yard_location,
         "time": request.time,
+        "date": request.date,
     }
 
     # Remove None values

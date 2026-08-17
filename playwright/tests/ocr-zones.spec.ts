@@ -1,0 +1,148 @@
+import { test, expect, Page } from '@playwright/test';
+
+// Zone OCR: draw a box on the document, have that region read into the field, and have the
+// rectangle remembered as a template for the document type.
+//
+// ocr_review.html is one of the older pages and does not use auth.js - it talks to the OCR
+// API with a static X-API-Key, so these tests can go straight to the page.
+
+const API_KEY = 'ocr_test_key_123';
+
+// A gate ticket whose container number is legible and known: HAMU4702801.
+const SEED_JOB = '9708d109-667';
+const SEED_TYPE = 'gate_ticket';
+// Where that container number actually sits on the page, as page fractions.
+const CONTAINER_RECT = { x: 0.4204, y: 0.2835, w: 0.2245, h: 0.0736 };
+
+async function openDoc(page: Page, jobId: string) {
+  await page.goto('/ocr_review.html');
+  await page.waitForFunction(() => typeof (window as any).viewDoc === 'function');
+  await page.evaluate(id => (window as any).viewDoc(id), jobId);
+  await expect(page.locator('#doc-modal')).toBeVisible();
+  await expect(page.locator('#pdf-canvas-container .pdf-canvas-wrap')).toBeVisible();
+}
+
+/** Drag a normalized rectangle across the page preview. */
+async function drawBox(page: Page, field: string, r: typeof CONTAINER_RECT) {
+  const wrap = page.locator('#pdf-canvas-container .pdf-canvas-wrap');
+  const b = (await wrap.boundingBox())!;
+  await page.locator(`button.btn-zone[data-field="${field}"]`).click();
+  await page.mouse.move(b.x + b.width * r.x, b.y + b.height * r.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width * (r.x + r.w), b.y + b.height * (r.y + r.h), { steps: 12 });
+  await page.mouse.up();
+}
+
+test('page loads without console errors', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', e => errors.push(String(e)));
+
+  await page.goto('/ocr_review.html');
+  await page.waitForSelector('#review-tbody tr.doc-row', { timeout: 20000 });
+  expect(errors).toEqual([]);
+});
+
+test('drawing a box reads the region into the field and saves a template', async ({ page }) => {
+  await openDoc(page, SEED_JOB);
+  await page.selectOption('#edit-document-type', SEED_TYPE);
+
+  // The canvas must not be shrunk by its flex parent, or every coordinate derived from the
+  // rendered size would be wrong.
+  const geom = await page.locator('#pdf-canvas-container .pdf-canvas-wrap').evaluate(el => {
+    const c = el.querySelector('canvas') as HTMLCanvasElement;
+    return { rect: el.getBoundingClientRect().width, bitmap: c.width };
+  });
+  expect(Math.abs(geom.rect - geom.bitmap)).toBeLessThan(1);
+
+  const responded = page.waitForResponse(
+    r => r.url().includes('/ocr-region') && r.request().method() === 'POST');
+  await drawBox(page, 'container_number', CONTAINER_RECT);
+
+  const body = await (await responded).json();
+  expect(body.value).toBe('HAMU4702801');
+  expect(body.template_saved).toBe(true);
+
+  await expect(page.locator('#field-container_number')).toHaveValue('HAMU4702801');
+  await expect(page.locator('#conf-container_number')).not.toHaveText('-');
+
+  const drawn = page.locator('.zone-overlay .zone-box[data-field="container_number"]');
+  await expect(drawn).toBeVisible();
+
+  // Percentage positioning means a zoom must not move the box at all.
+  const before = await drawn.evaluate(el => (el as HTMLElement).style.left);
+  await page.locator('.pdf-panel button[title="Zoom in"]').click();
+  await page.waitForTimeout(800);
+  await expect(drawn).toBeVisible();
+  expect(await drawn.evaluate(el => (el as HTMLElement).style.left)).toBe(before);
+
+  // The template is now queryable for the whole document type.
+  const zones = await page.evaluate(async k => {
+    const r = await fetch('/api/v1/zones/gate_ticket', { headers: { 'X-API-Key': k } });
+    return r.json();
+  }, API_KEY);
+  expect(zones.zones.map((z: any) => z.field_name)).toContain('container_number');
+});
+
+test('the zones toggle shows every saved zone with a legend', async ({ page }) => {
+  await openDoc(page, SEED_JOB);
+  await page.selectOption('#edit-document-type', SEED_TYPE);
+  await page.waitForTimeout(2000); // let the initial apply-zones settle
+
+  await page.click('#zone-toggle-btn');
+  await expect(page.locator('#zone-legend')).toBeVisible();
+  expect(await page.locator('.zone-overlay .zone-box').count()).toBeGreaterThan(0);
+  // Colour-coded rather than all red once the toggle is on.
+  await expect(page.locator('.zone-overlay .zone-box .zone-tag').first()).toBeVisible();
+});
+
+test('a typed value survives a document type change', async ({ page }) => {
+  await openDoc(page, SEED_JOB);
+  await page.selectOption('#edit-document-type', 'container_eir_in');
+
+  const input = page.locator('#field-container_number');
+  await input.fill('TYPEDBYHAND1');
+
+  // Both types have container_number, so the value should carry across.
+  await page.selectOption('#edit-document-type', SEED_TYPE);
+  await page.waitForTimeout(2500);
+
+  await expect(page.locator('#field-container_number')).toHaveValue('TYPEDBYHAND1');
+});
+
+test('picking the document type regenerates the boxes from its template', async ({ page }) => {
+  // Seed the template from the known-good document.
+  await openDoc(page, SEED_JOB);
+  await page.selectOption('#edit-document-type', SEED_TYPE);
+  const drawn = page.waitForResponse(r => r.url().includes('/ocr-region'));
+  await drawBox(page, 'container_number', CONTAINER_RECT);
+  await drawn;
+
+  // This document is stored as "unknown", so nothing is applied until a type is chosen -
+  // which is the flow where a reviewer corrects a misclassification.
+  await openDoc(page, SEED_JOB);
+  await expect(page.locator('#field-container_number')).toHaveCount(0);
+
+  const applied = page.waitForResponse(
+    r => r.url().includes('/apply-zones') && r.request().method() === 'POST');
+  await page.selectOption('#edit-document-type', SEED_TYPE);
+  const body = await (await applied).json();
+
+  expect(Object.keys(body.results)).toContain('container_number');
+  expect(body.results.container_number.value).toBe('HAMU4702801');
+  await expect(page.locator('#field-container_number')).toHaveValue('HAMU4702801');
+});
+
+test('a document already classified as the type auto-applies on open', async ({ page }) => {
+  // 1f88fa4f-1a1 is stored as gate_ticket, so viewDoc applies the template with no
+  // interaction at all. Its layout differs from the seed document, so this asserts the
+  // mechanism fires rather than any particular reading.
+  const applied = page.waitForResponse(
+    r => r.url().includes('/apply-zones') && r.request().method() === 'POST', { timeout: 60000 });
+  await openDoc(page, '1f88fa4f-1a1');
+
+  const body = await (await applied).json();
+  expect(body.document_type).toBe(SEED_TYPE);
+  expect(Object.keys(body.results).length).toBeGreaterThan(0);
+  await expect(page.locator('.zone-overlay .zone-box').first()).toBeVisible();
+});
