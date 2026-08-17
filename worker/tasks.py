@@ -388,6 +388,144 @@ def backfill_zones(run_id: str) -> dict:
         conn.close()
 
 
+@celery_app.task(name="tasks.scan_auto_boxes")
+def scan_auto_boxes(run_id: str) -> dict:
+    """Walk the corpus and record where each field's value sits on the page.
+
+    The point is not to fill in the documents - nothing here is written to
+    ocr_extracted_fields. It is to gather evidence: once many documents of one layout agree
+    that the container number lives in the same place, that agreement is a zone template.
+
+    Runs entirely in the worker, so it survives anything happening to the session that
+    started it, and resumes from last_job_id if the container restarts mid-run.
+    """
+    import json as _json
+    from shared.zone_ocr import get_conn, resolve_document_path, render_page
+    from shared.auto_box import detect_fields
+
+    conn = get_conn()
+    processed = boxes = errors = 0
+
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT tenant_id, options, processed, boxes_written, errors, last_job_id, status
+                  FROM ocr_scan_runs WHERE id = %s
+            """, (run_id,))
+            row = cur.fetchone()
+            if not row:
+                return {"run_id": run_id, "status": "missing"}
+            tenant_id, options, processed, boxes, errors, last_job_id, status = row
+            if status == "cancelled":
+                return {"run_id": run_id, "status": "cancelled"}
+            cur.execute("""
+                UPDATE ocr_scan_runs
+                   SET status = 'running', started_at = COALESCE(started_at, now())
+                 WHERE id = %s
+            """, (run_id,))
+        conn.commit()
+
+        options = options or {}
+        limit = options.get("limit")
+        redo = bool(options.get("redo"))
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT job_id, document_type, location FROM ocr_documents
+                 WHERE tenant_id = %s
+                   AND (%s IS NULL OR job_id > %s)
+                 ORDER BY job_id
+            """, (tenant_id, last_job_id, last_job_id))
+            docs = cur.fetchall()
+        if limit:
+            docs = docs[:int(limit)]
+
+        with conn.cursor() as cur:
+            cur.execute("UPDATE ocr_scan_runs SET total = %s WHERE id = %s",
+                        (processed + len(docs), run_id))
+        conn.commit()
+
+        for job_id, doc_type, location in docs:
+            with conn.cursor() as cur:
+                cur.execute("SELECT status FROM ocr_scan_runs WHERE id = %s", (run_id,))
+                if (cur.fetchone() or ["cancelled"])[0] == "cancelled":
+                    logger.info("scan %s cancelled after %s documents", run_id, processed)
+                    return {"run_id": run_id, "status": "cancelled", "processed": processed}
+
+            try:
+                if not redo:
+                    with conn.cursor() as cur:
+                        cur.execute("SELECT 1 FROM ocr_auto_boxes WHERE job_id = %s LIMIT 1",
+                                    (job_id,))
+                        if cur.fetchone():
+                            processed += 1
+                            continue
+
+                img = render_page(resolve_document_path(job_id))
+                found = detect_fields(img)
+
+                with conn.cursor() as cur:
+                    for field, r in found.items():
+                        rect = r["rect"]
+                        cur.execute("""
+                            INSERT INTO ocr_auto_boxes
+                                   (tenant_id, job_id, field_name, value, x, y, w, h,
+                                    page_number, confidence, method, location, document_type)
+                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,1,%s,%s,%s,%s)
+                            ON CONFLICT (job_id, field_name, page_number) DO UPDATE
+                               SET value = EXCLUDED.value, x = EXCLUDED.x, y = EXCLUDED.y,
+                                   w = EXCLUDED.w, h = EXCLUDED.h,
+                                   confidence = EXCLUDED.confidence, method = EXCLUDED.method,
+                                   location = EXCLUDED.location,
+                                   document_type = EXCLUDED.document_type
+                        """, (tenant_id, job_id, field, r["value"], rect["x"], rect["y"],
+                              rect["w"], rect["h"], r["confidence"], r["method"],
+                              location, doc_type))
+                        boxes += 1
+            except Exception as exc:
+                errors += 1
+                logger.warning("scan: %s failed: %s", job_id, exc)
+
+            processed += 1
+            if processed % 10 == 0:
+                with conn.cursor() as cur:
+                    cur.execute("""
+                        UPDATE ocr_scan_runs
+                           SET processed = %s, boxes_written = %s, errors = %s, last_job_id = %s
+                         WHERE id = %s
+                    """, (processed, boxes, errors, job_id, run_id))
+                conn.commit()
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                UPDATE ocr_scan_runs
+                   SET status = 'done', processed = %s, boxes_written = %s, errors = %s,
+                       finished_at = now()
+                 WHERE id = %s AND status <> 'cancelled'
+            """, (processed, boxes, errors, run_id))
+        conn.commit()
+        logger.info("scan %s done: %s docs, %s boxes, %s errors", run_id, processed, boxes, errors)
+        return {"run_id": run_id, "status": "done", "processed": processed,
+                "boxes_written": boxes, "errors": errors}
+
+    except Exception as exc:
+        logger.error("scan %s failed: %s", run_id, exc)
+        try:
+            conn.rollback()
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE ocr_scan_runs SET status = 'failed', error = %s, processed = %s,
+                           boxes_written = %s, errors = %s, finished_at = now()
+                     WHERE id = %s
+                """, (str(exc)[:2000], processed, boxes, errors, run_id))
+            conn.commit()
+        except Exception:
+            pass
+        raise
+    finally:
+        conn.close()
+
+
 def get_document_id(supabase, job_id: str) -> str:
     """Get document UUID by job_id."""
     result = supabase.table("ocr_documents").select("id").eq("job_id", job_id).execute()

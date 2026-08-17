@@ -84,6 +84,10 @@ class ClassificationLabelRequest(BaseModel):
     apply_to_document: bool = True
 
 
+class CompleteRequest(BaseModel):
+    confirm: str
+
+
 class BackfillRequest(BaseModel):
     use_vision: bool = False
     only_empty: bool = True
@@ -518,6 +522,40 @@ def register_zone_routes(app, get_current_customer):
                           "business_other", "unknown"],
             "labels": {"human": human, "seed": seed},
         }
+
+    @app.post("/api/v1/documents/{job_id}/complete")
+    def mark_complete(job_id: str, request: CompleteRequest,
+                      customer_id: str = Depends(get_current_customer)):
+        """Mark a document a source of truth.
+
+        The typed word is checked here as well as in the browser: this sets status='verified',
+        which fires trigger_create_invoice_from_eir and raises an invoice for container EIRs,
+        so it is not something that should be reachable by a malformed request.
+        """
+        if (request.confirm or "").strip().lower() != "complete":
+            raise HTTPException(status_code=422,
+                                detail="type the word 'complete' to confirm")
+        conn = None
+        try:
+            conn = get_conn()
+            with conn.cursor() as cur:
+                cur.execute("""
+                    UPDATE ocr_documents
+                       SET completed_at = now(), status = 'verified',
+                           needs_manual_review = false
+                     WHERE job_id = %s
+                 RETURNING document_type, completed_at
+                """, (job_id,))
+                row = cur.fetchone()
+                if not row:
+                    raise HTTPException(status_code=404, detail="document not found")
+            conn.commit()
+        finally:
+            if conn:
+                conn.close()
+
+        return {"success": True, "job_id": job_id, "document_type": row[0],
+                "completed_at": row[1].isoformat() if row[1] else None}
 
     # ------------------------------------------------------------------------- backfill
 

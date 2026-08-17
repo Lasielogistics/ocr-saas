@@ -1024,8 +1024,8 @@
                 <button type="button" class="btn-save" onclick="saveFieldsOnly()">
                   <i class="mdi mdi-content-save me-1"></i> Save
                 </button>
-                <button type="button" class="btn-save" onclick="saveDocument()">
-                  <i class="mdi mdi-content-save-check me-1"></i> Save & Complete
+                <button type="button" class="btn-save" onclick="openCompleteDialog()">
+                  <i class="mdi mdi-content-save-check me-1"></i> Save as Complete
                 </button>
               </div>
             </div>
@@ -1036,7 +1036,36 @@
   </div>
 
   <!-- PDF Viewer Modal -->
-  <div class="modal fade" id="pdf-modal" tabindex="-1">
+  <!-- Marking a document complete makes it a source of truth and, for EIRs, causes an
+     invoice to be raised. Typing the word is a deliberate speed bump so it cannot happen
+     from a stray click on the wrong document. -->
+<div class="modal fade" id="complete-modal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="mdi mdi-check-decagram me-2"></i>Save as complete</h5>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2">This marks <strong id="complete-filename">this document</strong> as a
+           source of truth. Its values become the record other work relies on.</p>
+        <p class="text-muted" style="font-size:.8rem;">
+           Only do this once everything on the document has been entered and checked.</p>
+        <label class="field-label"><span>Type <code>complete</code> to confirm</span></label>
+        <input class="form-control" id="complete-confirm-input" autocomplete="off" placeholder="complete">
+        <div id="complete-error" class="zone-error"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn-save" id="complete-confirm-btn" disabled
+                onclick="confirmComplete()">
+          <i class="mdi mdi-check-decagram me-1"></i> Save as Complete
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="pdf-modal" tabindex="-1">
     <div class="modal-dialog modal-xl modal-fullscreen">
       <div class="modal-content">
         <div class="modal-header">
@@ -1483,6 +1512,7 @@
         clearZoneBoxes();
         zoneState = freshZoneState();
         extraFields = [];
+        customFields = [];
         currentPdfDoc = null;
         currentImageUrl = null;
         currentDoc = null;
@@ -2414,6 +2444,7 @@
         currentDoc.doc = doc;
         zoneState = freshZoneState();
         extraFields = [];   // added fields belong to the document being reviewed, not the next one
+        customFields = [];
 
         document.getElementById('modal-filename').textContent = doc.filename || 'Unknown';
         // Awaited, because the zone pass below needs the canvas to exist before it can draw
@@ -2475,7 +2506,8 @@
       // brand new one - so offer the whole vocabulary rather than a dead end.
       const base = spec === 'ALL' ? ALL_FIELDS.slice() : (spec || ALL_FIELDS.slice());
       const seen = new Set(base.map(f => f.id));
-      return base.concat(extraFields.filter(f => !seen.has(f.id)));
+      return base.concat(extraFields.filter(f => !seen.has(f.id)))
+                 .concat(customFields.filter(f => !seen.has(f.id)));
     }
 
     function buildDynamicFields(docType) {
@@ -2525,20 +2557,27 @@
 
       const present = new Set(fields.map(f => f.id));
       const addable = ALL_FIELDS.filter(f => !present.has(f.id));
-      if (addable.length) {
-        html += `
-          <div class="col-12 mt-1">
-            <div class="input-group input-group-sm" style="max-width:22rem;">
-              <select class="form-select" id="add-field-select">
-                <option value="">Add a field…</option>
-                ${addable.map(f => `<option value="${f.id}">${f.label}</option>`).join('')}
-              </select>
-              <button class="btn btn-outline-secondary" type="button" onclick="addFieldToDocument()">
-                <i class="mdi mdi-plus"></i>
-              </button>
-            </div>
-          </div>`;
-      }
+      html += `
+        <div class="col-12 mt-1 d-flex flex-wrap gap-2 align-items-center">
+          ${addable.length ? `
+          <div class="input-group input-group-sm" style="max-width:18rem;">
+            <select class="form-select" id="add-field-select">
+              <option value="">Add a known field…</option>
+              ${addable.map(f => `<option value="${f.id}">${f.label}</option>`).join('')}
+            </select>
+            <button class="btn btn-outline-secondary" type="button" onclick="addFieldToDocument()">
+              <i class="mdi mdi-plus"></i>
+            </button>
+          </div>` : ''}
+          <div class="input-group input-group-sm" style="max-width:24rem;">
+            <input class="form-control" id="custom-field-name" placeholder="New field name">
+            <input class="form-control" id="custom-field-value" placeholder="Value">
+            <button class="btn btn-outline-secondary" type="button" onclick="addCustomField()"
+                    title="Add a field this document needs that the list does not have">
+              <i class="mdi mdi-plus"></i>
+            </button>
+          </div>
+        </div>`;
 
       container.innerHTML = html;
 
@@ -2774,6 +2813,82 @@
       redrawZoneOverlay();
     }
 
+    // Fields invented by a reviewer for this document. Anything scanned can carry something
+    // the fixed list has never heard of, and being unable to record it is worse than an
+    // untidy vocabulary.
+    let customFields = [];
+
+    function slugField(name) {
+      return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+    }
+
+    function addCustomField() {
+      const nameEl = document.getElementById('custom-field-name');
+      const valEl = document.getElementById('custom-field-value');
+      const raw = (nameEl.value || '').trim();
+      const slug = slugField(raw);
+      if (!slug) { alert('Give the field a name.'); return; }
+
+      const id = 'field-' + slug;
+      if (document.getElementById(id)) { alert('That field is already on this document.'); return; }
+
+      customFields.push({ id, label: raw, custom: true });
+
+      const keep = {};
+      document.querySelectorAll('#dynamic-fields-container input[data-field], #dynamic-fields-container textarea[data-field]')
+        .forEach(i => { if (i.value.trim()) keep[i.dataset.field] = i.value; });
+      keep[slug] = valEl.value;
+
+      buildDynamicFields(document.getElementById('edit-document-type').value);
+      Object.entries(keep).forEach(([n, v]) => {
+        const el = document.getElementById('field-' + n);
+        if (el) el.value = v;
+      });
+      setFieldProvenance(slug, 'user');
+      redrawZoneOverlay();
+    }
+
+    let completeModal = null;
+
+    function openCompleteDialog() {
+      if (!currentDoc || !currentDoc.doc) return;
+      completeModal = completeModal || new bootstrap.Modal(document.getElementById('complete-modal'));
+      document.getElementById('complete-filename').textContent =
+        currentDoc.doc.filename || currentDoc.doc.job_id;
+      const input = document.getElementById('complete-confirm-input');
+      const btn = document.getElementById('complete-confirm-btn');
+      document.getElementById('complete-error').textContent = '';
+      input.value = '';
+      btn.disabled = true;
+      input.oninput = () => { btn.disabled = input.value.trim().toLowerCase() !== 'complete'; };
+      completeModal.show();
+      setTimeout(() => input.focus(), 300);
+    }
+
+    async function confirmComplete() {
+      const input = document.getElementById('complete-confirm-input');
+      const err = document.getElementById('complete-error');
+      if (input.value.trim().toLowerCase() !== 'complete') {
+        err.textContent = 'Type the word complete to confirm.';
+        return;
+      }
+      const btn = document.getElementById('complete-confirm-btn');
+      btn.disabled = true;
+      try {
+        // Save the values first, then mark the document. If the save fails the document is
+        // not marked, so a source of truth can never be recorded without its data.
+        await saveDocument({ silent: true, keepOpen: true });
+        await api('POST', `/documents/${currentDoc.doc.job_id}/complete`, { confirm: input.value.trim() });
+        completeModal.hide();
+        modal.hide();
+        loadReviewDocs();
+        loadStats();
+      } catch (e) {
+        err.textContent = 'Could not complete: ' + e.message;
+        btn.disabled = false;
+      }
+    }
+
     async function finalizeZoneSamples() {
       if (!currentDoc || !currentDoc.doc) return;
       const drawn = Object.keys(zoneState.boxes);
@@ -2832,7 +2947,7 @@
       document.getElementById('container-search').value = containerNumber;
     }
 
-    async function saveDocument() {
+    async function saveDocument(opts = {}) {
       if (!currentDoc || !currentDoc.doc) return;
 
       let docType = document.getElementById('edit-document-type').value;
@@ -2850,13 +2965,16 @@
         ocr_text: currentDoc.doc.ocr_text || undefined,
       };
 
-      const visibleInputs = document.querySelectorAll('#dynamic-fields-container input, #dynamic-fields-container textarea');
-      visibleInputs.forEach(input => {
-        const fieldName = input.id.replace('field-', '');
-        if (fieldName !== 'custom_type' && input.value.trim()) {
-          saveData[fieldName] = input.value.trim();
-        }
-      });
+      const customIds = new Set(customFields.map(f => f.id));
+      const custom = {};
+      document.querySelectorAll('#dynamic-fields-container input[data-field], #dynamic-fields-container textarea[data-field]')
+        .forEach(input => {
+          const fieldName = input.dataset.field;
+          if (fieldName === 'custom_type' || !input.value.trim()) return;
+          if (customIds.has('field-' + fieldName)) custom[fieldName] = input.value.trim();
+          else saveData[fieldName] = input.value.trim();
+        });
+      if (Object.keys(custom).length) saveData.custom_fields = custom;
 
       // Record what the reviewer actually kept for each drawn box, so the training corpus can
       // later be filtered to readings a human accepted rather than merely saw.
@@ -2865,12 +2983,14 @@
 
       try {
         await api('POST', `/documents/${currentDoc.doc.job_id}/save`, saveData);
+        if (opts.keepOpen) return;
         modal.hide();
         loadReviewDocs();
         loadStats();
-        alert('Document saved successfully');
+        if (!opts.silent) alert('Document saved successfully');
       } catch (e) {
         console.error('Save error:', e);
+        if (opts.silent) throw e;
         alert('Failed to save: ' + e.message);
       }
     }
@@ -2880,13 +3000,16 @@
 
       const saveData = {};
 
-      const visibleInputs = document.querySelectorAll('#dynamic-fields-container input, #dynamic-fields-container textarea');
-      visibleInputs.forEach(input => {
-        const fieldName = input.id.replace('field-', '');
-        if (fieldName !== 'custom_type' && input.value.trim()) {
-          saveData[fieldName] = input.value.trim();
-        }
-      });
+      const customIds = new Set(customFields.map(f => f.id));
+      const custom = {};
+      document.querySelectorAll('#dynamic-fields-container input[data-field], #dynamic-fields-container textarea[data-field]')
+        .forEach(input => {
+          const fieldName = input.dataset.field;
+          if (fieldName === 'custom_type' || !input.value.trim()) return;
+          if (customIds.has('field-' + fieldName)) custom[fieldName] = input.value.trim();
+          else saveData[fieldName] = input.value.trim();
+        });
+      if (Object.keys(custom).length) saveData.custom_fields = custom;
 
       await finalizeZoneSamples();
       await saveClassification();

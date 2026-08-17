@@ -1,6 +1,7 @@
 """FastAPI main application for OCR SaaS API."""
 import hashlib
 import os
+import re
 import sys
 import uuid
 from datetime import datetime
@@ -809,6 +810,10 @@ class DocumentSaveRequest(BaseModel):
     # Carrier code, recorded separately from the carrier's name because the two are printed
     # together and each is wanted on its own.
     scac: Optional[str] = None
+    # Fields a reviewer invented for one document. The rest of this model is an allow-list,
+    # which is right for the known vocabulary but would silently discard anything new -
+    # exactly how the missing `date` entry was losing typed values.
+    custom_fields: Optional[dict] = None
 
 
 @app.post("/api/v1/documents/{job_id}/save")
@@ -865,6 +870,11 @@ async def save_document_review(
         "date": request.date,
         "scac": request.scac,
     }
+
+    for raw_name, raw_value in (request.custom_fields or {}).items():
+        slug = re.sub(r"[^a-z0-9_]", "", str(raw_name).strip().lower().replace(" ", "_"))[:40]
+        if slug and raw_value not in (None, ""):
+            fields_to_save.setdefault(slug, str(raw_value))
 
     # Remove None values
     fields_to_save = {k: v for k, v in fields_to_save.items() if v is not None}
@@ -930,6 +940,11 @@ async def save_document_fields(
         "date": request.date,
         "scac": request.scac,
     }
+
+    for raw_name, raw_value in (request.custom_fields or {}).items():
+        slug = re.sub(r"[^a-z0-9_]", "", str(raw_name).strip().lower().replace(" ", "_"))[:40]
+        if slug and raw_value not in (None, ""):
+            fields_to_save.setdefault(slug, str(raw_value))
 
     # Remove None values
     fields_to_save = {k: v for k, v in fields_to_save.items() if v is not None}

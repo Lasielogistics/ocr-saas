@@ -256,3 +256,40 @@ test('a field can be added to a document that does not list it', async ({ page }
   // Rebuilding the form must not discard what was already typed.
   await expect(page.locator('#field-container_number')).toHaveValue('KEEPTHIS123');
 });
+
+// --- The human review loop: invent a field, save progress, then confirm as source of truth ---
+
+test('a reviewer can invent a field the vocabulary does not have', async ({ page }) => {
+  await openDoc(page, SEED_JOB);
+  await expect(page.locator('#custom-field-name')).toBeVisible();
+
+  await page.fill('#custom-field-name', 'Pier Pass Paid');
+  await page.fill('#custom-field-value', 'yes');
+  await page.locator('#custom-field-value ~ button').click();
+
+  // Named freely, but stored under a safe slug.
+  const input = page.locator('#field-pier_pass_paid');
+  await expect(input).toHaveCount(1);
+  await expect(input).toHaveValue('yes');
+  // It is a real field, so it gets a draw box like any other.
+  await expect(page.locator('button.btn-zone[data-field="pier_pass_paid"]')).toHaveCount(1);
+});
+
+test('saving as complete requires typing the word', async ({ page }) => {
+  await openDoc(page, SEED_JOB);
+  await page.click('button.btn-save:has-text("Save as Complete")');
+
+  const dialog = page.locator('#complete-modal');
+  await expect(dialog).toBeVisible();
+  const confirm = page.locator('#complete-confirm-btn');
+
+  // Marking a source of truth raises invoices for EIRs, so it must not be one stray click.
+  await expect(confirm).toBeDisabled();
+  await page.fill('#complete-confirm-input', 'yes');
+  await expect(confirm).toBeDisabled();
+  await page.fill('#complete-confirm-input', 'complete');
+  await expect(confirm).toBeEnabled();
+
+  await page.click('#complete-modal button:has-text("Cancel")');
+  await expect(dialog).toBeHidden();
+});
