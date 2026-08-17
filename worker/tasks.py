@@ -388,7 +388,14 @@ def backfill_zones(run_id: str) -> dict:
         conn.close()
 
 
-@celery_app.task(name="tasks.scan_auto_boxes")
+# Celery kills a task at task_time_limit (600s), so a corpus-wide scan cannot be one task -
+# it was being killed and redelivered, making progress only in bursts. Instead each run does
+# a bounded chunk and re-queues itself, which also keeps memory flat and means a worker
+# restart costs at most one chunk.
+SCAN_CHUNK = 150
+
+
+@celery_app.task(name="tasks.scan_auto_boxes", time_limit=1800, soft_time_limit=1740)
 def scan_auto_boxes(run_id: str) -> dict:
     """Walk the corpus and record where each field's value sits on the page.
 
@@ -438,12 +445,14 @@ def scan_auto_boxes(run_id: str) -> dict:
             """, (tenant_id, last_job_id, last_job_id))
             docs = cur.fetchall()
         if limit:
-            docs = docs[:int(limit)]
+            docs = docs[:max(0, int(limit) - processed)]
 
+        remaining_after_chunk = max(0, len(docs) - SCAN_CHUNK)
         with conn.cursor() as cur:
             cur.execute("UPDATE ocr_scan_runs SET total = %s WHERE id = %s",
                         (processed + len(docs), run_id))
         conn.commit()
+        docs = docs[:SCAN_CHUNK]
 
         for job_id, doc_type, location in docs:
             with conn.cursor() as cur:
@@ -496,13 +505,30 @@ def scan_auto_boxes(run_id: str) -> dict:
                     """, (processed, boxes, errors, job_id, run_id))
                 conn.commit()
 
+        # Always checkpoint the chunk before deciding what happens next.
         with conn.cursor() as cur:
             cur.execute("""
                 UPDATE ocr_scan_runs
-                   SET status = 'done', processed = %s, boxes_written = %s, errors = %s,
-                       finished_at = now()
+                   SET processed = %s, boxes_written = %s, errors = %s,
+                       last_job_id = COALESCE(%s, last_job_id)
+                 WHERE id = %s
+            """, (processed, boxes, errors, docs[-1][0] if docs else None, run_id))
+        conn.commit()
+
+        if remaining_after_chunk:
+            logger.info("scan %s chunk done: %s processed, %s remaining",
+                        run_id, processed, remaining_after_chunk)
+            celery_app.send_task("tasks.scan_auto_boxes", args=[run_id])
+            return {"run_id": run_id, "status": "running", "processed": processed,
+                    "boxes_written": boxes, "errors": errors,
+                    "remaining": remaining_after_chunk}
+
+        with conn.cursor() as cur:
+            cur.execute("""
+                UPDATE ocr_scan_runs
+                   SET status = 'done', finished_at = now()
                  WHERE id = %s AND status <> 'cancelled'
-            """, (processed, boxes, errors, run_id))
+            """, (run_id,))
         conn.commit()
         logger.info("scan %s done: %s docs, %s boxes, %s errors", run_id, processed, boxes, errors)
         return {"run_id": run_id, "status": "done", "processed": processed,
