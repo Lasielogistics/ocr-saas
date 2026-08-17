@@ -22,10 +22,24 @@ async function openDoc(page: Page, jobId: string) {
   await expect(page.locator('#pdf-canvas-container .pdf-canvas-wrap')).toBeVisible();
 }
 
+/** Wait until the preview has stopped moving.
+ *  Coordinates are derived from where the page is on screen, so measuring during the modal's
+ *  fade - or while a panel is still loading and resizing - silently shifts the whole box. */
+async function stableBox(page: Page) {
+  const wrap = page.locator('#pdf-canvas-container .pdf-canvas-wrap');
+  let last = -1;
+  for (let i = 0; i < 40; i++) {
+    const b = (await wrap.boundingBox())!;
+    if (Math.abs(b.y - last) < 0.5) return b;
+    last = b.y;
+    await page.waitForTimeout(100);
+  }
+  return (await wrap.boundingBox())!;
+}
+
 /** Drag a normalized rectangle across the page preview. */
 async function drawBox(page: Page, field: string, r: typeof CONTAINER_RECT) {
-  const wrap = page.locator('#pdf-canvas-container .pdf-canvas-wrap');
-  const b = (await wrap.boundingBox())!;
+  const b = await stableBox(page);
   await page.locator(`button.btn-zone[data-field="${field}"]`).click();
   await page.mouse.move(b.x + b.width * r.x, b.y + b.height * r.y);
   await page.mouse.down();
@@ -145,4 +159,65 @@ test('a document already classified as the type auto-applies on open', async ({ 
   expect(body.document_type).toBe(SEED_TYPE);
   expect(Object.keys(body.results).length).toBeGreaterThan(0);
   await expect(page.locator('.zone-overlay .zone-box').first()).toBeVisible();
+});
+
+// --- Classification: the training loop for document type ---
+
+test('classification panel fills from the classifier and shows its reasoning', async ({ page }) => {
+  await openDoc(page, SEED_JOB);
+
+  // 9708d109-667 is an APM container EIR OUT; the classifier should recognise the form.
+  await expect.poll(() => page.locator('#cls-location').inputValue(), { timeout: 20000 })
+    .toBe('apm');
+  await expect(page.locator('#cls-equipment')).toHaveValue('container');
+  await expect(page.locator('#cls-direction')).toHaveValue('out');
+  await expect(page.locator('#cls-doc_class')).toHaveValue('eir');
+
+  // It has to be able to say why, not just assert.
+  await expect(page.locator('#cls-suggestion')).toContainText(/matched from \d+ similar/);
+  await expect(page.locator('#cls-confidence')).not.toHaveText('-');
+});
+
+test('a chassis document is not given a cargo state', async ({ page }) => {
+  // A bare chassis has no empty/full, so the field is cleared and locked.
+  await openDoc(page, '32b45be5-05b');
+  await expect.poll(() => page.locator('#cls-equipment').inputValue(), { timeout: 20000 })
+    .toBe('chassis');
+  await expect(page.locator('#cls-load_state')).toHaveValue('');
+  await expect(page.locator('#cls-load_state')).toBeDisabled();
+});
+
+test('business documents get a free-text description', async ({ page }) => {
+  await openDoc(page, SEED_JOB);
+  await expect.poll(() => page.locator('#cls-doc_class').inputValue(), { timeout: 20000 })
+    .not.toBe('');
+
+  await expect(page.locator('#cls-custom-row')).toBeHidden();
+  await page.selectOption('#cls-doc_class', 'business_other');
+  await expect(page.locator('#cls-custom-row')).toBeVisible();
+  await expect(page.locator('#cls-custom_label')).toBeEditable();
+});
+
+test('a long edit panel scrolls instead of stretching the modal', async ({ page }) => {
+  // The two panes are grid columns, but an auto-sized row grows to fit whichever is taller.
+  // The edit panel used to stretch the split past its height, which made the modal taller
+  // and shoved the preview upward - silently offsetting every coordinate derived from it.
+  // The panel must scroll inside its column instead.
+  await openDoc(page, SEED_JOB);
+  await expect.poll(() => page.locator('#cls-location').inputValue(), { timeout: 20000 })
+    .not.toBe('');
+  await page.waitForTimeout(600);
+
+  const m = await page.locator('.doc-modal-split').evaluate(el => {
+    const edit = el.querySelector('.edit-panel') as HTMLElement;
+    return {
+      splitGrew: el.scrollHeight - el.clientHeight,
+      editScrolls: edit.scrollHeight > edit.clientHeight,
+      editFitsColumn: edit.clientHeight <= el.clientHeight + 1,
+    };
+  });
+
+  expect(m.splitGrew).toBeLessThanOrEqual(1);   // the split must not outgrow its own height
+  expect(m.editFitsColumn).toBe(true);          // the panel is bounded by its column
+  expect(m.editScrolls).toBe(true);             // and overflows internally, as intended
 });

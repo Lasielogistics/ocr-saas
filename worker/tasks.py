@@ -79,6 +79,43 @@ def process_document(self, job_id: str, customer_id: str, file_path: str) -> dic
             result["extracted_fields"], job_id, result["document_type"], file_path
         )
 
+        # Classify on the axes the operation actually uses - who issued the paper, and what
+        # the transaction was. The keyword classifier that produced result["document_type"]
+        # scores about 20% on known-good labels; nearest neighbour over the text scores
+        # 99.7% on issuer, so its answer wins whenever it is confident.
+        classification = {}
+        try:
+            from shared.doc_classifier import classify, derive_document_type
+            from shared.zone_ocr import get_conn as _get_conn
+            _conn = _get_conn()
+            try:
+                c = classify(_conn, result["ocr_text"])
+            finally:
+                _conn.close()
+
+            if c.get("auto_apply"):
+                classification = {
+                    "location": c["location"], "equipment": c["equipment"],
+                    "direction": c["direction"], "load_state": c["load_state"],
+                    "doc_class": c["doc_class"],
+                    "classification_confidence": c["confidence"],
+                    "needs_manual_review": False,
+                }
+                derived = derive_document_type(
+                    c["doc_class"], c["equipment"], c["direction"], c["load_state"],
+                    fallback=result["document_type"])
+                if derived:
+                    result["document_type"] = derived
+            else:
+                # Not similar enough to anything on file: a new form, or not freight
+                # paperwork at all. Keep the keyword guess and put it in front of a human.
+                classification = {
+                    "classification_confidence": c.get("confidence", 0.0),
+                    "needs_manual_review": True,
+                }
+        except Exception as exc:
+            logger.warning("classification skipped for %s: %s", job_id, exc)
+
         # Update with results.
         # "ocr" not "completed": the ocr_documents status CHECK constraint accepts
         # pending/queued/processing/ocr/verified/failed/review, and a document is not
@@ -91,6 +128,7 @@ def process_document(self, job_id: str, customer_id: str, file_path: str) -> dic
             "confidence_score": result["confidence_score"],
             "processed_at": datetime.utcnow().isoformat(),
         }
+        update_data.update(classification)
         supabase.table("ocr_documents").update(update_data).eq("job_id", job_id).execute()
 
         # Insert extracted fields

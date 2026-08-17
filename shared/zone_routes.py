@@ -72,6 +72,18 @@ class FinalizeRequest(BaseModel):
     values: dict
 
 
+class ClassificationLabelRequest(BaseModel):
+    """What a reviewer decided about a document. Any subset of the axes."""
+    location: Optional[str] = None
+    equipment: Optional[str] = None
+    direction: Optional[str] = None
+    load_state: Optional[str] = None
+    doc_class: Optional[str] = None
+    # Free text, for the scanned business paperwork that does not fit any fixed list.
+    custom_label: Optional[str] = None
+    apply_to_document: bool = True
+
+
 class BackfillRequest(BaseModel):
     use_vision: bool = False
     only_empty: bool = True
@@ -360,6 +372,152 @@ def register_zone_routes(app, get_current_customer):
                 conn.close()
 
         return {"success": True, "updated": updated}
+
+    # ------------------------------------------------------------------- classification
+
+    @app.get("/api/v1/documents/{job_id}/classify")
+    def classify_document(job_id: str, customer_id: str = Depends(get_current_customer)):
+        """What the classifier thinks this document is, and which documents told it so."""
+        from shared.doc_classifier import classify, transaction_label
+
+        conn = None
+        try:
+            conn = get_conn()
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT ocr_text, location, equipment, direction, load_state,
+                           doc_class, custom_label, needs_manual_review
+                      FROM ocr_documents WHERE job_id = %s
+                """, (job_id,))
+                row = cur.fetchone()
+                if not row:
+                    raise HTTPException(status_code=404, detail="document not found")
+                result = classify(conn, row[0])
+        finally:
+            if conn:
+                conn.close()
+
+        # What is already recorded on the document wins over a fresh prediction: it may have
+        # been set by a human, and the page should not silently disagree with itself.
+        current = {"location": row[1], "equipment": row[2], "direction": row[3],
+                   "load_state": row[4], "doc_class": row[5], "custom_label": row[6],
+                   "needs_manual_review": row[7]}
+        result["current"] = current
+        result["transaction_label"] = transaction_label(
+            current["equipment"] or result["equipment"],
+            current["direction"] or result["direction"],
+            current["load_state"] or result["load_state"])
+        return result
+
+    @app.post("/api/v1/documents/{job_id}/classification")
+    def save_classification(job_id: str, request: ClassificationLabelRequest,
+                            customer_id: str = Depends(get_current_customer)):
+        """Record a reviewer's decision, and teach the classifier from it.
+
+        This is the training loop: the correction a person makes on one document is what the
+        next document of the same form is classified by.
+        """
+        from shared.doc_classifier import derive_document_type
+
+        conn = None
+        try:
+            conn = get_conn()
+            tenant_id = tenant_for_job(conn, job_id)
+
+            with conn.cursor() as cur:
+                cur.execute("SELECT document_type FROM ocr_documents WHERE job_id = %s",
+                            (job_id,))
+                row = cur.fetchone()
+                if not row:
+                    raise HTTPException(status_code=404, detail="document not found")
+                existing_type = row[0]
+
+                # Supersede this reviewer's previous answer on the same document rather than
+                # accumulating contradictory labels.
+                cur.execute("""
+                    UPDATE ocr_classification_labels SET deleted_at = now()
+                     WHERE job_id = %s AND source = 'human' AND deleted_at IS NULL
+                """, (job_id,))
+
+                cur.execute("""
+                    INSERT INTO ocr_classification_labels
+                           (tenant_id, job_id, location, equipment, direction,
+                            load_state, doc_class, custom_label, source)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'human')
+                    RETURNING id
+                """, (tenant_id, job_id, request.location, request.equipment,
+                      request.direction, request.load_state, request.doc_class,
+                      request.custom_label))
+                label_id = str(cur.fetchone()[0])
+
+                derived = None
+                if request.apply_to_document:
+                    derived = derive_document_type(
+                        request.doc_class, request.equipment, request.direction,
+                        request.load_state, fallback=existing_type)
+                    # status is never touched here - trigger_create_invoice_from_eir fires on
+                    # it, and classifying a document is not the same as verifying it.
+                    cur.execute("""
+                        UPDATE ocr_documents
+                           SET location = %s, equipment = %s, direction = %s,
+                               load_state = %s, doc_class = %s, custom_label = %s,
+                               document_type = COALESCE(%s, document_type),
+                               classification_confidence = 1.0,
+                               needs_manual_review = false
+                         WHERE job_id = %s
+                    """, (request.location, request.equipment, request.direction,
+                          request.load_state, request.doc_class, request.custom_label,
+                          derived, job_id))
+            conn.commit()
+        finally:
+            if conn:
+                conn.close()
+
+        return {"success": True, "label_id": label_id, "document_type": derived}
+
+    @app.get("/api/v1/classification/vocabulary")
+    def classification_vocabulary(customer_id: str = Depends(get_current_customer)):
+        """Every value seen so far, so the UI can offer them without a hardcoded list.
+
+        Locations are open-ended on purpose - a new terminal should not need a migration.
+        """
+        conn = None
+        try:
+            conn = get_conn()
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT location, count(*) FROM ocr_classification_labels
+                     WHERE location IS NOT NULL AND deleted_at IS NULL
+                     GROUP BY 1 ORDER BY 2 DESC
+                """)
+                locations = [{"value": r[0], "count": r[1]} for r in cur.fetchall()]
+                cur.execute("""
+                    SELECT custom_label, count(*) FROM ocr_classification_labels
+                     WHERE custom_label IS NOT NULL AND deleted_at IS NULL
+                     GROUP BY 1 ORDER BY 2 DESC LIMIT 50
+                """)
+                custom = [{"value": r[0], "count": r[1]} for r in cur.fetchall()]
+                cur.execute("""
+                    SELECT count(*) FILTER (WHERE source = 'human'),
+                           count(*) FILTER (WHERE source = 'seed')
+                      FROM ocr_classification_labels WHERE deleted_at IS NULL
+                """)
+                human, seed = cur.fetchone()
+        finally:
+            if conn:
+                conn.close()
+
+        return {
+            "locations": locations,
+            "custom_labels": custom,
+            "equipment": ["container", "chassis"],
+            "direction": ["in", "out"],
+            "load_state": ["empty", "full"],
+            "doc_class": ["eir", "pod", "invoice", "receipt", "scale_ticket",
+                          "rate_confirmation", "load_confirmation", "appointment",
+                          "business_other", "unknown"],
+            "labels": {"human": human, "seed": seed},
+        }
 
     # ------------------------------------------------------------------------- backfill
 

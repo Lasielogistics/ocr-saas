@@ -509,8 +509,14 @@
     .doc-modal-split {
       display: grid;
       grid-template-columns: 1fr 1fr;
+      /* An explicit single row, not the implicit auto one. An auto row grows to fit its
+         tallest item, so a long edit panel stretched the split past this height, made the
+         modal taller and shifted the PDF pane - which silently moved every zone coordinate
+         derived from it. */
+      grid-template-rows: 100%;
       height: calc(100vh - 80px);
       width: 100%;
+      overflow: hidden;
     }
     @media (max-width: 768px) { .doc-modal-split { grid-template-columns: 1fr; } }
 
@@ -519,6 +525,10 @@
       background: var(--gray-100);
       display: flex;
       flex-direction: column;
+      /* Grid and flex items default to min-height:auto, which refuses to shrink below the
+         content and defeats overflow. Both panes must be free to scroll internally. */
+      min-height: 0;
+      overflow: hidden;
     }
     .pdf-header {
       background: white;
@@ -604,6 +614,14 @@
       border-radius: 2px; margin-right: 0.25rem; vertical-align: middle;
     }
     .zone-error { font-size: 0.7rem; color: #dc2626; margin-top: 0.2rem; }
+    .cls-hint {
+      font-size: 0.72rem; color: var(--gray-500); margin-bottom: 0.6rem;
+      padding: 0.5rem 0.7rem; background: var(--gray-50);
+      border-left: 3px solid var(--gray-300); border-radius: 0 6px 6px 0;
+    }
+    .cls-hint.needs-review { border-left-color: #d97706; background: #fffbeb; color: #92400e; }
+    .cls-hint.confident { border-left-color: #059669; background: #ecfdf5; color: #065f46; }
+    .cls-hint code { font-size: 0.7rem; color: inherit; }
     .backfill-bar { height: 4px; background: var(--gray-200); border-radius: 2px; overflow: hidden; }
     .backfill-bar > div { height: 100%; background: #2563eb; width: 0%; transition: width .3s; }
 
@@ -612,6 +630,7 @@
       padding: 1.5rem;
       overflow-y: auto;
       height: 100%;
+      min-height: 0;
     }
     .edit-section { margin-bottom: 1.5rem; }
     .edit-section-title {
@@ -939,6 +958,46 @@
                     </button>
                   </div>
                   <div id="container-matches" class="mt-2"></div>
+                </div>
+              </div>
+
+              <div class="edit-section">
+                <div class="edit-section-title">
+                  Classification
+                  <span id="cls-confidence" class="badge bg-secondary confidence-badge ms-2">-</span>
+                </div>
+                <div id="cls-suggestion" class="cls-hint"></div>
+                <div class="row g-2">
+                  <div class="col-md-6">
+                    <label class="field-label"><span>Location / issuer</span></label>
+                    <input class="form-control" id="cls-location" list="cls-location-list"
+                           placeholder="e.g. flexivan, apm, wbct">
+                    <datalist id="cls-location-list"></datalist>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="field-label"><span>Document class</span></label>
+                    <select class="form-select" id="cls-doc_class"></select>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="field-label"><span>Equipment</span></label>
+                    <select class="form-select" id="cls-equipment"></select>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="field-label"><span>Direction</span></label>
+                    <select class="form-select" id="cls-direction"></select>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="field-label"><span>Load state</span></label>
+                    <select class="form-select" id="cls-load_state"></select>
+                  </div>
+                  <!-- Scanned business paperwork - purchase receipts, tax forms - does not
+                       fit any fixed list, so it gets named in free text instead. -->
+                  <div class="col-12" id="cls-custom-row" style="display:none;">
+                    <label class="field-label"><span>Describe this document</span></label>
+                    <input class="form-control" id="cls-custom_label" list="cls-custom-list"
+                           placeholder="e.g. purchase receipt, business licence, insurance cert">
+                    <datalist id="cls-custom-list"></datalist>
+                  </div>
                 </div>
               </div>
 
@@ -2349,6 +2408,7 @@
         // Fill whatever is still empty from this type's saved zones. Runs after show() so the
         // modal is not held closed waiting on OCR.
         applyZones(docType).then(renderZoneLegend);
+        loadClassification(jobId);
       } catch (e) {
         console.error('View error:', e);
         alert('Failed to load document: ' + e.message);
@@ -2495,6 +2555,124 @@
       });
     }
 
+    // ===================== Classification =====================
+    // Two independent things about a document: who issued it, and what the transaction was.
+    // The issuer is also the layout, which is what lets zone templates stay honest.
+    // Whatever the reviewer sets here becomes a labelled example the classifier learns from,
+    // so the next document on the same form arrives already filled in.
+
+    const CLS_AXES = ['location', 'equipment', 'direction', 'load_state', 'doc_class'];
+    let clsVocab = null;
+
+    async function loadClassificationVocabulary() {
+      if (clsVocab) return clsVocab;
+      try {
+        clsVocab = await api('GET', '/classification/vocabulary');
+      } catch (e) {
+        console.warn('vocabulary unavailable:', e.message);
+        return null;
+      }
+
+      const opts = (values, blank) =>
+        `<option value="">${blank}</option>` +
+        values.map(v => `<option value="${v}">${v.replace(/_/g, ' ')}</option>`).join('');
+
+      document.getElementById('cls-doc_class').innerHTML = opts(clsVocab.doc_class, '—');
+      document.getElementById('cls-equipment').innerHTML = opts(clsVocab.equipment, '—');
+      document.getElementById('cls-direction').innerHTML = opts(clsVocab.direction, '—');
+      document.getElementById('cls-load_state').innerHTML = opts(clsVocab.load_state, '—');
+      document.getElementById('cls-location-list').innerHTML =
+        clsVocab.locations.map(l => `<option value="${l.value}">${l.count} docs</option>`).join('');
+      document.getElementById('cls-custom-list').innerHTML =
+        (clsVocab.custom_labels || []).map(l => `<option value="${esc(l.value)}">`).join('');
+
+      document.getElementById('cls-doc_class').onchange = updateCustomLabelVisibility;
+      return clsVocab;
+    }
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g,
+        c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // A cargo state is a fact about a container; a bare chassis does not have one.
+    function updateCustomLabelVisibility() {
+      const cls = document.getElementById('cls-doc_class').value;
+      document.getElementById('cls-custom-row').style.display =
+        cls === 'business_other' ? 'block' : 'none';
+      const eq = document.getElementById('cls-equipment').value;
+      document.getElementById('cls-load_state').disabled = (eq === 'chassis');
+      if (eq === 'chassis') document.getElementById('cls-load_state').value = '';
+    }
+
+    async function loadClassification(jobId) {
+      await loadClassificationVocabulary();
+      const hint = document.getElementById('cls-suggestion');
+      const badge = document.getElementById('cls-confidence');
+
+      let res;
+      try {
+        res = await api('GET', `/documents/${jobId}/classify`);
+      } catch (e) {
+        hint.textContent = 'Classifier unavailable.';
+        return;
+      }
+
+      // Anything already recorded wins over a fresh guess - it may have been set by a human.
+      const cur = res.current || {};
+      CLS_AXES.forEach(axis => {
+        const el = document.getElementById('cls-' + axis);
+        if (el) el.value = cur[axis] || res[axis] || '';
+      });
+      document.getElementById('cls-custom_label').value = cur.custom_label || '';
+      updateCustomLabelVisibility();
+
+      const pct = Math.round((res.confidence || 0) * 100);
+      badge.textContent = pct + '%';
+      badge.className = 'badge confidence-badge ms-2 ' +
+        (pct >= 75 ? 'conf-high' : pct >= 45 ? 'conf-medium' : 'conf-low');
+
+      const n = (res.neighbours && res.neighbours.location) || [];
+      if (res.needs_manual_review) {
+        hint.className = 'cls-hint needs-review';
+        hint.innerHTML = '<strong>Needs a look.</strong> This does not resemble anything '
+          + 'labelled yet — a new form, or not freight paperwork. Set what it is below and '
+          + 'the classifier will recognise the next one.';
+      } else if (n.length) {
+        hint.className = 'cls-hint confident';
+        hint.innerHTML = `<strong>${esc(res.transaction_label || res.doc_class || 'Classified')}</strong>`
+          + ` — matched from ${n.length} similar document${n.length > 1 ? 's' : ''}: `
+          + n.map(x => `<code>${esc(x.job_id)}</code> ${Math.round(x.similarity * 100)}%`).join(', ')
+          + '. Correct anything wrong and it learns from it.';
+      } else {
+        hint.className = 'cls-hint';
+        hint.innerHTML = 'Nothing labelled yet to compare against. Whatever you set here '
+          + 'becomes the first example.';
+      }
+    }
+
+    async function saveClassification() {
+      if (!currentDoc || !currentDoc.doc) return;
+      const payload = { apply_to_document: true };
+      CLS_AXES.forEach(a => {
+        const v = (document.getElementById('cls-' + a) || {}).value;
+        payload[a] = v ? v : null;
+      });
+      const custom = document.getElementById('cls-custom_label').value.trim();
+      payload.custom_label = custom || null;
+
+      if (!CLS_AXES.some(a => payload[a]) && !payload.custom_label) return;
+
+      try {
+        await api('POST', `/documents/${currentDoc.doc.job_id}/classification`, payload);
+      } catch (e) {
+        // A classification that fails to save must not block saving the document itself.
+        console.warn('Could not save classification:', e.message);
+      }
+    }
+
+    // ===================== end Classification =====================
+
     async function finalizeZoneSamples() {
       if (!currentDoc || !currentDoc.doc) return;
       const drawn = Object.keys(zoneState.boxes);
@@ -2582,6 +2760,7 @@
       // Record what the reviewer actually kept for each drawn box, so the training corpus can
       // later be filtered to readings a human accepted rather than merely saw.
       await finalizeZoneSamples();
+      await saveClassification();
 
       try {
         await api('POST', `/documents/${currentDoc.doc.job_id}/save`, saveData);
@@ -2609,6 +2788,7 @@
       });
 
       await finalizeZoneSamples();
+      await saveClassification();
 
       try {
         await api('PATCH', `/documents/${currentDoc.doc.job_id}/fields`, saveData);
