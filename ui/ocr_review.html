@@ -2141,11 +2141,10 @@
       if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
 
       try {
-        const docType = document.getElementById('edit-document-type').value;
         const res = await api('POST', `/documents/${currentDoc.doc.job_id}/ocr-region`, {
           field_name: field,
           rect: rect,
-          document_type: docType || undefined,
+          location: currentLocation() || undefined,
           page_number: 1,
         });
 
@@ -2171,33 +2170,41 @@
       }
     }
 
-    async function loadZoneTemplates(docType) {
+    // A template belongs to a form, and the issuer identifies the form - so zones follow the
+    // Location field, not the document type. One transaction type arrives on several
+    // different forms, which is what made document_type the wrong key.
+    function currentLocation() {
+      const el = document.getElementById('cls-location');
+      return (el && el.value || '').trim().toLowerCase();
+    }
+
+    async function loadZoneTemplates(location) {
       zoneState.templates = {};
-      if (!docType || docType === 'unknown' || docType === 'new') return;
+      if (!location || location === 'unknown' || location === 'new') return;
       try {
-        const res = await api('GET', `/zones/${encodeURIComponent(docType)}`);
+        const res = await api('GET', `/zones/${encodeURIComponent(location)}`);
         (res.zones || []).forEach(z => {
           zoneState.templates[z.field_name] = { x: z.x, y: z.y, w: z.w, h: z.h,
                                                 sample_count: z.sample_count };
         });
       } catch (e) {
         // A type with no zones yet 422s; that is not worth surfacing.
-        console.debug('No zone templates for', docType, e.message);
+        console.debug('No zone templates for', location, e.message);
       }
     }
 
-    async function applyZones(docType, opts = {}) {
+    async function applyZones(location, opts = {}) {
       if (!currentDoc || !currentDoc.doc) return;
-      docType = docType || document.getElementById('edit-document-type').value;
-      if (!docType || docType === 'unknown' || docType === 'new') return;
+      location = location || currentLocation();
+      if (!location || location === 'unknown' || location === 'new') return;
 
-      await loadZoneTemplates(docType);
+      await loadZoneTemplates(location);
       if (!Object.keys(zoneState.templates).length) { redrawZoneOverlay(); return; }
 
       let res;
       try {
         res = await api('POST', `/documents/${currentDoc.doc.job_id}/apply-zones`,
-                        { document_type: docType, page_number: 1 });
+                        { location: location, page_number: 1 });
       } catch (e) {
         console.error('apply-zones failed:', e);
         return;
@@ -2279,16 +2286,16 @@
       });
 
       clearZoneBoxes();
-      await applyZones(newType);
+      await applyZones();
       renderZoneLegend();
     }
 
     // ---- Backfill: apply this type's zones across every document already in the queue ----
 
     async function startBackfill() {
-      const docType = document.getElementById('edit-document-type').value;
+      const docType = currentLocation();
       if (!docType || docType === 'unknown' || docType === 'new') {
-        alert('Pick a specific document type first.');
+        alert('Set the Location first - zones are keyed on the issuer.');
         return;
       }
       if (!Object.keys(zoneState.templates).length) {
@@ -2488,8 +2495,8 @@
 
         // Fill whatever is still empty from this type's saved zones. Runs after show() so the
         // modal is not held closed waiting on OCR.
-        applyZones(docType).then(renderZoneLegend);
-        loadClassification(jobId);
+        // Runs after loadClassification has had a chance to set the Location field.
+        loadClassification(jobId).then(() => applyZones().then(renderZoneLegend));
       } catch (e) {
         console.error('View error:', e);
         alert('Failed to load document: ' + e.message);
@@ -2706,6 +2713,11 @@
         (clsVocab.custom_labels || []).map(l => `<option value="${esc(l.value)}">`).join('');
 
       document.getElementById('cls-doc_class').onchange = updateCustomLabelVisibility;
+      // Correcting the issuer means a different form, so the zones change with it.
+      document.getElementById('cls-location').onchange = () => {
+        clearZoneBoxes();
+        applyZones().then(renderZoneLegend);
+      };
       return clsVocab;
     }
 

@@ -259,8 +259,13 @@ def detect_fields(image, want: Optional[set] = None) -> dict:
 
         pat = GATE_PATTERN if field in ("gate_in", "gate_out") else FIELD_PATTERNS.get(field)
         if pat:
-            if not pat.search(value.upper()):
+            m = pat.search(value.upper())
+            if not m:
                 return
+            # A caption match takes whole words, so "Container: CAAU9963680 40" arrives with
+            # the size code attached. When the field has an exact shape, keep only that.
+            if field in ("container_number", "chassis_number", "scac"):
+                value = m.group(0)
             floor = MIN_CONFIDENCE_SHAPED
         else:
             floor = MIN_CONFIDENCE_UNSHAPED

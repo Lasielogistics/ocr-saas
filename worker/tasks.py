@@ -74,9 +74,19 @@ def process_document(self, job_id: str, customer_id: str, file_path: str) -> dic
         # Overlay zone readings on the regex extractor's output. For a document type someone
         # has drawn boxes for, a rectangle placed on this exact layout beats a regex sweeping
         # the whole page; fields with no zone are left as the extractor found them.
-        from shared.zone_ocr import merge_zone_fields
+        # Applied after classification below would be neater, but the zone pass needs the
+        # issuer and classification needs the text, so the issuer is read from the row the
+        # previous run left - or, on a first pass, filled in by the classification step and
+        # applied on the next. Zones key on the issuer because it is the layout.
+        from shared.zone_ocr import location_for_job, merge_zone_fields
+        from shared.zone_ocr import get_conn as _zc
+        _c = _zc()
+        try:
+            _loc = location_for_job(_c, job_id)
+        finally:
+            _c.close()
         result["extracted_fields"] = merge_zone_fields(
-            result["extracted_fields"], job_id, result["document_type"], file_path
+            result["extracted_fields"], job_id, _loc, file_path
         )
 
         # Classify on the axes the operation actually uses - who issued the paper, and what
@@ -237,6 +247,8 @@ def backfill_zones(run_id: str) -> dict:
         dry_run = bool(options.get("dry_run"))
         preview = []
 
+        # The column is still called document_type; since 010 it carries the issuer,
+        # which is what a template is keyed on.
         templates = load_templates(conn, str(tenant_id), document_type)
         if not templates:
             raise RuntimeError(f"no zone templates for {document_type}")
@@ -246,7 +258,7 @@ def backfill_zones(run_id: str) -> dict:
             cur.execute(
                 """
                 SELECT id, job_id FROM ocr_documents
-                 WHERE tenant_id = %s AND document_type = %s
+                 WHERE tenant_id = %s AND location = %s
                    AND (%s IS NULL OR created_at > (
                         SELECT created_at FROM ocr_documents WHERE job_id = %s))
                  ORDER BY created_at

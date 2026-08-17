@@ -22,12 +22,13 @@ from shared.zone_ocr import (
     ZoneError,
     get_conn,
     load_templates,
+    location_for_job,
+    validate_location,
     ocr_region,
     ocr_regions,
     recompute_template,
     record_sample,
     tenant_for_job,
-    validate_document_type,
     validate_field_name,
     validate_rect,
 )
@@ -45,12 +46,16 @@ class Rect(BaseModel):
 class OcrRegionRequest(BaseModel):
     field_name: str
     rect: Rect
+    # The issuer, which is what a template is keyed on. document_type is accepted for
+    # older callers but is no longer what the zone is filed under.
+    location: Optional[str] = None
     document_type: Optional[str] = None
     page_number: int = 1
     save_sample: bool = True
 
 
 class ApplyZonesRequest(BaseModel):
+    location: Optional[str] = None
     document_type: Optional[str] = None
     page_number: int = 1
     fields: Optional[list[str]] = None
@@ -58,7 +63,7 @@ class ApplyZonesRequest(BaseModel):
 
 
 class SaveZoneRequest(BaseModel):
-    document_type: str
+    location: str
     field_name: str
     rect: Rect
     job_id: Optional[str] = None
@@ -103,10 +108,10 @@ class BackfillRequest(BaseModel):
 def register_zone_routes(app, get_current_customer):
     """Attach every zone endpoint to `app`."""
 
-    def _resolve_doc_type(conn, job_id: str, supplied: Optional[str]) -> str:
+    def _resolve_location(conn, job_id: str, supplied: Optional[str]) -> str:
         """Prefer what the reviewer currently has selected over what the DB still says."""
-        candidate = supplied or zone_ocr.document_type_for_job(conn, job_id)
-        return validate_document_type(candidate)
+        candidate = supplied or location_for_job(conn, job_id)
+        return validate_location(candidate)
 
     # ---------------------------------------------------------------- read one rectangle
 
@@ -136,15 +141,15 @@ def register_zone_routes(app, get_current_customer):
             conn = None
             try:
                 conn = get_conn()
-                document_type = _resolve_doc_type(conn, job_id, request.document_type)
+                location = _resolve_location(conn, job_id, request.location)
                 tenant_id = tenant_for_job(conn, job_id)
                 sample_id = record_sample(
-                    conn, tenant_id, document_type, field_name, job_id, rect,
+                    conn, tenant_id, location, field_name, job_id, rect,
                     request.page_number, result["raw_text"], result["engine"],
                     result["confidence"],
                 )
                 template = recompute_template(
-                    conn, tenant_id, document_type, field_name, request.page_number,
+                    conn, tenant_id, location, field_name, request.page_number,
                     (result["page_width_pt"], result["page_height_pt"]),
                 )
                 conn.commit()
@@ -185,9 +190,9 @@ def register_zone_routes(app, get_current_customer):
         conn = None
         try:
             conn = get_conn()
-            document_type = _resolve_doc_type(conn, job_id, request.document_type)
+            location = _resolve_location(conn, job_id, request.location)
             tenant_id = tenant_for_job(conn, job_id)
-            templates = load_templates(conn, tenant_id, document_type, request.page_number)
+            templates = load_templates(conn, tenant_id, location, request.page_number)
         except ZoneError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
         finally:
@@ -199,7 +204,7 @@ def register_zone_routes(app, get_current_customer):
             templates = {k: v for k, v in templates.items() if k in wanted}
 
         if not templates:
-            return {"document_type": document_type, "page_number": request.page_number,
+            return {"location": location, "page_number": request.page_number,
                     "results": {}, "elapsed_ms": 0}
 
         rects = {name: {k: t[k] for k in ("x", "y", "w", "h")}
@@ -215,7 +220,7 @@ def register_zone_routes(app, get_current_customer):
             r["sample_count"] = templates[name]["sample_count"]
 
         return {
-            "document_type": document_type,
+            "location": location,
             "page_number": request.page_number,
             "results": results,
             "elapsed_ms": int((time.monotonic() - started) * 1000),
@@ -223,16 +228,16 @@ def register_zone_routes(app, get_current_customer):
 
     # ----------------------------------------------------------------------- template CRUD
 
-    @app.get("/api/v1/zones/{document_type}")
-    def list_zones(document_type: str, page_number: int = 1,
+    @app.get("/api/v1/zones/{location}")
+    def list_zones(location: str, page_number: int = 1,
                    customer_id: str = Depends(get_current_customer)):
         """Template rectangles for a document type, for drawing the overlay."""
         conn = None
         try:
-            document_type = validate_document_type(document_type)
+            location = validate_location(location)
             conn = get_conn()
             templates = load_templates(conn, zone_ocr.DEFAULT_TENANT_ID,
-                                       document_type, page_number)
+                                       location, page_number)
         except ZoneError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
         finally:
@@ -240,7 +245,7 @@ def register_zone_routes(app, get_current_customer):
                 conn.close()
 
         return {
-            "document_type": document_type,
+            "location": location,
             "page_number": page_number,
             "zones": [{"field_name": name, **t} for name, t in templates.items()],
         }
@@ -251,7 +256,7 @@ def register_zone_routes(app, get_current_customer):
         """Record a rectangle and recompute its template. For seeding and scripted import."""
         conn = None
         try:
-            document_type = validate_document_type(request.document_type)
+            location = validate_location(request.location)
             field_name = validate_field_name(request.field_name)
             rect = validate_rect(request.rect.model_dump())
 
@@ -259,10 +264,10 @@ def register_zone_routes(app, get_current_customer):
             tenant_id = (tenant_for_job(conn, request.job_id) if request.job_id
                          else zone_ocr.DEFAULT_TENANT_ID)
             sample_id = record_sample(
-                conn, tenant_id, document_type, field_name, request.job_id, rect,
+                conn, tenant_id, location, field_name, request.job_id, rect,
                 request.page_number, request.ocr_text, request.engine, request.confidence,
             )
-            template = recompute_template(conn, tenant_id, document_type, field_name,
+            template = recompute_template(conn, tenant_id, location, field_name,
                                           request.page_number)
             conn.commit()
         except ZoneError as exc:
@@ -273,8 +278,8 @@ def register_zone_routes(app, get_current_customer):
 
         return {"success": True, "sample_id": sample_id, "template": template}
 
-    @app.delete("/api/v1/zones/{document_type}/{field_name}")
-    def delete_zone(document_type: str, field_name: str, page_number: int = 1,
+    @app.delete("/api/v1/zones/{location}/{field_name}")
+    def delete_zone(location: str, field_name: str, page_number: int = 1,
                     customer_id: str = Depends(get_current_customer)):
         """Forget a zone.
 
@@ -283,7 +288,7 @@ def register_zone_routes(app, get_current_customer):
         """
         conn = None
         try:
-            document_type = validate_document_type(document_type)
+            location = validate_location(location)
             field_name = validate_field_name(field_name)
 
             conn = get_conn()
@@ -291,19 +296,19 @@ def register_zone_routes(app, get_current_customer):
                 cur.execute(
                     """
                     UPDATE ocr_zone_samples SET deleted_at = now()
-                     WHERE tenant_id = %s AND document_type = %s
+                     WHERE tenant_id = %s AND location = %s
                        AND field_name = %s AND page_number = %s AND deleted_at IS NULL
                     """,
-                    (zone_ocr.DEFAULT_TENANT_ID, document_type, field_name, page_number),
+                    (zone_ocr.DEFAULT_TENANT_ID, location, field_name, page_number),
                 )
                 archived = cur.rowcount
                 cur.execute(
                     """
                     DELETE FROM ocr_zone_templates
-                     WHERE tenant_id = %s AND document_type = %s
+                     WHERE tenant_id = %s AND location = %s
                        AND field_name = %s AND page_number = %s
                     """,
-                    (zone_ocr.DEFAULT_TENANT_ID, document_type, field_name, page_number),
+                    (zone_ocr.DEFAULT_TENANT_ID, location, field_name, page_number),
                 )
                 deleted = cur.rowcount
             conn.commit()
@@ -559,29 +564,29 @@ def register_zone_routes(app, get_current_customer):
 
     # ------------------------------------------------------------------------- backfill
 
-    @app.post("/api/v1/zones/{document_type}/backfill")
-    def start_backfill(document_type: str, request: BackfillRequest,
+    @app.post("/api/v1/zones/{location}/backfill")
+    def start_backfill(location: str, request: BackfillRequest,
                        customer_id: str = Depends(get_current_customer)):
         """Apply this type's templates across every document already in the queue."""
         conn = None
         try:
-            document_type = validate_document_type(document_type)
+            location = validate_location(location)
             conn = get_conn()
 
-            templates = load_templates(conn, zone_ocr.DEFAULT_TENANT_ID, document_type)
+            templates = load_templates(conn, zone_ocr.DEFAULT_TENANT_ID, location)
             if not templates:
                 raise HTTPException(
                     status_code=422,
-                    detail=f"no zone templates defined for {document_type}",
+                    detail=f"no zone templates defined for {location}",
                 )
 
             with conn.cursor() as cur:
                 cur.execute(
                     """
                     SELECT count(*) FROM ocr_documents
-                     WHERE tenant_id = %s AND document_type = %s
+                     WHERE tenant_id = %s AND location = %s
                     """,
-                    (zone_ocr.DEFAULT_TENANT_ID, document_type),
+                    (zone_ocr.DEFAULT_TENANT_ID, location),
                 )
                 total = cur.fetchone()[0]
                 if request.limit:
@@ -594,7 +599,7 @@ def register_zone_routes(app, get_current_customer):
                     VALUES (%s, %s, 'queued', %s, %s::jsonb)
                     RETURNING id
                     """,
-                    (zone_ocr.DEFAULT_TENANT_ID, document_type, total,
+                    (zone_ocr.DEFAULT_TENANT_ID, location, total,
                      json.dumps({
                          "use_vision": request.use_vision,
                          "only_empty": request.only_empty,
@@ -614,7 +619,7 @@ def register_zone_routes(app, get_current_customer):
         from api.celery_app import celery_app
         celery_app.send_task("tasks.backfill_zones", args=[run_id])
 
-        return {"run_id": run_id, "total": total, "document_type": document_type}
+        return {"run_id": run_id, "total": total, "location": location}
 
     @app.get("/api/v1/zones/backfill/{run_id}")
     def backfill_status(run_id: str, customer_id: str = Depends(get_current_customer)):

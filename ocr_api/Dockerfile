@@ -7,6 +7,8 @@ RUN apt-get update && apt-get install -y \
     poppler-utils \
     tesseract-ocr \
     tesseract-ocr-eng \
+    libgl1 \
+    libglib2.0-0 \
     libpq-dev \
     curl \
     && rm -rf /var/lib/apt/lists/*

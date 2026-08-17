@@ -15,3 +15,6 @@ python-dotenv>=1.0.0
 numpy>=1.24.0
 scikit-image>=0.24.0
 pytesseract>=0.3.10
+# Reads a cropped field correctly 82.5% of the time against tesseract's 70%, at a tenth
+# of the time per crop (scripts/ocr_engine_bench.py). ONNX, CPU-only, no torch.
+rapidocr-onnxruntime>=1.3.0

@@ -8,9 +8,11 @@ import { test, expect, Page } from '@playwright/test';
 
 const API_KEY = 'ocr_test_key_123';
 
-// A gate ticket whose container number is legible and known: HAMU4702801.
+// An APM gate ticket whose container number is legible and known: HAMU4702801.
+// Zone templates are keyed on the issuer, not the document type - one transaction type
+// arrives on several different forms, so the type was the wrong thing to hang a box off.
 const SEED_JOB = '9708d109-667';
-const SEED_TYPE = 'gate_ticket';
+const SEED_LOCATION = 'apm';
 // Where that container number actually sits on the page, as page fractions.
 const CONTAINER_RECT = { x: 0.4204, y: 0.2835, w: 0.2245, h: 0.0736 };
 
@@ -59,7 +61,7 @@ test('page loads without console errors', async ({ page }) => {
 
 test('drawing a box reads the region into the field and saves a template', async ({ page }) => {
   await openDoc(page, SEED_JOB);
-  await page.selectOption('#edit-document-type', SEED_TYPE);
+  await page.fill('#cls-location', SEED_LOCATION);
 
   // The canvas must not be shrunk by its flex parent, or every coordinate derived from the
   // rendered size would be wrong.
@@ -92,7 +94,7 @@ test('drawing a box reads the region into the field and saves a template', async
 
   // The template is now queryable for the whole document type.
   const zones = await page.evaluate(async k => {
-    const r = await fetch('/api/v1/zones/gate_ticket', { headers: { 'X-API-Key': k } });
+    const r = await fetch('/api/v1/zones/apm', { headers: { 'X-API-Key': k } });
     return r.json();
   }, API_KEY);
   expect(zones.zones.map((z: any) => z.field_name)).toContain('container_number');
@@ -100,7 +102,7 @@ test('drawing a box reads the region into the field and saves a template', async
 
 test('the zones toggle shows every saved zone with a legend', async ({ page }) => {
   await openDoc(page, SEED_JOB);
-  await page.selectOption('#edit-document-type', SEED_TYPE);
+  await page.fill('#cls-location', SEED_LOCATION);
   await page.waitForTimeout(2000); // let the initial apply-zones settle
 
   await page.click('#zone-toggle-btn');
@@ -112,36 +114,35 @@ test('the zones toggle shows every saved zone with a legend', async ({ page }) =
 
 test('a typed value survives a document type change', async ({ page }) => {
   await openDoc(page, SEED_JOB);
-  await page.selectOption('#edit-document-type', 'container_eir_in');
+  await page.fill('#cls-location', 'flexivan');
 
   const input = page.locator('#field-container_number');
   await input.fill('TYPEDBYHAND1');
 
   // Both types have container_number, so the value should carry across.
-  await page.selectOption('#edit-document-type', SEED_TYPE);
+  await page.fill('#cls-location', SEED_LOCATION);
   await page.waitForTimeout(2500);
 
   await expect(page.locator('#field-container_number')).toHaveValue('TYPEDBYHAND1');
 });
 
-test('picking the document type regenerates the boxes from its template', async ({ page }) => {
+test('setting the issuer regenerates the boxes from its template', async ({ page }) => {
   // Seed the template from the known-good document.
   await openDoc(page, SEED_JOB);
-  await page.selectOption('#edit-document-type', SEED_TYPE);
+  await page.fill('#cls-location', SEED_LOCATION);
   const drawn = page.waitForResponse(r => r.url().includes('/ocr-region'));
   await drawBox(page, 'container_number', CONTAINER_RECT);
   await drawn;
 
-  // This document is stored as "unknown", so no zone applies until a type is chosen - the
-  // flow where a reviewer corrects a misclassification. The field itself is present and may
-  // already be filled by the regex autofill; what matters is that choosing the type fires
-  // the zone pass and the value below comes from the template.
+  // Clearing the issuer stops any zone applying; setting it again is the flow where a
+  // reviewer corrects a misclassified form, and it must fire the zone pass.
   await openDoc(page, SEED_JOB);
+  await page.fill('#cls-location', '');
   await expect(page.locator('#field-container_number')).toHaveCount(1);
 
   const applied = page.waitForResponse(
     r => r.url().includes('/apply-zones') && r.request().method() === 'POST');
-  await page.selectOption('#edit-document-type', SEED_TYPE);
+  await page.fill('#cls-location', SEED_LOCATION);
   const body = await (await applied).json();
 
   expect(Object.keys(body.results)).toContain('container_number');
@@ -149,16 +150,15 @@ test('picking the document type regenerates the boxes from its template', async 
   await expect(page.locator('#field-container_number')).toHaveValue('HAMU4702801');
 });
 
-test('a document already classified as the type auto-applies on open', async ({ page }) => {
-  // 1f88fa4f-1a1 is stored as gate_ticket, so viewDoc applies the template with no
-  // interaction at all. Its layout differs from the seed document, so this asserts the
-  // mechanism fires rather than any particular reading.
+test('a document with a known issuer auto-applies on open', async ({ page }) => {
+  // 1f88fa4f-1a1 is classified as total_terminals, so viewDoc applies that issuer's template
+  // with no interaction at all.
   const applied = page.waitForResponse(
     r => r.url().includes('/apply-zones') && r.request().method() === 'POST', { timeout: 60000 });
   await openDoc(page, '1f88fa4f-1a1');
 
   const body = await (await applied).json();
-  expect(body.document_type).toBe(SEED_TYPE);
+  expect(body.location).toBe('total_terminals');
   expect(Object.keys(body.results).length).toBeGreaterThan(0);
   await expect(page.locator('.zone-overlay .zone-box').first()).toBeVisible();
 });
@@ -227,8 +227,8 @@ test('a long edit panel scrolls instead of stretching the modal', async ({ page 
 test('an unclassified document offers every field, each with a draw box', async ({ page }) => {
   // "unknown" is the largest bucket in the corpus. It used to render a single Notes box,
   // so there was nothing to draw a template on for most of the backlog.
-  await openDoc(page, SEED_JOB);   // stored document_type is 'unknown'
-  await expect(page.locator('#edit-document-type')).toHaveValue('unknown');
+  await openDoc(page, SEED_JOB);
+  await page.selectOption('#edit-document-type', 'unknown');
 
   const inputs = page.locator('#dynamic-fields-container input[data-field], '
                             + '#dynamic-fields-container textarea[data-field]');
@@ -244,7 +244,7 @@ test('an unclassified document offers every field, each with a draw box', async 
 
 test('a field can be added to a document that does not list it', async ({ page }) => {
   await openDoc(page, SEED_JOB);
-  await page.selectOption('#edit-document-type', 'chassis_eir_in');
+  await page.fill('#cls-location', 'flexivan');
   await expect(page.locator('#field-fuel_type')).toHaveCount(0);
 
   await page.locator('#field-container_number').fill('KEEPTHIS123');
