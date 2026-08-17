@@ -1098,6 +1098,39 @@
     ];
 
     // Field definitions per document type
+    // Every field the system knows about, with a readable label. DOC_FIELDS picks a starting
+    // set per document type; this is the pool a reviewer can add from, and what an
+    // unclassified document shows - otherwise "unknown", the largest bucket in the corpus,
+    // offers a single Notes box and there is nothing to draw a template on.
+    const ALL_FIELDS = [
+      { id: 'field-container_number',   label: 'Container Number' },
+      { id: 'field-chassis_number',     label: 'Chassis Number' },
+      { id: 'field-seal_number',        label: 'Seal Number' },
+      { id: 'field-terminal',           label: 'Terminal' },
+      { id: 'field-vessel_voyage',      label: 'Vessel / Voyage' },
+      { id: 'field-date',               label: 'Date' },
+      { id: 'field-time',               label: 'Time' },
+      { id: 'field-gate_in',            label: 'Gate In' },
+      { id: 'field-gate_out',           label: 'Gate Out' },
+      { id: 'field-driver_name',        label: 'Driver Name' },
+      { id: 'field-company',            label: 'Company' },
+      { id: 'field-reference_number',   label: 'Reference Number' },
+      { id: 'field-invoice_number',     label: 'Invoice Number' },
+      { id: 'field-receipt_number',     label: 'Receipt Number' },
+      { id: 'field-load_number',        label: 'Load Number' },
+      { id: 'field-amount',             label: 'Amount' },
+      { id: 'field-rate',               label: 'Rate' },
+      { id: 'field-weight',             label: 'Weight' },
+      { id: 'field-fuel_type',          label: 'Fuel Type' },
+      { id: 'field-location',           label: 'Location' },
+      { id: 'field-pickup_location',    label: 'Pickup Location' },
+      { id: 'field-delivery_location',  label: 'Delivery Location' },
+      { id: 'field-yard_location',      label: 'Yard Location' },
+      { id: 'field-appointment_date',   label: 'Appointment Date' },
+      { id: 'field-appointment_time',   label: 'Appointment Time' },
+      { id: 'field-notes',              label: 'Notes' },
+    ];
+
     const DOC_FIELDS = {
       pod: [
         { id: 'field-container_number', label: 'Container Number' },
@@ -1252,8 +1285,10 @@
         { id: 'field-company', label: 'Company' },
         { id: 'field-notes', label: 'Notes' },
       ],
-      new: [],
-      unknown: [
+      // Deliberately the full set: these are the documents most in need of a template.
+      new: 'ALL',
+      unknown: 'ALL',
+      _unknown_was: [
         { id: 'field-notes', label: 'Notes' },
       ],
     };
@@ -1434,6 +1469,7 @@
         disarmZone();
         clearZoneBoxes();
         zoneState = freshZoneState();
+        extraFields = [];
         currentPdfDoc = null;
         currentImageUrl = null;
         currentDoc = null;
@@ -2364,6 +2400,7 @@
 
         currentDoc.doc = doc;
         zoneState = freshZoneState();
+        extraFields = [];   // added fields belong to the document being reviewed, not the next one
 
         document.getElementById('modal-filename').textContent = doc.filename || 'Unknown';
         // Awaited, because the zone pass below needs the canvas to exist before it can draw
@@ -2415,10 +2452,23 @@
       }
     }
 
+    // Fields a reviewer has added to this document beyond its type's starting set. Kept
+    // per-document so adding "Seal Number" to one gate ticket does not reshape every other.
+    let extraFields = [];
+
+    function fieldsForType(docType) {
+      const spec = DOC_FIELDS[docType];
+      // 'ALL' means the type has no meaningful starting set - an unclassified document, or a
+      // brand new one - so offer the whole vocabulary rather than a dead end.
+      const base = spec === 'ALL' ? ALL_FIELDS.slice() : (spec || ALL_FIELDS.slice());
+      const seen = new Set(base.map(f => f.id));
+      return base.concat(extraFields.filter(f => !seen.has(f.id)));
+    }
+
     function buildDynamicFields(docType) {
       const container = document.getElementById('dynamic-fields-container');
       const customTypeRow = document.getElementById('custom-type-row');
-      const fields = DOC_FIELDS[docType] || [];
+      const fields = fieldsForType(docType);
 
       customTypeRow.style.display = docType === 'new' ? 'flex' : 'none';
 
@@ -2443,7 +2493,7 @@
         `;
       });
 
-      if (docType !== 'new' && docType !== 'unknown' && !fields.find(f => f.id === 'field-notes')) {
+      if (!fields.find(f => f.id === 'field-notes')) {
         html += `
           <div class="col-12">
             <label class="field-label">
@@ -2458,6 +2508,23 @@
             <textarea class="form-control" id="field-notes" rows="2" data-field="notes"></textarea>
           </div>
         `;
+      }
+
+      const present = new Set(fields.map(f => f.id));
+      const addable = ALL_FIELDS.filter(f => !present.has(f.id));
+      if (addable.length) {
+        html += `
+          <div class="col-12 mt-1">
+            <div class="input-group input-group-sm" style="max-width:22rem;">
+              <select class="form-select" id="add-field-select">
+                <option value="">Add a field…</option>
+                ${addable.map(f => `<option value="${f.id}">${f.label}</option>`).join('')}
+              </select>
+              <button class="btn btn-outline-secondary" type="button" onclick="addFieldToDocument()">
+                <i class="mdi mdi-plus"></i>
+              </button>
+            </div>
+          </div>`;
       }
 
       container.innerHTML = html;
@@ -2672,6 +2739,27 @@
     }
 
     // ===================== end Classification =====================
+
+    function addFieldToDocument() {
+      const sel = document.getElementById('add-field-select');
+      const id = sel && sel.value;
+      if (!id) return;
+      const field = ALL_FIELDS.find(f => f.id === id);
+      if (!field || extraFields.some(f => f.id === id)) return;
+
+      // Preserve what is already typed - buildDynamicFields replaces the whole form.
+      const keep = {};
+      document.querySelectorAll('#dynamic-fields-container input, #dynamic-fields-container textarea')
+        .forEach(i => { if (i.dataset.field && i.value.trim()) keep[i.dataset.field] = i.value; });
+
+      extraFields.push(field);
+      buildDynamicFields(document.getElementById('edit-document-type').value);
+      Object.entries(keep).forEach(([name, v]) => {
+        const el = document.getElementById('field-' + name);
+        if (el) el.value = v;
+      });
+      redrawZoneOverlay();
+    }
 
     async function finalizeZoneSamples() {
       if (!currentDoc || !currentDoc.doc) return;

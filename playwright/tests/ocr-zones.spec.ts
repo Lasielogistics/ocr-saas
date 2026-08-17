@@ -132,10 +132,12 @@ test('picking the document type regenerates the boxes from its template', async 
   await drawBox(page, 'container_number', CONTAINER_RECT);
   await drawn;
 
-  // This document is stored as "unknown", so nothing is applied until a type is chosen -
-  // which is the flow where a reviewer corrects a misclassification.
+  // This document is stored as "unknown", so no zone applies until a type is chosen - the
+  // flow where a reviewer corrects a misclassification. The field itself is present and may
+  // already be filled by the regex autofill; what matters is that choosing the type fires
+  // the zone pass and the value below comes from the template.
   await openDoc(page, SEED_JOB);
-  await expect(page.locator('#field-container_number')).toHaveCount(0);
+  await expect(page.locator('#field-container_number')).toHaveCount(1);
 
   const applied = page.waitForResponse(
     r => r.url().includes('/apply-zones') && r.request().method() === 'POST');
@@ -220,4 +222,37 @@ test('a long edit panel scrolls instead of stretching the modal', async ({ page 
   expect(m.splitGrew).toBeLessThanOrEqual(1);   // the split must not outgrow its own height
   expect(m.editFitsColumn).toBe(true);          // the panel is bounded by its column
   expect(m.editScrolls).toBe(true);             // and overflows internally, as intended
+});
+
+test('an unclassified document offers every field, each with a draw box', async ({ page }) => {
+  // "unknown" is the largest bucket in the corpus. It used to render a single Notes box,
+  // so there was nothing to draw a template on for most of the backlog.
+  await openDoc(page, SEED_JOB);   // stored document_type is 'unknown'
+  await expect(page.locator('#edit-document-type')).toHaveValue('unknown');
+
+  const inputs = page.locator('#dynamic-fields-container input[data-field], '
+                            + '#dynamic-fields-container textarea[data-field]');
+  const buttons = page.locator('#dynamic-fields-container button.btn-zone');
+  await expect.poll(() => inputs.count()).toBeGreaterThan(20);
+
+  // Every field must be drawable, or a template cannot cover the whole form.
+  expect(await buttons.count()).toBe(await inputs.count());
+  for (const f of ['container_number', 'chassis_number', 'terminal', 'date', 'time', 'notes']) {
+    await expect(page.locator(`button.btn-zone[data-field="${f}"]`)).toHaveCount(1);
+  }
+});
+
+test('a field can be added to a document that does not list it', async ({ page }) => {
+  await openDoc(page, SEED_JOB);
+  await page.selectOption('#edit-document-type', 'chassis_eir_in');
+  await expect(page.locator('#field-fuel_type')).toHaveCount(0);
+
+  await page.locator('#field-container_number').fill('KEEPTHIS123');
+  await page.selectOption('#add-field-select', 'field-fuel_type');
+  await page.click('#add-field-select ~ button');
+
+  await expect(page.locator('#field-fuel_type')).toHaveCount(1);
+  await expect(page.locator('button.btn-zone[data-field="fuel_type"]')).toHaveCount(1);
+  // Rebuilding the form must not discard what was already typed.
+  await expect(page.locator('#field-container_number')).toHaveValue('KEEPTHIS123');
 });
