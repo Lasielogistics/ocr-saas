@@ -212,7 +212,14 @@ services:
     image: python:3.11-slim
     container_name: tms-apm-api
     working_dir: /app
-    command: sh -c "pip install --no-cache-dir requests && python server.py"
+    command: sh -c "pip install --no-cache-dir requests psycopg2-binary && python server.py"
+    environment:
+      - DATABASE_URL=postgresql://tms:tms_secret_password@tms-postgres:5432/tms_main
+      # Watchlist email notifications
+      - SMTP_HOST=${SMTP_HOST}
+      - SMTP_PORT=${SMTP_PORT}
+      - SMTP_USER=${SMTP_USER}
+      - SMTP_PASS=${SMTP_PASS}
     ports:
       - "8040:8040"
     volumes:
