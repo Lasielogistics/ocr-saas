@@ -73,16 +73,19 @@ services:
   ocr:
     build: ./ocr
     container_name: tms-ocr
+    # Inbox watcher: uploads scans dropped in pending/ to ocr_api (see ocr/inbox_watcher.py).
     volumes:
-      - /data/ocr/pending:/data/pending
-      - /data/ocr/temp:/data/temp
-      - /data/ocr/processed:/data/processed
-      - /data/ocr/review:/data/review
+      - /data/ocr/pending:/data/pending:ro
+      - /data/ocr/inbox-state:/state
     environment:
-      - SUPABASE_URL=${SUPABASE_URL}
-      - SUPABASE_KEY=${SUPABASE_KEY}
+      - OCR_API_BASE=http://ocr_api:9000/api/v1
+      - OCR_INBOX_API_KEY=${OCR_INBOX_API_KEY}
+      - DATABASE_URL=postgresql://tms:tms_secret_password@tms-postgres:5432/tms_main
+    depends_on:
+      - ocr_api
     networks:
       - tms-network
+    restart: unless-stopped
 
   redis:
     image: redis:7-alpine
