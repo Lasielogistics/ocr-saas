@@ -178,11 +178,49 @@ def get_model(conn, force: bool = False):
         return _model
 
 
+# Forms that identify themselves outright. A nearest-neighbour vote is only as good as its
+# labels, and a printed header is better evidence than resemblance: every terminal prints
+# "LASIE LOGISTICS" as the trucker, which once taught the classifier that ITS gate tickets
+# and vehicle registration cards were LASIE forms.
+#
+# LASIE's own POD carries this wording under the logo. Any four of these phrases: 734
+# documents have four or more, while a terminal form naming LASIE as the trucker has one,
+# and OCR damage to a single line still leaves plenty. Spaces are optional because RapidOCR
+# reads the condensed header as "FAILURETOPAYBILLEDCHARGES".
+LASIE_POD_PHRASES = (
+    r"failure\s*to\s*pay", r"billed\s*charges", r"lien\s*on", r"future\s*shipments",
+    r"consignee\s*must\s*unload", r"return\s*equipment", r"all\s*debris",
+    r"per\s*diem\s*will", r"assessed\s*thereafter", r"lasie\s*logistics",
+    r"lasielogistics", r"480-1980",
+)
+LASIE_POD_MIN_PHRASES = 4
+
+
+def form_signature(text: str) -> dict:
+    """Axes a document's own printed header settles, or {} if it is not a known form."""
+    low = (text or "").lower()
+    if sum(bool(re.search(p, low)) for p in LASIE_POD_PHRASES) >= LASIE_POD_MIN_PHRASES:
+        return {"location": "lasie_form", "doc_class": "pod"}
+    return {}
+
+
 def classify(conn, text: str) -> dict:
     """Predict every axis for one document.
 
     Always returns a result; `confidence` and `needs_manual_review` say how much to trust it.
     """
+    out = _classify_by_neighbours(conn, text)
+    signature = form_signature(text)
+    if signature:
+        # A POD records a delivery, not a gate move, so a direction borrowed from look-alike
+        # EIRs is noise.
+        out.update(signature, direction=None)
+        out.update({"confidence": 1.0, "auto_apply": True, "needs_manual_review": False,
+                    "matched_by": "header", "reason": "LASIE POD header"})
+    return out
+
+
+def _classify_by_neighbours(conn, text: str) -> dict:
     out = {a: None for a in AXES}
     out.update({"confidence": 0.0, "needs_manual_review": True,
                 "neighbours": {}, "auto_apply": False})

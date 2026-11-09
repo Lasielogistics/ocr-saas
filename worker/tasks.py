@@ -67,64 +67,41 @@ def process_document(self, job_id: str, customer_id: str, file_path: str) -> dic
     supabase.table("ocr_documents").update({"status": "processing"}).eq("job_id", job_id).execute()
 
     try:
-        # Process the document
+        from shared.ocr_engines import INGEST_ENGINE, INGEST_ENGINE_BY_LOCATION
+
         processor = OCRProcessor()
-        result = processor.process(job_id, file_path)
-
-        # Overlay zone readings on the regex extractor's output. For a document type someone
-        # has drawn boxes for, a rectangle placed on this exact layout beats a regex sweeping
-        # the whole page; fields with no zone are left as the extractor found them.
-        # Applied after classification below would be neater, but the zone pass needs the
-        # issuer and classification needs the text, so the issuer is read from the row the
-        # previous run left - or, on a first pass, filled in by the classification step and
-        # applied on the next. Zones key on the issuer because it is the layout.
-        from shared.zone_ocr import location_for_job, merge_zone_fields
-        from shared.zone_ocr import get_conn as _zc
-        _c = _zc()
+        engine = INGEST_ENGINE
         try:
-            _loc = location_for_job(_c, job_id)
-        finally:
-            _c.close()
-        result["extracted_fields"] = merge_zone_fields(
-            result["extracted_fields"], job_id, _loc, file_path
-        )
-
-        # Classify on the axes the operation actually uses - who issued the paper, and what
-        # the transaction was. The keyword classifier that produced result["document_type"]
-        # scores about 20% on known-good labels; nearest neighbour over the text scores
-        # 99.7% on issuer, so its answer wins whenever it is confident.
-        classification = {}
-        try:
-            from shared.doc_classifier import classify, derive_document_type
-            from shared.zone_ocr import get_conn as _get_conn
-            _conn = _get_conn()
-            try:
-                c = classify(_conn, result["ocr_text"])
-            finally:
-                _conn.close()
-
-            if c.get("auto_apply"):
-                classification = {
-                    "location": c["location"], "equipment": c["equipment"],
-                    "direction": c["direction"], "load_state": c["load_state"],
-                    "doc_class": c["doc_class"],
-                    "classification_confidence": c["confidence"],
-                    "needs_manual_review": False,
-                }
-                derived = derive_document_type(
-                    c["doc_class"], c["equipment"], c["direction"], c["load_state"],
-                    fallback=result["document_type"])
-                if derived:
-                    result["document_type"] = derived
-            else:
-                # Not similar enough to anything on file: a new form, or not freight
-                # paperwork at all. Keep the keyword guess and put it in front of a human.
-                classification = {
-                    "classification_confidence": c.get("confidence", 0.0),
-                    "needs_manual_review": True,
-                }
+            result = processor.process(job_id, file_path, engine=engine)
         except Exception as exc:
-            logger.warning("classification skipped for %s: %s", job_id, exc)
+            logger.warning("%s: %s failed, reading with tesseract: %s", job_id, engine, exc)
+            engine = "tesseract"
+            result = processor.process(job_id, file_path)
+        classification, result["document_type"] = classify_text(
+            job_id, result["ocr_text"], result["document_type"])
+
+        # The issuer decides the engine, and the issuer is only known once the page has
+        # been read. If the second engine is down, the first read stands.
+        routed = INGEST_ENGINE_BY_LOCATION.get(classification.get("location"))
+        if routed and routed != engine:
+            try:
+                reread = processor.process(job_id, file_path, engine=routed)
+                result, engine = reread, routed
+                classification, result["document_type"] = classify_text(
+                    job_id, result["ocr_text"], result["document_type"])
+            except Exception as exc:
+                logger.warning("%s: re-read with %s failed, keeping %s: %s",
+                               job_id, routed, engine, exc)
+        logger.info("%s read with %s", job_id, engine)
+
+        # Overlay zone readings on the regex extractor's output. For a form someone has
+        # drawn boxes for, a rectangle placed on this exact layout beats a regex sweeping the
+        # whole page; fields with no zone are left as the extractor found them. Zones key on
+        # the issuer, because it is the layout, and classification has just settled it.
+        from shared.zone_ocr import merge_zone_fields
+        result["extracted_fields"] = merge_zone_fields(
+            result["extracted_fields"], job_id, classification.get("location"), file_path
+        )
 
         # Update with results.
         # "ocr" not "completed": the ocr_documents status CHECK constraint accepts
@@ -156,6 +133,14 @@ def process_document(self, job_id: str, customer_id: str, file_path: str) -> dic
             ]
             supabase.table("ocr_extracted_fields").insert(fields_to_insert).execute()
 
+        from shared.container_link import link_auto
+        from shared.zone_ocr import get_conn as _zc
+        _c = _zc()
+        try:
+            link_auto(_c, job_id)
+        finally:
+            _c.close()
+
         # Call webhook if configured
         doc = supabase.table("ocr_documents").select("webhook_url").eq("job_id", job_id).execute()
         if doc.data and doc.data[0].get("webhook_url"):
@@ -182,6 +167,320 @@ def process_document(self, job_id: str, customer_id: str, file_path: str) -> dic
         storage.move_to_review(file_path, job_id, "failed")
 
         raise
+
+
+def classify_text(job_id: str, text: str, document_type: str) -> tuple[dict, str]:
+    """Classify on the axes the operation actually uses - who issued the paper, and what
+    the transaction was.
+
+    The keyword classifier that produced document_type scores about 20% on known-good
+    labels; nearest neighbour over the text scores 99.7% on issuer, so its answer wins
+    whenever it is confident. Returns (columns to update, document_type).
+    """
+    classification = {}
+    try:
+        from shared.doc_classifier import classify, derive_document_type
+        from shared.zone_ocr import get_conn as _get_conn
+        _conn = _get_conn()
+        try:
+            c = classify(_conn, text)
+        finally:
+            _conn.close()
+
+        if c.get("auto_apply"):
+            classification = {
+                "location": c["location"], "equipment": c["equipment"],
+                "direction": c["direction"], "load_state": c["load_state"],
+                "doc_class": c["doc_class"],
+                "classification_confidence": c["confidence"],
+                "needs_manual_review": False,
+            }
+            derived = derive_document_type(
+                c["doc_class"], c["equipment"], c["direction"], c["load_state"],
+                fallback=document_type)
+            if derived:
+                document_type = derived
+        else:
+            # Not similar enough to anything on file: a new form, or not freight
+            # paperwork at all. Keep the keyword guess and put it in front of a human.
+            classification = {
+                "classification_confidence": c.get("confidence", 0.0),
+                "needs_manual_review": True,
+            }
+    except Exception as exc:
+        logger.warning("classification skipped for %s: %s", job_id, exc)
+    return classification, document_type
+
+
+def reprocess_one(conn, job_id: str, ocr_type: str, overwrite_fields: bool = False,
+                  force: bool = False) -> dict:
+    """Re-run one document through an OCR type from the review page.
+
+    Text is replaced, and classification too unless a reviewer has labelled the document.
+    Extracted fields are only filled where empty
+    unless overwrite_fields: a reviewer may have corrected some without completing the
+    document, and a re-read should not silently undo that. Verified or completed
+    documents are refused without force.
+
+    Returns {"job_id", "status": changed|skipped, ...}. Raises on OCR failure, leaving the
+    document as it was apart from error_message.
+    """
+    from shared.ocr_engines import ENGINES, resolve_any_path
+    from shared.storage import get_storage
+
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, status, completed_at, ocr_text, document_type
+              FROM ocr_documents WHERE job_id = %s
+            """,
+            (job_id,),
+        )
+        row = cur.fetchone()
+    if not row:
+        raise LookupError(f"no document {job_id}")
+    doc_id, status, completed_at, old_text, old_type = row
+    if (status in ("verified", "completed") or completed_at) and not force:
+        return {"job_id": job_id, "status": "skipped", "reason": f"document is {status}"}
+
+    fields = []
+    if ocr_type == "reclassify":
+        if not (old_text or "").strip():
+            return {"job_id": job_id, "status": "skipped", "reason": "no OCR text to classify"}
+        text, page_count, confidence = old_text, None, None
+        document_type = old_type or "unknown"
+    elif ocr_type in ENGINES:
+        path = resolve_any_path(job_id)
+        result = OCRProcessor().process(job_id, str(path), engine=ocr_type)
+        text, page_count = result["ocr_text"], result["page_count"]
+        confidence, document_type = result["confidence_score"], result["document_type"]
+
+        from shared.zone_ocr import location_for_job, merge_zone_fields
+        fields = merge_zone_fields(
+            result["extracted_fields"], job_id, location_for_job(conn, job_id), str(path))
+    else:
+        raise ValueError(f"unknown OCR type: {ocr_type}")
+
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT 1 FROM ocr_classification_labels
+             WHERE job_id = %s AND source = 'human' AND deleted_at IS NULL LIMIT 1
+            """,
+            (job_id,),
+        )
+        human_labelled = cur.fetchone() is not None
+    if human_labelled:
+        # A reviewer classified this one without completing it; the classifier's guess must
+        # not replace their answer.
+        classification, document_type = {}, old_type or document_type
+    else:
+        classification, document_type = classify_text(job_id, text, document_type)
+
+    update = {
+        "status": "ocr" if status not in ("verified", "completed") else status,
+        "document_type": document_type,
+        "ocr_text": text,
+        "error_message": None,
+        "processed_at": datetime.utcnow(),
+        **classification,
+    }
+    if page_count is not None:
+        update["page_count"] = page_count
+        update["confidence_score"] = confidence
+
+    written = 0
+    with conn.cursor() as cur:
+        cols = ", ".join(f"{k} = %s" for k in update)
+        cur.execute(f"UPDATE ocr_documents SET {cols} WHERE id = %s", (*update.values(), doc_id))
+
+        if fields:
+            cur.execute(
+                """
+                SELECT field_name FROM ocr_extracted_fields
+                 WHERE document_id = %s AND field_value IS NOT NULL AND field_value <> ''
+                """,
+                (doc_id,),
+            )
+            taken = set() if overwrite_fields else {r[0] for r in cur.fetchall()}
+            for f in fields:
+                if not f.get("value") or f["name"] in taken:
+                    continue
+                # Scoped per field, like the zone backfill, so fields this engine did not
+                # find are left alone.
+                cur.execute(
+                    "DELETE FROM ocr_extracted_fields WHERE document_id = %s AND field_name = %s",
+                    (doc_id, f["name"]),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO ocr_extracted_fields
+                           (document_id, field_name, field_value, confidence, page_number, bbox)
+                    VALUES (%s, %s, %s, %s, %s, %s::jsonb)
+                    """,
+                    (doc_id, f["name"], f["value"], f.get("confidence"), f.get("page"),
+                     json.dumps({**(f.get("bbox") or {}), "source": f"reprocess:{ocr_type}"})),
+                )
+                taken.add(f["name"])
+                written += 1
+    conn.commit()
+
+    from shared.container_link import link_auto
+    link_auto(conn, job_id)
+
+    # A stuck or failed document's file is still in pending/ or review/; once it has a
+    # result it belongs in processed/ like every other ingested document.
+    if ocr_type in ENGINES and path.parent != get_storage().processed_path:
+        get_storage().move_to_processed(str(path), job_id)
+
+    return {"job_id": job_id, "status": "changed", "ocr_type": ocr_type,
+            "fields_written": written, "document_type": document_type,
+            "needs_manual_review": classification.get("needs_manual_review")}
+
+
+@celery_app.task(name="tasks.reprocess_document", time_limit=1200, soft_time_limit=1140)
+def reprocess_document(job_id: str, ocr_type: str, overwrite_fields: bool = False,
+                       force: bool = False) -> dict:
+    """One document, from the view form's Re-run OCR menu."""
+    from shared.zone_ocr import get_conn
+
+    conn = get_conn()
+    try:
+        return reprocess_one(conn, job_id, ocr_type, overwrite_fields, force)
+    except Exception as exc:
+        conn.rollback()
+        with conn.cursor() as cur:
+            cur.execute("UPDATE ocr_documents SET error_message = %s WHERE job_id = %s",
+                        (f"re-run {ocr_type} failed: {exc}"[:2000], job_id))
+        conn.commit()
+        raise
+    finally:
+        conn.close()
+
+
+# Each chunk stops well inside task_time_limit (600s) and re-queues itself, the same as
+# scan_auto_boxes. Time-boxed rather than counted because a vision page costs 50x a
+# tesseract one.
+REPROCESS_CHUNK_SECONDS = 420
+
+
+# Its own limits, well clear of the 420s chunk: a document that starts just before the chunk
+# ends still has to finish, and one Unlimited OCR 2 page can take a couple of minutes. Under
+# the global 540s soft limit that page was cut off and counted as an error.
+@celery_app.task(name="tasks.reprocess_run", time_limit=1200, soft_time_limit=1140)
+def reprocess_run(run_id: str) -> dict:
+    """Walk a bulk re-run's documents in job_id order. Resumable and cancellable."""
+    import time as _time
+    from shared.ocr_engines import SCOPE_BASE_WHERE, SCOPES
+    from shared.zone_ocr import get_conn
+
+    conn = get_conn()
+    started = _time.monotonic()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT tenant_id, ocr_type, scope, status, processed, changed, errors,
+                       last_job_id, options
+                  FROM ocr_reprocess_runs WHERE id = %s
+                """,
+                (run_id,),
+            )
+            row = cur.fetchone()
+        if not row:
+            return {"run_id": run_id, "status": "missing"}
+        tenant_id, ocr_type, scope, status, processed, changed, errors, last_job_id, options = row
+        if status in ("cancelled", "done", "failed"):
+            return {"run_id": run_id, "status": status}
+        limit = (options or {}).get("limit")
+
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ocr_reprocess_runs SET status = 'running', "
+                "started_at = coalesce(started_at, now()) WHERE id = %s",
+                (run_id,),
+            )
+        conn.commit()
+
+        while True:
+            if limit and processed >= limit:
+                break
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""
+                    SELECT job_id FROM ocr_documents
+                     WHERE {SCOPE_BASE_WHERE} AND {SCOPES[scope]["where"]}
+                       AND job_id > %s
+                     ORDER BY job_id LIMIT 1
+                    """,
+                    (tenant_id, last_job_id or ""),
+                )
+                nxt = cur.fetchone()
+                cur.execute("SELECT status FROM ocr_reprocess_runs WHERE id = %s", (run_id,))
+                cancelled = cur.fetchone()[0] == "cancelled"
+            conn.commit()
+            if cancelled:
+                return {"run_id": run_id, "status": "cancelled"}
+            if not nxt:
+                break
+
+            job_id = nxt[0]
+            try:
+                r = reprocess_one(conn, job_id, ocr_type)
+                if r["status"] == "changed":
+                    changed += 1
+            except Exception as exc:
+                conn.rollback()
+                errors += 1
+                logger.warning("reprocess %s: %s failed: %s", run_id, job_id, exc)
+                with conn.cursor() as cur:
+                    cur.execute("UPDATE ocr_documents SET error_message = %s WHERE job_id = %s",
+                                (f"re-run {ocr_type} failed: {exc}"[:2000], job_id))
+            processed += 1
+            last_job_id = job_id
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE ocr_reprocess_runs
+                       SET processed = %s, changed = %s, errors = %s, last_job_id = %s
+                     WHERE id = %s
+                    """,
+                    (processed, changed, errors, last_job_id, run_id),
+                )
+            conn.commit()
+
+            if _time.monotonic() - started > REPROCESS_CHUNK_SECONDS:
+                celery_app.send_task("tasks.reprocess_run", args=[run_id])
+                return {"run_id": run_id, "status": "continuing", "processed": processed}
+
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ocr_reprocess_runs SET status = 'done', finished_at = now() "
+                "WHERE id = %s AND status <> 'cancelled'",
+                (run_id,),
+            )
+        conn.commit()
+        logger.info("reprocess %s done: %s docs, %s changed, %s errors",
+                    run_id, processed, changed, errors)
+        return {"run_id": run_id, "status": "done", "processed": processed,
+                "changed": changed, "errors": errors}
+
+    except Exception as exc:
+        logger.error("reprocess %s failed: %s", run_id, exc)
+        try:
+            conn.rollback()
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE ocr_reprocess_runs SET status = 'failed', error = %s, "
+                    "finished_at = now() WHERE id = %s",
+                    (str(exc)[:2000], run_id),
+                )
+            conn.commit()
+        except Exception:
+            pass
+        raise
+    finally:
+        conn.close()
 
 
 @celery_app.task(name="tasks.backfill_zones")

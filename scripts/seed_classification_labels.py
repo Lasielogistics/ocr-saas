@@ -9,13 +9,17 @@ something false, and it will repeat that confidently forever, so a document is o
 on an axis when the evidence is unambiguous:
 
   location    exactly one issuer marker appears in the text. Documents mentioning two
-              terminals (a transfer, or a form quoting another yard) are skipped.
+              terminals (a transfer, or a form quoting another yard) are skipped. LASIE is
+              the issuer only of a page carrying its POD header (form_signature): every
+              terminal prints "LASIE LOGISTICS" as the trucker, and treating that as an
+              issuer marker once labelled ITS gate tickets as LASIE forms.
   direction   the filename states EIR IN / EIR OUT, or the text has an unambiguous
               IN GATE / OUT GATE. Filenames like Receipt_20260130_0002.pdf are scanner
               batch names carrying no type information and are ignored entirely.
   load_state  the text says empty or full, but not both.
   equipment   a chassis number is present without a container number, or vice versa.
-  doc_class   only where direction or an explicit POD/invoice filename settles it.
+  doc_class   the LASIE POD header, or where direction or an explicit POD/invoice
+              filename settles it.
 
 Seeds are written with source='seed' and are outvoted by any human label on the same
 document. Re-running replaces the previous seeds rather than stacking duplicates.
@@ -28,6 +32,7 @@ import sys
 
 sys.path.insert(0, "/app")
 
+from shared.doc_classifier import form_signature  # noqa: E402
 from shared.zone_ocr import DEFAULT_TENANT_ID, get_conn  # noqa: E402
 
 ISSUERS = {
@@ -42,12 +47,13 @@ ISSUERS = {
     "pct":             r"pacific container terminal",
     "lbct":            r"long beach container terminal",
     "matson":          r"matson",
-    "lasie_form":      r"lasie logistics",
+    "its":             r"international\s+transportation\s+serv",
 }
 
 # Scanner default names. "Receipt_20260130_0002.pdf" is a FlexiVan EIR as often as a receipt,
-# so the word in the filename means nothing.
-SCANNER_NAME = re.compile(r"^(receipt|bill|scan|img|doc)[_-]?\d{6,}", re.I)
+# so the word in the filename means nothing. The scanner's presets also produce Invoice_ and
+# Document_ names; treating "Invoice_" as meaningful labelled 174 LASIE PODs as invoices.
+SCANNER_NAME = re.compile(r"^(receipt|bill|invoice|document|scan|img|doc)[_-]?\d{6,}", re.I)
 
 CONTAINER_RE = re.compile(r"\b[A-Z]{4}\d{7}\b")
 CHASSIS_WORD = re.compile(r"chassis", re.I)
@@ -59,8 +65,11 @@ def classify_seed(filename: str, text: str) -> dict:
     semantic_name = not SCANNER_NAME.match(fn)
     out = {}
 
+    signature = form_signature(text)
     matched = [name for name, pat in ISSUERS.items() if re.search(pat, low)]
-    if len(matched) == 1:
+    if signature:
+        out["location"] = signature["location"]
+    elif len(matched) == 1:
         out["location"] = matched[0]
 
     if semantic_name and re.search(r"eir *out", fn, re.I):
@@ -89,7 +98,10 @@ def classify_seed(filename: str, text: str) -> dict:
     elif has_container and not has_chassis:
         out["equipment"] = "container"
 
-    if out.get("direction") or re.search(r"\beir\b", fn, re.I):
+    if signature:
+        out["doc_class"] = signature["doc_class"]
+        out.pop("direction", None)
+    elif out.get("direction") or re.search(r"\beir\b", fn, re.I):
         out["doc_class"] = "eir"
     elif semantic_name and re.search(r"\bpod\b|proof of delivery", fn, re.I):
         out["doc_class"] = "pod"

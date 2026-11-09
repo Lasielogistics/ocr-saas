@@ -41,13 +41,15 @@ LEMONADE_API_BASE = os.getenv("LEMONADE_API_BASE", "http://172.17.0.1:8000/api/v
 LEMONADE_VISION_MODEL = os.getenv("LEMONADE_VISION_MODEL", "Qwen3.5-4B-GGUF")
 
 # The exact field vocabulary DOC_FIELDS renders in ui/ocr_review.html. Anything outside this
-# set is rejected before it reaches SQL.
+# set, or not shaped like a reviewer's custom field (CUSTOM_FIELD_RE), is rejected before it
+# reaches SQL.
 ALLOWED_ZONE_FIELDS = frozenset({
     "container_number", "chassis_number", "seal_number", "terminal", "vessel_voyage",
     "gate_in", "gate_out", "driver_name", "notes", "invoice_number", "amount", "date",
     "time", "company", "receipt_number", "reference_number", "rate", "fuel_type",
     "location", "weight", "load_number", "pickup_location", "delivery_location",
-    "appointment_date", "appointment_time", "yard_location", "scac",
+    "appointment_date", "appointment_time", "yard_location", "scac", "steamship_line",
+    "license_plate", "transaction_type", "container_size", "booking_number",
 })
 
 # A zone is only meaningful for a type whose pages share a layout. "unknown" is the single
@@ -86,6 +88,15 @@ FIELD_LABELS = {
     "pickup_location": "pickup location", "delivery_location": "delivery location",
     "appointment_date": "appointment date", "appointment_time": "appointment time",
     "yard_location": "yard location", "scac": "carrier SCAC code",
+    # Spelled out, because the page also carries the drayage carrier and a bare
+    # "steamship line" invites the model to read whichever company name is nearest.
+    "steamship_line": "steamship line - the ocean carrier, not the trucking company",
+    "license_plate": "truck license plate",
+    # Both spelled out with examples: the model has to pick a printed code out of a
+    # crop, and "size" alone invites it to answer with a weight or a lane number.
+    "transaction_type": "transaction type, such as LOAD OUT or EMPTY IN",
+    "container_size": "container size or ISO type code, such as 45G1 or 40HC",
+    "booking_number": "booking number",
 }
 
 # Shape a correct value has. Used both to decide whether Tesseract's answer is plausible and
@@ -124,8 +135,10 @@ FIELD_MAX_LEN = {
     "gate_in": 28, "gate_out": 28, "amount": 20, "rate": 20, "weight": 20,
     "invoice_number": 32, "receipt_number": 32, "reference_number": 40,
     "fuel_type": 24, "load_number": 32, "vessel_voyage": 48, "terminal": 64,
-    "company": 64, "driver_name": 48, "location": 64, "scac": 4,
+    "company": 64, "driver_name": 48, "location": 64, "scac": 4, "steamship_line": 48,
+    "license_plate": 16, "transaction_type": 32, "container_size": 12,
     "pickup_location": 96, "delivery_location": 96, "yard_location": 48,
+    "booking_number": 32,
 }
 
 # Fields whose value is exactly one token of a known shape, so anything else inside the box
@@ -144,8 +157,14 @@ class ZoneError(ValueError):
 # Validation
 # --------------------------------------------------------------------------------------
 
+# A field a reviewer added to one document ("Booking" on a LASIE POD). The review page slugs
+# its name to this shape before it ever reaches the API, and it is only ever a bound SQL
+# parameter, so it deserves a box like any field on the fixed list.
+CUSTOM_FIELD_RE = re.compile(r"^[a-z0-9_]{1,40}$")
+
+
 def validate_field_name(field_name: str) -> str:
-    if field_name not in ALLOWED_ZONE_FIELDS:
+    if field_name not in ALLOWED_ZONE_FIELDS and not CUSTOM_FIELD_RE.match(field_name or ""):
         raise ZoneError(f"unknown field_name: {field_name!r}")
     return field_name
 
@@ -521,6 +540,9 @@ def normalize_value(field_name: str, text: str) -> str:
         value = value.upper().replace(" ", "").replace("-", "")
         value = _fix_iso6346(field_name, value)
 
+    if field_name in TIME_FIELDS:
+        value = fix_clock_time(value)
+
     # A zone is a rectangle, so it catches whatever else falls inside it - a trailing size
     # code, the edge of the next character. Where the field has one exact shape, keep only
     # that: "TCLU5341610F" is the right container number with a stray F attached.
@@ -531,6 +553,29 @@ def normalize_value(field_name: str, text: str) -> str:
             value = m.group(0)
 
     return value
+
+
+TIME_FIELDS = frozenset({"time", "appointment_time", "gate_in", "gate_out"})
+_CLOCK = re.compile(r"^([0-9OoSsIlBZ]{1,2})\s*[:.;,]\s*([0-9OoSsIlBZ]{2})\s*([ap])?\.?\s*(m)?\.?$",
+                    re.I)
+_CLOCK_DIGITS = str.maketrans("OoSsIlBZ", "00511182")
+
+
+def fix_clock_time(value: str) -> str:
+    """Repair a handwritten time of day: "S:15am" -> "5:15am", "5.28am" -> "5:28am".
+
+    Only a value that is nothing but a time is touched, and only when the repair gives a
+    real time. A terminal's "Mar/18/26 07:51:12" gate stamp is left exactly as read.
+    """
+    m = _CLOCK.match((value or "").strip())
+    if not m:
+        return value
+    hour = int(m.group(1).translate(_CLOCK_DIGITS))
+    minute = int(m.group(2).translate(_CLOCK_DIGITS))
+    meridiem = (m.group(3) or "").lower()
+    if minute > 59 or hour > (12 if meridiem else 23) or (meridiem and hour == 0):
+        return value
+    return f"{hour:0{len(m.group(1))}d}:{minute:02d}{meridiem + 'm' if meridiem else ''}"
 
 
 def _fix_iso6346(field_name: str, value: str) -> str:

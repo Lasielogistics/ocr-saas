@@ -27,11 +27,16 @@ class FieldExtractor:
         r'[\d,]+\.?\d*\s*(?:USD|dollars?)',
     ]
 
-    # Reference patterns
+    # Reference patterns. Captions are whole words and the value must contain a digit: the
+    # unanchored originals read "Transportation" as PO "rtation", "POSITION" as "SITION",
+    # and any "#" ("CONTAINER #", "License Plate #") as a reference caption. On 1,500 stored
+    # pages they matched 1,547 times, almost all fragments like these; these match 112.
+    _REF_CAPTION_TAIL = r'\b\.?\s*(?:no\b\.?|number\b|#)?[:\s#]*'
+    _REF_VALUE = r'([A-Z0-9\-]*\d[A-Z0-9\-]*)\b'
     REFERENCE_PATTERNS = [
-        r'(?:reference|ref|#)[:\s]*([A-Z0-9\-]+)',
-        r'(?:po|po#)[:\s]*([A-Z0-9\-]+)',
-        r'(?:bol|bill of lading)[:\s]*([A-Z0-9\-]+)',
+        r'\b(?:reference|ref)' + _REF_CAPTION_TAIL + _REF_VALUE,
+        r'\bpo' + _REF_CAPTION_TAIL + _REF_VALUE,
+        r'\b(?:bol|bill of lading)' + _REF_CAPTION_TAIL + _REF_VALUE,
     ]
 
     def extract(self, text: str, document_type: str, page_num: int = 0) -> list[dict]:
@@ -63,6 +68,7 @@ class FieldExtractor:
         # Extract references
         refs = self._extract_references(text, page_num)
         fields.extend(refs)
+        fields.extend(self._extract_booking(text, page_num))
 
         # Type-specific extraction
         doc_type = DocumentType(document_type) if document_type != "unknown" else None
@@ -150,6 +156,22 @@ class FieldExtractor:
                     })
 
         return refs
+
+    # Terminals print it as "BOOKING/BL 441600819714" or "Booking # 68738".
+    BOOKING_PATTERN = (r'\b(?:booking|bkg)(?:\s*/\s*b/?o?l)?' + _REF_CAPTION_TAIL
+                       + r'([A-Z0-9]*\d[A-Z0-9]*)\b')
+
+    def _extract_booking(self, text: str, page_num: int) -> list[dict]:
+        """Extract the booking number, the first one printed."""
+        match = re.search(self.BOOKING_PATTERN, text, re.IGNORECASE)
+        if not match or len(match.group(1)) < 5:
+            return []
+        return [{
+            "name": "booking_number",
+            "value": match.group(1).upper(),
+            "confidence": 0.8,
+            "page": page_num,
+        }]
 
     def _extract_invoice_fields(self, text: str, page_num: int) -> list[dict]:
         """Extract invoice-specific fields."""

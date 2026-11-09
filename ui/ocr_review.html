@@ -89,6 +89,26 @@
       transition: all 0.2s;
       box-shadow: 0 1px 3px rgba(0,0,0,0.05);
     }
+    .pipeline-dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: var(--gray-300, #d1d5db); display: inline-block;
+    }
+    .pipeline-dot.ok { background: #10b981; }
+    .pipeline-dot.warn { background: #f59e0b; }
+    .pipeline-dot.down { background: #ef4444; }
+    .pipe-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem;
+    }
+    .pipe-tile {
+      border: 1px solid var(--gray-200); border-radius: 10px; padding: 0.6rem 0.75rem;
+      background: white;
+    }
+    .pipe-tile .k { font-size: 0.7rem; color: var(--gray-500, #6b7280); text-transform: uppercase; letter-spacing: 0.03em; }
+    .pipe-tile .v { font-size: 1.25rem; font-weight: 700; color: var(--gray-800); font-variant-numeric: tabular-nums; }
+    .pipe-tile .s { font-size: 0.72rem; color: var(--gray-600); }
+    .pipe-section { font-size: 0.8rem; font-weight: 700; color: var(--gray-700, #374151); margin: 1rem 0 0.4rem; }
+    .pipe-table { font-size: 0.78rem; }
+    .pipe-table td, .pipe-table th { padding: 0.3rem 0.4rem; vertical-align: middle; }
     .btn-refresh:hover {
       background: var(--gray-50);
       border-color: var(--primary);
@@ -113,6 +133,7 @@
     @media (max-width: 899px) {
       .stats-grid { grid-template-columns: repeat(3, 1fr); }
       .col-customer,
+      .col-terminal,
       .col-type { visibility: hidden; height: 0; padding: 0; border: none; }
       .col-doc { width: 35% !important; }
       .col-container { width: 20% !important; }
@@ -125,8 +146,9 @@
     @media (min-width: 900px) and (max-width: 1199px) {
       .stats-grid { grid-template-columns: repeat(4, 1fr); }
       .col-customer { visibility: hidden; height: 0; padding: 0; border: none; }
-      .col-doc { width: 28% !important; }
+      .col-doc { width: 22% !important; }
       .col-container { width: 16% !important; }
+      .col-terminal { width: 12% !important; }
       .col-type { width: 16% !important; }
       .col-status { width: 8% !important; }
       .col-date { width: 12% !important; }
@@ -154,6 +176,7 @@
       .col-status,
       .col-actions { width: 18% !important; }
       .col-customer,
+      .col-terminal,
       .col-type,
       .col-fields,
       .col-text,
@@ -614,6 +637,12 @@
       border-radius: 2px; margin-right: 0.25rem; vertical-align: middle;
     }
     .zone-error { font-size: 0.7rem; color: #dc2626; margin-top: 0.2rem; }
+    .field-check { font-size: 0.7rem; color: #dc2626; margin-top: 0.2rem; font-weight: 600; }
+    .link-card { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .4rem .6rem;
+                 border: 1px solid var(--gray-200, #e5e7eb); border-radius: 8px; margin-bottom: .35rem;
+                 font-size: .8rem; }
+    .link-card.linked { border-color: #16a34a; background: #f0fdf4; }
+    .link-card .btn { padding: .1rem .5rem; font-size: .75rem; }
     .cls-hint {
       font-size: 0.72rem; color: var(--gray-500); margin-bottom: 0.6rem;
       padding: 0.5rem 0.7rem; background: var(--gray-50);
@@ -741,9 +770,14 @@
           <small class="text-muted fw-normal" style="font-size: 0.85rem;">Review and classify extracted documents</small>
         </div>
       </div>
-      <button class="btn-refresh" onclick="loadReviewDocs(); loadStats();">
-        <i class="mdi mdi-refresh"></i> Refresh
-      </button>
+      <div class="d-flex gap-2">
+        <button class="btn-refresh" onclick="openPipeline()" title="OCR pipeline status and bulk re-runs">
+          <span id="pipeline-dot" class="pipeline-dot"></span> Pipeline
+        </button>
+        <button class="btn-refresh" onclick="loadReviewDocs(); loadStats();">
+          <i class="mdi mdi-refresh"></i> Refresh
+        </button>
+      </div>
     </div>
 
     <!-- Stats Cards -->
@@ -782,7 +816,7 @@
       </div>
       <div class="stat-card linked">
         <div class="stat-card-header">
-          <span class="stat-card-label">Match Rate</span>
+          <span class="stat-card-label">Linked to TMS</span>
           <div class="stat-card-icon"><i class="mdi mdi-link-variant"></i></div>
         </div>
         <div class="stat-card-value" id="stat-linked-percent">0%</div>
@@ -841,6 +875,14 @@
             <option value="unknown">Unknown</option>
           </select>
         </div>
+        <div class="filter-group">
+          <span class="filter-label">Order</span>
+          <select id="order-filter" class="form-select form-select-sm" onchange="onOrderChange()"
+                  title="Ready first: linked to a TMS container and confidently classified">
+            <option value="newest">Newest first</option>
+            <option value="ready">Ready first</option>
+          </select>
+        </div>
       </div>
     </div>
 
@@ -861,10 +903,11 @@
         <table class="table review-table">
           <thead>
             <tr>
-              <th class="sortable col-doc" data-sort="filename" onclick="toggleSort('filename')" style="width: 26%;">Document <span class="sort-icon"></span></th>
-              <th class="sortable col-container" data-sort="container_number" onclick="toggleSort('container_number')" style="width: 14%;">Container # <span class="sort-icon"></span></th>
-              <th class="sortable col-customer" data-sort="company" onclick="toggleSort('company')" style="width: 15%;">Customer <span class="sort-icon"></span></th>
-              <th class="sortable col-type" data-sort="document_type" onclick="toggleSort('document_type')" style="width: 14%;">Type <span class="sort-icon"></span></th>
+              <th class="sortable col-doc" data-sort="filename" onclick="toggleSort('filename')" style="width: 22%;">Document <span class="sort-icon"></span></th>
+              <th class="sortable col-container" data-sort="container_number" onclick="toggleSort('container_number')" style="width: 13%;">Container # <span class="sort-icon"></span></th>
+              <th class="sortable col-customer" data-sort="company" onclick="toggleSort('company')" style="width: 12%;">Customer <span class="sort-icon"></span></th>
+              <th class="sortable col-terminal" data-sort="terminal" onclick="toggleSort('terminal')" style="width: 11%;">Terminal <span class="sort-icon"></span></th>
+              <th class="sortable col-type" data-sort="document_type" onclick="toggleSort('document_type')" style="width: 12%;">Type <span class="sort-icon"></span></th>
               <th class="sortable col-status" data-sort="status" onclick="toggleSort('status')" style="width: 7%;">Status <span class="sort-icon"></span></th>
               <th class="col-fields" style="width: 8%;">Fields</th>
               <th class="col-text" style="width: 5%;" title="Searchable text layer"><i class="mdi mdi-format-text"></i></th>
@@ -873,7 +916,7 @@
             </tr>
           </thead>
           <tbody id="review-tbody">
-            <tr><td colspan="9" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>
+            <tr><td colspan="10" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>
           </tbody>
         </table>
         <div id="table-loader" style="display:none;text-align:center;padding:0.75rem;">
@@ -889,7 +932,25 @@
       <div class="modal-content">
         <div class="modal-header">
           <h5 class="modal-title"><i class="mdi mdi-file-edit-outline me-2"></i>Document Review</h5>
-          <div class="ms-auto d-flex gap-2">
+          <div class="ms-auto d-flex gap-2 align-items-center">
+            <span id="rerun-status" class="small text-white-50"></span>
+            <span id="review-note" class="small text-white-50"></span>
+            <div class="dropdown">
+              <button type="button" id="rerun-btn" class="btn btn-light btn-sm dropdown-toggle"
+                      data-bs-toggle="dropdown" data-bs-auto-close="outside"
+                      title="Re-read this document with a different OCR engine">
+                <i class="mdi mdi-text-recognition"></i> Re-run OCR
+              </button>
+              <div class="dropdown-menu dropdown-menu-end p-2" style="min-width:300px;">
+                <div id="rerun-types"></div>
+                <div class="dropdown-divider"></div>
+                <label class="form-check small px-2 mb-0 d-flex gap-2 align-items-start">
+                  <input type="checkbox" class="form-check-input ms-0" id="rerun-overwrite">
+                  <span>Overwrite fields that already have values<br>
+                    <span class="text-muted">Off: only empty fields are filled.</span></span>
+                </label>
+              </div>
+            </div>
             <button type="button" class="btn btn-light btn-sm" onclick="downloadPdf()">
               <i class="mdi mdi-download"></i> Download PDF
             </button>
@@ -940,7 +1001,8 @@
             <div class="edit-panel">
               <div class="edit-section">
                 <div class="edit-section-title">Document Info</div>
-                <div class="fw-bold mb-3" id="modal-filename">—</div>
+                <div class="fw-bold" id="modal-filename">—</div>
+                <div class="small text-muted mb-3" id="page-nav"></div>
 
                 <div class="mb-3">
                   <label class="field-label">Document Type</label>
@@ -950,9 +1012,10 @@
                 </div>
 
                 <div class="mb-3">
-                  <label class="field-label">Link to Container</label>
+                  <label class="field-label">Container</label>
+                  <div id="container-link" class="mb-2"></div>
                   <div class="input-group">
-                    <input type="text" class="form-control" id="container-search" placeholder="Search container number...">
+                    <input type="text" class="form-control" id="container-search" placeholder="Search the TMS to link a container...">
                     <button class="btn btn-outline-secondary" type="button" onclick="searchContainers()">
                       <i class="mdi mdi-magnify"></i>
                     </button>
@@ -1021,12 +1084,18 @@
                 <button type="button" class="btn-fail" onclick="markFailed()">
                   <i class="mdi mdi-alert me-1"></i> Move to Failed
                 </button>
-                <button type="button" class="btn-save" onclick="saveFieldsOnly()">
+                <button type="button" class="btn-save" onclick="saveFieldsOnly()" title="Ctrl+S">
                   <i class="mdi mdi-content-save me-1"></i> Save
+                </button>
+                <button type="button" class="btn-save" onclick="saveAndNext()" title="Ctrl+Enter">
+                  <i class="mdi mdi-content-save-move me-1"></i> Save &amp; next
                 </button>
                 <button type="button" class="btn-save" onclick="openCompleteDialog()">
                   <i class="mdi mdi-content-save-check me-1"></i> Save as Complete
                 </button>
+              </div>
+              <div class="text-muted text-end mt-2" style="font-size:.7rem;">
+                Ctrl+S save · Ctrl+Enter save &amp; next · Alt+← / Alt+→ previous / next document
               </div>
             </div>
           </div>
@@ -1060,6 +1129,50 @@
                 onclick="confirmComplete()">
           <i class="mdi mdi-check-decagram me-1"></i> Save as Complete
         </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="pipeline-modal" tabindex="-1">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="mdi mdi-pipe me-2"></i>OCR Pipeline</h5>
+        <span id="pipe-checked" class="ms-3 small text-white-50"></span>
+        <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" style="display:block;padding:1rem 1.25rem;background:var(--gray-50, #f9fafb);">
+        <div id="pipe-body"><div class="text-muted small">Loading…</div></div>
+
+        <div class="pipe-section">Re-run OCR on many documents</div>
+        <div class="pipe-tile">
+          <div class="row g-2 align-items-end">
+            <div class="col-md-4">
+              <label class="form-label small mb-1">OCR type</label>
+              <select id="bulk-type" class="form-select form-select-sm w-100" style="max-width:none" onchange="updateBulkHint()"></select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small mb-1">Documents</label>
+              <select id="bulk-scope" class="form-select form-select-sm w-100" style="max-width:none" onchange="updateBulkHint()"></select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small mb-1">Limit</label>
+              <input id="bulk-limit" type="number" min="1" class="form-control form-control-sm w-100" style="max-width:none;min-width:0"
+                     placeholder="All" oninput="updateBulkHint()">
+            </div>
+            <div class="col-md-2 d-grid">
+              <button class="btn btn-sm btn-primary" id="bulk-start" onclick="startBulkReprocess()">
+                <i class="mdi mdi-play"></i> Start
+              </button>
+            </div>
+          </div>
+          <div id="bulk-hint" class="small text-muted mt-2"></div>
+          <div class="small text-muted mt-1">
+            Verified and completed documents are never included. Fields that already have a
+            value are kept; empty ones are filled from the new reading.
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -1133,18 +1246,23 @@
     // offers a single Notes box and there is nothing to draw a template on.
     const ALL_FIELDS = [
       { id: 'field-container_number',   label: 'Container Number' },
+      { id: 'field-container_size',     label: 'Container Size' },
       { id: 'field-chassis_number',     label: 'Chassis Number' },
       { id: 'field-seal_number',        label: 'Seal Number' },
       { id: 'field-terminal',           label: 'Terminal' },
       { id: 'field-vessel_voyage',      label: 'Vessel / Voyage' },
+      { id: 'field-steamship_line',     label: 'Steamship Line' },
       { id: 'field-date',               label: 'Date' },
       { id: 'field-time',               label: 'Time' },
       { id: 'field-gate_in',            label: 'Gate In' },
       { id: 'field-gate_out',           label: 'Gate Out' },
       { id: 'field-driver_name',        label: 'Driver Name' },
+      { id: 'field-license_plate',      label: 'License Plate' },
+      { id: 'field-transaction_type',   label: 'Transaction Type' },
       { id: 'field-company',            label: 'Company Name' },
       { id: 'field-scac',               label: 'SCAC Code' },
       { id: 'field-reference_number',   label: 'Reference Number' },
+      { id: 'field-booking_number',     label: 'Booking Number' },
       { id: 'field-invoice_number',     label: 'Invoice Number' },
       { id: 'field-receipt_number',     label: 'Receipt Number' },
       { id: 'field-load_number',        label: 'Load Number' },
@@ -1162,16 +1280,25 @@
     ];
 
     const DOC_FIELDS = {
+      // In the order the LASIE POD prints them, so a reviewer reads down the paper and the
+      // form together.
       pod: [
-        { id: 'field-scac', label: 'SCAC Code' },
-        { id: 'field-company', label: 'Company Name' },
+        { id: 'field-pickup_location', label: 'Pickup Location' },
+        { id: 'field-delivery_location', label: 'Delivery Location' },
         { id: 'field-container_number', label: 'Container Number' },
-        { id: 'field-seal_number', label: 'Seal Number' },
-        { id: 'field-terminal', label: 'Terminal' },
-        { id: 'field-vessel_voyage', label: 'Vessel / Voyage' },
+        { id: 'field-driver_name', label: 'Driver Name' },
+        { id: 'field-chassis_number', label: 'Chassis Number' },
+        { id: 'field-container_size', label: 'Container Size' },
         { id: 'field-gate_in', label: 'Gate In' },
         { id: 'field-gate_out', label: 'Gate Out' },
-        { id: 'field-driver_name', label: 'Driver Name' },
+        { id: 'field-seal_number', label: 'Seal Number' },
+        { id: 'field-reference_number', label: 'Reference Number' },
+        { id: 'field-booking_number', label: 'Booking Number' },
+        { id: 'field-company', label: 'Company Name' },
+        { id: 'field-scac', label: 'SCAC Code' },
+        { id: 'field-terminal', label: 'Terminal' },
+        { id: 'field-vessel_voyage', label: 'Vessel / Voyage' },
+        { id: 'field-steamship_line', label: 'Steamship Line' },
         { id: 'field-notes', label: 'Notes' },
       ],
       invoice: [
@@ -1187,23 +1314,33 @@
         { id: 'field-scac', label: 'SCAC Code' },
         { id: 'field-company', label: 'Company Name' },
         { id: 'field-container_number', label: 'Container Number' },
+        { id: 'field-container_size', label: 'Container Size' },
         { id: 'field-chassis_number', label: 'Chassis Number' },
         { id: 'field-terminal', label: 'Terminal' },
         { id: 'field-vessel_voyage', label: 'Vessel / Voyage' },
+        { id: 'field-steamship_line', label: 'Steamship Line' },
         { id: 'field-gate_in', label: 'Gate In' },
         { id: 'field-driver_name', label: 'Driver Name' },
+        { id: 'field-license_plate', label: 'License Plate' },
+        { id: 'field-transaction_type', label: 'Transaction Type' },
         { id: 'field-seal_number', label: 'Seal Number' },
+        { id: 'field-booking_number', label: 'Booking Number' },
         { id: 'field-notes', label: 'Notes' },
       ],
       container_eir_out: [
         { id: 'field-scac', label: 'SCAC Code' },
         { id: 'field-company', label: 'Company Name' },
         { id: 'field-container_number', label: 'Container Number' },
+        { id: 'field-container_size', label: 'Container Size' },
         { id: 'field-chassis_number', label: 'Chassis Number' },
         { id: 'field-terminal', label: 'Terminal' },
+        { id: 'field-steamship_line', label: 'Steamship Line' },
         { id: 'field-gate_out', label: 'Gate Out' },
         { id: 'field-driver_name', label: 'Driver Name' },
+        { id: 'field-license_plate', label: 'License Plate' },
+        { id: 'field-transaction_type', label: 'Transaction Type' },
         { id: 'field-seal_number', label: 'Seal Number' },
+        { id: 'field-booking_number', label: 'Booking Number' },
         { id: 'field-notes', label: 'Notes' },
       ],
       chassis_eir_in: [
@@ -1214,6 +1351,8 @@
         { id: 'field-terminal', label: 'Terminal' },
         { id: 'field-gate_in', label: 'Gate In' },
         { id: 'field-driver_name', label: 'Driver Name' },
+        { id: 'field-license_plate', label: 'License Plate' },
+        { id: 'field-transaction_type', label: 'Transaction Type' },
         { id: 'field-notes', label: 'Notes' },
       ],
       chassis_eir_out: [
@@ -1224,6 +1363,8 @@
         { id: 'field-terminal', label: 'Terminal' },
         { id: 'field-gate_out', label: 'Gate Out' },
         { id: 'field-driver_name', label: 'Driver Name' },
+        { id: 'field-license_plate', label: 'License Plate' },
+        { id: 'field-transaction_type', label: 'Transaction Type' },
         { id: 'field-notes', label: 'Notes' },
       ],
       receipt: [
@@ -1270,6 +1411,8 @@
         { id: 'field-gate_in', label: 'Gate In' },
         { id: 'field-gate_out', label: 'Gate Out' },
         { id: 'field-driver_name', label: 'Driver Name' },
+        { id: 'field-license_plate', label: 'License Plate' },
+        { id: 'field-transaction_type', label: 'Transaction Type' },
         { id: 'field-chassis_number', label: 'Chassis Number' },
         { id: 'field-notes', label: 'Notes' },
       ],
@@ -1288,8 +1431,10 @@
       ],
       terminal_paperwork: [
         { id: 'field-container_number', label: 'Container Number' },
+        { id: 'field-container_size', label: 'Container Size' },
         { id: 'field-terminal', label: 'Terminal' },
         { id: 'field-vessel_voyage', label: 'Vessel / Voyage' },
+        { id: 'field-steamship_line', label: 'Steamship Line' },
         { id: 'field-date', label: 'Date' },
         { id: 'field-time', label: 'Time' },
         { id: 'field-notes', label: 'Notes' },
@@ -1345,7 +1490,10 @@
     const ROW_HEIGHT = 32; // px per row
     const BUFFER_ROWS = 5; // rows to load before hitting bottom
     const LOAD_SIZE = 40; // docs to load per batch
-    let allDocs = []; // store all loaded docs
+    let allDocs = []; // store all loaded docs, in the order shown
+    // Set once a column header is clicked. Until then rows stay in the server's order, which
+    // is what "Ready first" depends on.
+    let userSorted = false;
     let expandedRows = new Set(); // track expanded row job_ids
     let scrollContainer = null;
     let currentOffset = 0; // server-side offset
@@ -1357,7 +1505,7 @@
     function renderVirtualTable(docs, scrollTop = 0) {
       const tbody = document.getElementById('review-tbody');
       if (!docs.length) {
-        tbody.innerHTML = `<tr><td colspan="9" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>`;
         return;
       }
 
@@ -1366,7 +1514,7 @@
       const endIndex = Math.min(docs.length, Math.ceil((scrollTop + containerHeight) / ROW_HEIGHT) + BUFFER_ROWS);
 
       // Create spacer for rows above
-      let html = `<tr style="height:${startIndex * ROW_HEIGHT}px;"><td colspan="9"></td></tr>`;
+      let html = `<tr style="height:${startIndex * ROW_HEIGHT}px;"><td colspan="10"></td></tr>`;
 
       // Render visible rows
       for (let i = startIndex; i < endIndex; i++) {
@@ -1405,8 +1553,10 @@
                 <span>${doc.filename || 'Unknown'}</span>
               </div>
             </td>
-            <td><span class="container-number">${doc.container_number || '—'}</span></td>
+            <td>${doc.container_linked
+              ? '<i class="mdi mdi-link-variant text-success me-1" title="Linked to this TMS container"></i>' : ''}<span class="container-number">${doc.container_number || '—'}</span></td>
             <td>${doc.company || '—'}</td>
+            <td>${fields.terminal || '—'}</td>
             <td><span class="doc-type-badge" onclick="openTypeSelector('${doc.job_id}', '${doc.document_type || ''}')">${doc.document_type || 'unknown'}</span></td>
             <td>${statusBadge}</td>
             <td>${fieldCountHtml}</td>
@@ -1429,7 +1579,7 @@
         if (isExpanded) {
           html += `
           <tr class="detail-row">
-            <td colspan="9">
+            <td colspan="10">
               <div class="field-detail-panel">
                 <div class="field-detail-title">Field Extraction Details</div>
                 <div class="field-badges">${fieldBadges}</div>
@@ -1440,12 +1590,13 @@
       }
 
       // Create spacer for rows below
-      html += `<tr style="height:${(docs.length - endIndex) * ROW_HEIGHT}px;"><td colspan="9"></td></tr>`;
+      html += `<tr style="height:${(docs.length - endIndex) * ROW_HEIGHT}px;"><td colspan="10"></td></tr>`;
 
       tbody.innerHTML = html;
     }
 
     function toggleSort(column) {
+      userSorted = true;
       if (sortColumn === column) {
         sortDir = sortDir === 'asc' ? 'desc' : 'asc';
       } else {
@@ -1472,10 +1623,28 @@
       });
     }
 
+    // Columns read out of a document's extracted fields instead of off the row. The API
+    // promotes container_number and company to the top level; everything else stays nested.
+    const FIELD_COLUMNS = new Set(['terminal']);
+
+    function displayOrder(docs) {
+      return userSorted ? sortDocs(docs) : docs;
+    }
+
+    function onOrderChange() {
+      userSorted = false;
+      sortColumn = null;
+      updateSortIndicators();
+      debouncedLoadReviewDocs();
+    }
+
     function sortDocs(docs) {
+      const valueOf = d => FIELD_COLUMNS.has(sortColumn)
+        ? (d.extracted_fields || {})[sortColumn] || ''
+        : d[sortColumn] || '';
       return [...docs].sort((a, b) => {
-        let aVal = a[sortColumn] || '';
-        let bVal = b[sortColumn] || '';
+        let aVal = valueOf(a);
+        let bVal = valueOf(b);
         if (sortColumn === 'created_at') {
           aVal = new Date(aVal).getTime();
           bVal = new Date(bVal).getTime();
@@ -1643,15 +1812,15 @@
         allDocs = [];
         hasMore = true;
         expandedRows.clear();
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>';
       } else {
         // Sort change: just show spinner at top
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>';
       }
 
       try {
         const docs = await fetchDocBatch();
-        allDocs = docs;
+        allDocs = displayOrder(docs);
         currentOffset = docs.length;
         hasMore = docs.length === LOAD_SIZE;
 
@@ -1661,7 +1830,7 @@
         if (docs.length === 0) {
           tbody.innerHTML = `
             <tr>
-              <td colspan="9">
+              <td colspan="10">
                 <div class="empty-state">
                   <i class="mdi mdi-file-document-outline"></i>
                   <h5>No documents found</h5>
@@ -1676,7 +1845,7 @@
         renderVirtualTable(allDocs, 0);
       } catch (e) {
         console.error('Load error:', e);
-        tbody.innerHTML = `<tr><td colspan="9" class="text-center text-danger p-3">Error: ${e.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" class="text-center text-danger p-3">Error: ${e.message}</td></tr>`;
       }
     }
 
@@ -1699,7 +1868,7 @@
           return;
         }
 
-        allDocs = allDocs.concat(docs);
+        allDocs = displayOrder(allDocs.concat(docs));
         currentOffset += docs.length;
         hasMore = docs.length === LOAD_SIZE;
         document.getElementById('doc-count').textContent = allDocs.length + ' items';
@@ -1726,18 +1895,14 @@
     }
 
     async function fetchDocBatch() {
-      const statusFilter = currentStatusFilter;
-      const typeFilter = currentTypeFilter;
-      let path = `/documents?limit=${LOAD_SIZE}&offset=${currentOffset}`;
-      if (statusFilter !== 'all') {
-        path = `/documents?status_filter=${statusFilter}&limit=${LOAD_SIZE}&offset=${currentOffset}`;
-      }
-      const data = await api('GET', path);
-      let docs = data.documents || [];
-      if (typeFilter) {
-        docs = docs.filter(d => d.document_type === typeFilter);
-      }
-      return docs;
+      const params = new URLSearchParams({ limit: LOAD_SIZE, offset: currentOffset,
+        order: document.getElementById('order-filter').value });
+      if (currentStatusFilter !== 'all') params.set('status_filter', currentStatusFilter);
+      // Filtered on the server: filtering each fetched page here returned a handful of rows
+      // per page, which also read as "no more pages" once a page came back short.
+      if (currentTypeFilter) params.set('document_type', currentTypeFilter);
+      const data = await api('GET', '/documents?' + params);
+      return data.documents || [];
     }
 
     function escapeCsvField(value) {
@@ -2113,6 +2278,46 @@
       note.textContent = message;
     }
 
+    // ISO 6346: a container number's last digit checks the other ten. A misread almost
+    // always breaks it - all 181 numbers in the containers table pass - so a failing one is
+    // flagged for a second look at the scan.
+    const ISO6346_VALUES = (() => {
+      const v = {};
+      let n = 10;
+      for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+        if (n % 11 === 0) n++;
+        v[c] = n++;
+      }
+      return v;
+    })();
+
+    function iso6346Ok(cn) {
+      if (!/^[A-Z]{4}\d{7}$/.test(cn)) return false;
+      let sum = 0;
+      for (let i = 0; i < 10; i++) {
+        sum += (/\d/.test(cn[i]) ? +cn[i] : ISO6346_VALUES[cn[i]]) * 2 ** i;
+      }
+      return sum % 11 % 10 === +cn[10];
+    }
+
+    function checkContainerField() {
+      const input = document.getElementById('field-container_number');
+      if (!input) return;
+      const v = input.value.trim().toUpperCase().replace(/[\s-]/g, '');
+      let msg = '';
+      if (v && !/^[A-Z]{4}\d{7}$/.test(v)) msg = 'Not a container number - 4 letters then 7 digits.';
+      else if (v && !iso6346Ok(v)) msg = 'Check digit does not match - probably misread. Compare with the scan.';
+      input.classList.toggle('is-invalid', !!msg);
+      let note = input.parentElement.querySelector('.field-check');
+      if (!msg) { if (note) note.remove(); return; }
+      if (!note) {
+        note = document.createElement('div');
+        note.className = 'field-check';
+        input.parentElement.appendChild(note);
+      }
+      note.textContent = msg;
+    }
+
     function setEngineChip(field, engine) {
       const badge = document.getElementById('conf-' + field);
       if (!badge) return;
@@ -2149,6 +2354,7 @@
         });
 
         input.value = res.value || '';
+        if (field === 'container_number') checkContainerField();
         setFieldProvenance(field, 'zone');
         updateConfidenceBadge(field, res.confidence);
         setEngineChip(field, res.engine);
@@ -2470,6 +2676,20 @@
           `<option value="${t.value}" ${(docType === t.value) ? 'selected' : ''}>${t.label}</option>`
         ).join('');
 
+        // A stored field outside the type's starting set - one a reviewer added, or one a
+        // re-run found - must still show. Hidden, it was also dropped by the next save,
+        // which rewrites the document's fields from what is on the form.
+        const starting = new Set(fieldsForType(docType).map(f => f.id));
+        fields.forEach(f => {
+          const id = 'field-' + f.field_name;
+          if (!f.field_value || starting.has(id) || id === 'field-notes') return;
+          const known = ALL_FIELDS.find(k => k.id === id);
+          if (known) extraFields.push(known);
+          else customFields.push({ id, custom: true,
+            label: f.field_name.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) });
+          starting.add(id);
+        });
+
         buildDynamicFields(docType);
 
         const fieldConfidenceMap = {};
@@ -2492,11 +2712,17 @@
         document.getElementById('container-matches').innerHTML = '';
 
         modal.show();
+        loadContainerLink(jobId);
+        loadPageNav(doc);
 
         // Fill whatever is still empty from this type's saved zones. Runs after show() so the
         // modal is not held closed waiting on OCR.
         // Runs after loadClassification has had a chance to set the Location field.
-        loadClassification(jobId).then(() => applyZones().then(renderZoneLegend));
+        checkContainerField();
+        loadClassification(jobId).then(() => applyZones().then(() => {
+          renderZoneLegend();
+          checkContainerField();
+        }));
       } catch (e) {
         console.error('View error:', e);
         alert('Failed to load document: ' + e.message);
@@ -2595,6 +2821,7 @@
         container.addEventListener('input', e => {
           const name = e.target.dataset.field;
           if (name) setFieldProvenance(name, 'user');
+          if (name === 'container_number') checkContainerField();
         });
         container.dataset.provenanceBound = '1';
       }
@@ -2769,6 +2996,9 @@
         hint.innerHTML = '<strong>Needs a look.</strong> This does not resemble anything '
           + 'labelled yet — a new form, or not freight paperwork. Set what it is below and '
           + 'the classifier will recognise the next one.';
+      } else if (res.matched_by === 'header') {
+        hint.className = 'cls-hint confident';
+        hint.innerHTML = '<strong>POD</strong> — recognised by the LASIE POD header.';
       } else if (n.length) {
         hint.className = 'cls-hint confident';
         hint.innerHTML = `<strong>${esc(res.transaction_label || res.doc_class || 'Classified')}</strong>`
@@ -2889,12 +3119,13 @@
       try {
         // Save the values first, then mark the document. If the save fails the document is
         // not marked, so a source of truth can never be recorded without its data.
+        const next = await nextDocForFlow();
         await saveDocument({ silent: true, keepOpen: true });
         await api('POST', `/documents/${currentDoc.doc.job_id}/complete`, { confirm: input.value.trim() });
         completeModal.hide();
-        modal.hide();
-        loadReviewDocs();
-        loadStats();
+        listDirty = true;
+        if (next) viewDoc(next.job_id);
+        else modal.hide();
       } catch (e) {
         err.textContent = 'Could not complete: ' + e.message;
         btn.disabled = false;
@@ -2954,9 +3185,58 @@
     }
 
     function selectContainer(containerNumber) {
-      document.getElementById('field-container_number').value = containerNumber;
+      const input = document.getElementById('field-container_number');
+      if (input) { input.value = containerNumber; checkContainerField(); }
       document.getElementById('container-matches').innerHTML = '';
-      document.getElementById('container-search').value = containerNumber;
+      document.getElementById('container-search').value = '';
+      setContainerLink(containerNumber);
+    }
+
+    // The document's link to a TMS container (shared/container_link.py). Made automatically
+    // when the scan names exactly one container the TMS knows; otherwise offered here.
+    async function loadContainerLink(jobId) {
+      const box = document.getElementById('container-link');
+      box.innerHTML = '';
+      let res;
+      try {
+        res = await api('GET', `/documents/${jobId}/container`);
+      } catch (e) {
+        box.innerHTML = '<div class="text-muted small">Container link unavailable.</div>';
+        return;
+      }
+      if (!currentDoc || !currentDoc.doc || currentDoc.doc.job_id !== jobId) return;
+
+      const meta = c => [c.company, c.status, c.terminal].filter(Boolean).map(esc).join(' · ');
+      let html = '';
+      if (res.linked) {
+        html += `<div class="link-card linked"><i class="mdi mdi-link-variant text-success"></i>
+          <strong>${esc(res.linked.container_number)}</strong>
+          <span class="text-muted">${meta(res.linked)}${res.linked_by === 'auto' ? ' · linked automatically' : ''}</span>
+          <button class="btn btn-sm btn-outline-secondary ms-auto" onclick="setContainerLink(null)">Unlink</button></div>`;
+      }
+      res.candidates
+        .filter(c => !res.linked || c.container_number !== res.linked.container_number)
+        .forEach(c => {
+          html += `<div class="link-card"><strong>${esc(c.container_number)}</strong>
+            <span class="text-muted">${c.in_tms ? meta(c) || 'in the TMS' : 'not in the TMS'} · from the ${c.sources.join(' and ')}</span>
+            ${c.in_tms ? `<button class="btn btn-sm btn-primary ms-auto" onclick="setContainerLink('${esc(c.container_number)}')">Link</button>` : ''}</div>`;
+        });
+      if (!html && res.linked_by === 'reviewer') {
+        html = '<div class="text-muted small">Unlinked by a reviewer.</div>';
+      } else if (!html) {
+        html = '<div class="text-muted small">No container number on this document is in the TMS.</div>';
+      }
+      box.innerHTML = html;
+    }
+
+    async function setContainerLink(number) {
+      if (!currentDoc || !currentDoc.doc) return;
+      try {
+        await api('PUT', `/documents/${currentDoc.doc.job_id}/container`, { container_number: number });
+        loadContainerLink(currentDoc.doc.job_id);
+      } catch (e) {
+        alert('Could not link: ' + e.message);
+      }
     }
 
     async function saveDocument(opts = {}) {
@@ -3007,8 +3287,8 @@
       }
     }
 
-    async function saveFieldsOnly() {
-      if (!currentDoc || !currentDoc.doc) return;
+    async function saveFieldsOnly(opts = {}) {
+      if (!currentDoc || !currentDoc.doc) return false;
 
       const saveData = {};
 
@@ -3028,19 +3308,53 @@
 
       try {
         await api('PATCH', `/documents/${currentDoc.doc.job_id}/fields`, saveData);
-        loadReviewDocs();
-        loadStats();
-        alert('Fields saved');
+        if (opts.quiet) {
+          // Reloading the list under an open document resets it; refresh once it closes.
+          listDirty = true;
+          flashReviewNote('Saved');
+        } else {
+          loadReviewDocs();
+          loadStats();
+          alert('Fields saved');
+        }
+        return true;
       } catch (e) {
         console.error('Save fields error:', e);
         alert('Failed to save fields: ' + e.message);
+        return false;
       }
     }
 
-    async function downloadPdf() {
+    // A multi-page scan is split into one document per page at upload. Show where this page
+    // sits, step to its neighbours, and fetch the whole original.
+    async function loadPageNav(doc) {
+      const nav = document.getElementById('page-nav');
+      nav.innerHTML = '';
+      if (!doc.parent_job_id) return;
+      let res;
+      try {
+        res = await api('GET', `/documents/${doc.job_id}/pages`);
+      } catch (e) {
+        return;
+      }
+      if (!currentDoc || !currentDoc.doc || currentDoc.doc.job_id !== doc.job_id) return;
+      const i = res.pages.findIndex(p => p.job_id === doc.job_id);
+      if (i < 0) return;
+      const prev = res.pages[i - 1], next = res.pages[i + 1];
+      const stem = (doc.filename || '').replace(/_page_\d+\.png$/i, '');
+      nav.innerHTML = `Page ${i + 1} of ${res.pages.length} of one scan
+        <button class="btn btn-sm btn-link p-0 ms-2" ${prev ? `onclick="viewDoc('${prev.job_id}')"` : 'disabled'}
+                title="Previous page"><i class="mdi mdi-chevron-left"></i></button>
+        <button class="btn btn-sm btn-link p-0" ${next ? `onclick="viewDoc('${next.job_id}')"` : 'disabled'}
+                title="Next page"><i class="mdi mdi-chevron-right"></i></button>
+        <button class="btn btn-sm btn-link p-0 ms-2"
+                onclick="downloadPdf('${res.parent_job_id}', '${esc(stem)}.pdf')">Whole scan</button>`;
+    }
+
+    async function downloadPdf(jobIdOverride, filenameOverride) {
       if (!currentDoc || !currentDoc.doc) return;
-      const jobId = currentDoc.doc.job_id;
-      const filename = currentDoc.doc.filename || (jobId + '.pdf');
+      const jobId = jobIdOverride || currentDoc.doc.job_id;
+      const filename = filenameOverride || currentDoc.doc.filename || (jobId + '.pdf');
 
       try {
         const response = await fetch(API_BASE + '/documents/' + jobId + '/file', {
@@ -3074,6 +3388,366 @@
         alert('Failed to update: ' + e.message);
       }
     }
+
+    // ===================== OCR pipeline =====================
+    // Status of everything behind this page (inbox watcher, queue, worker, engines) and
+    // re-running OCR, on one document from the view form or on a slice of the corpus.
+
+    let ocrTypeMeta = null;
+    let pipelineModal = null;
+    let pipelineTimer = null;
+    let lastPipeline = null;
+
+    async function loadOcrTypes() {
+      if (!ocrTypeMeta) ocrTypeMeta = await api('GET', '/ocr-types');
+      return ocrTypeMeta;
+    }
+
+    function timeAgo(iso) {
+      if (!iso) return 'never';
+      const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+      if (s < 90) return Math.round(s) + 's ago';
+      if (s < 5400) return Math.round(s / 60) + 'm ago';
+      if (s < 129600) return Math.round(s / 3600) + 'h ago';
+      return Math.round(s / 86400) + 'd ago';
+    }
+
+    function pipelineHealth(p) {
+      if (!p.worker.online) return 'down';
+      const stuck = (p.scopes.stuck_failed || {}).count || 0;
+      if (stuck || (p.inbox && p.inbox.waiting > 20) || (p.worker.queued || 0) > 200) return 'warn';
+      return 'ok';
+    }
+
+    async function refreshPipelineDot() {
+      try {
+        lastPipeline = await api('GET', '/pipeline/status');
+        document.getElementById('pipeline-dot').className = 'pipeline-dot ' + pipelineHealth(lastPipeline);
+      } catch (e) {
+        document.getElementById('pipeline-dot').className = 'pipeline-dot down';
+      }
+    }
+
+    async function openPipeline() {
+      if (!pipelineModal) {
+        pipelineModal = new bootstrap.Modal(document.getElementById('pipeline-modal'));
+        document.getElementById('pipeline-modal').addEventListener('hidden.bs.modal', () => {
+          clearTimeout(pipelineTimer);
+          pipelineTimer = null;
+        });
+      }
+      pipelineModal.show();
+      try {
+        const meta = await loadOcrTypes();
+        const typeSel = document.getElementById('bulk-type');
+        if (!typeSel.options.length) {
+          typeSel.innerHTML = meta.types.map(t => `<option value="${esc(t.value)}">${esc(t.label)}</option>`).join('');
+          document.getElementById('bulk-scope').innerHTML =
+            meta.scopes.map(s => `<option value="${esc(s.value)}">${esc(s.label)}</option>`).join('');
+        }
+      } catch (e) { console.error('ocr-types:', e); }
+      refreshPipeline();
+    }
+
+    async function refreshPipeline() {
+      clearTimeout(pipelineTimer);
+      try {
+        lastPipeline = await api('GET', '/pipeline/status');
+        renderPipeline(lastPipeline);
+        document.getElementById('pipeline-dot').className = 'pipeline-dot ' + pipelineHealth(lastPipeline);
+      } catch (e) {
+        document.getElementById('pipe-body').innerHTML =
+          `<div class="alert alert-danger small">Could not load pipeline status: ${esc(e.message)}</div>`;
+      }
+      // Faster while something is running, so progress bars move.
+      const busy = lastPipeline && ((lastPipeline.worker.active || []).length
+        || (lastPipeline.runs || []).some(r => ['queued', 'running'].includes(r.status)));
+      pipelineTimer = setTimeout(refreshPipeline, busy ? 3000 : 10000);
+    }
+
+    function tile(k, v, s, cls = '') {
+      return `<div class="pipe-tile ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+    }
+
+    function renderPipeline(p) {
+      const d = p.documents, w = p.worker, inbox = p.inbox || {}, bs = d.by_status;
+      const dot = st => `<span class="pipeline-dot ${st}" style="margin-right:4px"></span>`;
+      const engines = Object.entries(p.engines || {}).map(([k, e]) =>
+        `${dot(e.online ? 'ok' : 'down')}${k === 'vision' ? 'Vision model' : k === 'unlimited_ocr2' ? 'Unlimited OCR 2' : k}`).join('<br>');
+      const stuck = p.scopes.stuck_failed || { count: 0 };
+      const inboxNote = inbox.error ? esc(inbox.error)
+        : `${inbox.files || 0} files · last activity ${timeAgo(inbox.last_activity)}`;
+
+      document.getElementById('pipe-checked').textContent = 'updated ' + new Date(p.checked_at).toLocaleTimeString();
+
+      let html = '<div class="pipe-grid">'
+        + tile('Worker', `${dot(w.online ? 'ok' : 'down')}${w.online ? 'Online' : 'Offline'}`,
+               `${(w.active || []).length} running · ${w.queued ?? '?'} queued`)
+        + tile('Inbox', inbox.waiting ?? '—', `waiting to upload<br>${inboxNote}`)
+        + tile('OCR\'d, unreviewed', (bs.ocr || 0) + (bs.review || 0),
+               `${d.processed_24h} processed in 24h · last ${timeAgo(d.last_processed)}`)
+        + tile('Queued / processing', (bs.queued || 0) + (bs.pending || 0) + (bs.processing || 0),
+               `${d.added_24h} added in 24h`)
+        + tile('Stuck or failed', stuck.count,
+               stuck.count ? `<a href="#" onclick="quickRetryStuck();return false;">Run the worker on these</a>` : 'nothing stuck',
+               stuck.count ? 'border-warning' : '')
+        + tile('Verified', (bs.verified || 0) + (bs.completed || 0), `of ${d.total} documents`)
+        + tile('Engines', '', engines || '—')
+        + '</div>';
+
+      if ((w.active || []).length) {
+        html += '<div class="pipe-section">Running now</div><table class="table table-sm pipe-table bg-white mb-0"><tbody>'
+          + w.active.map(t => `<tr><td>${esc((t.task || '').replace('tasks.', ''))}</td>`
+            + `<td class="font-monospace">${esc(t.arg || '')}</td><td class="text-muted">${timeAgo(t.started)}</td></tr>`).join('')
+          + '</tbody></table>';
+      }
+
+      const runs = p.runs || [];
+      if (runs.length || (p.zone_backfills || []).length) {
+        html += '<div class="pipe-section">Re-runs</div><table class="table table-sm pipe-table bg-white mb-0"><tbody>';
+        for (const r of runs) {
+          const pct = r.total ? Math.round(r.processed / r.total * 100) : (r.status === 'done' ? 100 : 0);
+          const live = ['queued', 'running'].includes(r.status);
+          html += `<tr><td>${esc(r.ocr_type_label)}</td><td>${esc(r.scope_label)}</td>`
+            + `<td style="width:30%"><div class="backfill-bar"><div style="width:${pct}%"></div></div></td>`
+            + `<td>${r.processed}/${r.total} · ${r.changed} updated${r.errors ? ` · <span class="text-danger">${r.errors} errors</span>` : ''}</td>`
+            + `<td>${esc(r.status)}${r.error ? ` <span class="text-danger" title="${esc(r.error)}">⚠</span>` : ''}</td>`
+            + `<td class="text-muted">${timeAgo(r.created_at)}</td>`
+            + `<td>${live ? `<button class="btn btn-link btn-sm p-0 text-danger" onclick="cancelRun('${r.run_id}')">Cancel</button>` : ''}</td></tr>`;
+        }
+        for (const b of p.zone_backfills || []) {
+          html += `<tr><td>Zone backfill</td><td>${esc(b.document_type)}</td><td colspan="2">${b.processed}/${b.total}</td><td>${esc(b.status)}</td><td></td><td></td></tr>`;
+        }
+        html += '</tbody></table>';
+      }
+
+      const fails = p.recent_failures || [];
+      if (fails.length) {
+        html += '<div class="pipe-section">Recent errors</div><table class="table table-sm pipe-table bg-white mb-0"><tbody>'
+          + fails.map(f => `<tr><td><a href="#" onclick="pipelineModal.hide();viewDoc('${esc(f.job_id)}');return false;">${esc(f.filename)}</a></td>`
+            + `<td>${esc(f.status)}</td><td class="text-danger small">${esc(f.error)}</td><td class="text-muted">${timeAgo(f.at)}</td></tr>`).join('')
+          + '</tbody></table>';
+      }
+
+      document.getElementById('pipe-body').innerHTML = html;
+      updateBulkHint();
+    }
+
+    function bulkEstimate() {
+      const type = document.getElementById('bulk-type').value;
+      const scope = document.getElementById('bulk-scope').value;
+      const limit = parseInt(document.getElementById('bulk-limit').value, 10);
+      const meta = ocrTypeMeta && ocrTypeMeta.types.find(t => t.value === type);
+      const count = lastPipeline && lastPipeline.scopes[scope] ? lastPipeline.scopes[scope].count : null;
+      const n = count == null ? null : (limit > 0 ? Math.min(limit, count) : count);
+      // Assume about 1.3 pages a document; multi-page PDFs are split at upload.
+      const secs = n != null && meta ? n * 1.3 * meta.seconds_per_page : null;
+      return { type, scope, limit, meta, n, secs };
+    }
+
+    function fmtDuration(s) {
+      if (s < 90) return Math.round(s) + ' seconds';
+      if (s < 5400) return Math.round(s / 60) + ' minutes';
+      return (s / 3600).toFixed(1) + ' hours';
+    }
+
+    function updateBulkHint() {
+      const e = bulkEstimate();
+      const el = document.getElementById('bulk-hint');
+      if (!el || !e.meta) return;
+      const scopeMeta = ocrTypeMeta.scopes.find(s => s.value === e.scope);
+      el.innerHTML = `${esc(e.meta.description)} ${esc(scopeMeta ? scopeMeta.description : '')}`
+        + (e.n != null ? `<br><b>${e.n} documents</b>, roughly ${fmtDuration(e.secs)}.` : '');
+    }
+
+    async function startBulkReprocess(preset) {
+      if (preset) {
+        document.getElementById('bulk-type').value = preset.type;
+        document.getElementById('bulk-scope').value = preset.scope;
+        document.getElementById('bulk-limit').value = '';
+      }
+      const e = bulkEstimate();
+      if (!e.n) { alert('No documents match that selection.'); return; }
+      const scopeLabel = document.getElementById('bulk-scope').selectedOptions[0].text;
+      if (!confirm(`Re-run ${e.meta.label} on ${e.n} documents (${scopeLabel})?\n\n`
+          + `Estimated time: ${fmtDuration(e.secs)}. It runs in the background and can be cancelled.\n`
+          + 'OCR text and classification are replaced; fields that already have values are kept.')) return;
+      try {
+        await api('POST', '/reprocess', {
+          ocr_type: e.type, scope: e.scope, limit: e.limit > 0 ? e.limit : null,
+        });
+        refreshPipeline();
+      } catch (err) {
+        alert('Could not start: ' + err.message);
+      }
+    }
+
+    // "Run the worker on documents": the stuck and failed ones, through the ingest engine.
+    function quickRetryStuck() {
+      startBulkReprocess({ type: 'tesseract', scope: 'stuck_failed' });
+    }
+
+    async function cancelRun(runId) {
+      try { await api('POST', `/reprocess/${runId}/cancel`); } catch (e) { /* already finished */ }
+      refreshPipeline();
+    }
+
+    // --- Re-run on the open document ---
+    let rerunPolling = null;
+
+    async function renderRerunMenu() {
+      try {
+        const meta = await loadOcrTypes();
+        document.getElementById('rerun-types').innerHTML = meta.types.map(t =>
+          `<button type="button" class="dropdown-item rounded py-2" style="white-space:normal" onclick="rerunDoc('${esc(t.value)}')">`
+          + `<div class="fw-semibold small">${esc(t.label)}</div>`
+          + `<div class="text-muted" style="font-size:0.72rem">${esc(t.description)}</div></button>`).join('');
+      } catch (e) {
+        document.getElementById('rerun-types').innerHTML = '<div class="small text-danger px-2">Could not load OCR types</div>';
+      }
+    }
+
+    async function rerunDoc(ocrType, force = false) {
+      const jobId = currentDoc && currentDoc.doc ? currentDoc.doc.job_id : null;
+      if (!jobId || rerunPolling) return;
+      bootstrap.Dropdown.getOrCreateInstance(document.getElementById('rerun-btn')).hide();
+      const overwrite = document.getElementById('rerun-overwrite').checked;
+      const label = (ocrTypeMeta.types.find(t => t.value === ocrType) || {}).label || ocrType;
+      const statusEl = document.getElementById('rerun-status');
+      const btn = document.getElementById('rerun-btn');
+
+      let task;
+      try {
+        task = await api('POST', `/documents/${jobId}/reprocess`,
+                         { ocr_type: ocrType, overwrite_fields: overwrite, force });
+      } catch (e) {
+        if (!force && e.message.includes('409')) {
+          if (confirm('This document has already been reviewed. Re-running OCR replaces its '
+                      + 'reviewed text and classification. Continue?')) return rerunDoc(ocrType, true);
+          return;
+        }
+        alert('Could not start re-run: ' + e.message);
+        return;
+      }
+
+      btn.disabled = true;
+      const started = Date.now();
+      rerunPolling = true;
+      const poll = async () => {
+        // Stop quietly if the reviewer has moved to another document.
+        if (!currentDoc || !currentDoc.doc || currentDoc.doc.job_id !== jobId) {
+          rerunPolling = null; btn.disabled = false; statusEl.textContent = ''; return;
+        }
+        statusEl.textContent = `${label}… ${Math.round((Date.now() - started) / 1000)}s`;
+        let s;
+        try { s = await api('GET', `/tasks/${task.task_id}`); } catch (e) { s = { state: 'PENDING' }; }
+        if (s.state === 'SUCCESS') {
+          rerunPolling = null; btn.disabled = false;
+          const r = s.result || {};
+          if (r.status === 'skipped') {
+            statusEl.textContent = `${label}: skipped (${r.reason})`;
+            return;
+          }
+          await viewDoc(jobId);
+          statusEl.textContent = `${label}: done · ${r.fields_written || 0} fields filled`
+            + (r.needs_manual_review ? ' · needs review' : '');
+          loadReviewDocs(); loadStats();
+          return;
+        }
+        if (s.state === 'FAILURE') {
+          rerunPolling = null; btn.disabled = false;
+          statusEl.textContent = `${label}: failed`;
+          alert(`${label} failed: ${s.error || 'unknown error'}`);
+          return;
+        }
+        setTimeout(poll, 1500);
+      };
+      poll();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderRerunMenu();
+      refreshPipelineDot();
+      setInterval(() => { if (!pipelineTimer) refreshPipelineDot(); }, 60000);
+      document.getElementById('doc-modal').addEventListener('hidden.bs.modal', () => {
+        document.getElementById('rerun-status').textContent = '';
+      });
+    });
+    // ===================== end OCR pipeline =====================
+
+    // ===================== Review flow =====================
+    // Working down the queue without the list in between: save and open the next document,
+    // step back and forth without saving, all from the keyboard. "Next" is the next row of
+    // the list as shown, so it follows the chosen order and filters.
+    let listDirty = false;
+    let reviewNoteTimer = null;
+
+    function flashReviewNote(msg) {
+      const el = document.getElementById('review-note');
+      el.textContent = msg;
+      clearTimeout(reviewNoteTimer);
+      reviewNoteTimer = setTimeout(() => { el.textContent = ''; }, 2500);
+    }
+
+    function neighbourDoc(step) {
+      if (!currentDoc || !currentDoc.doc) return null;
+      const i = allDocs.findIndex(d => d.job_id === currentDoc.doc.job_id);
+      return i < 0 ? null : allDocs[i + step] || null;
+    }
+
+    async function nextDocForFlow() {
+      let next = neighbourDoc(1);
+      if (!next && hasMore) {
+        await loadMoreDocs();
+        next = neighbourDoc(1);
+      }
+      return next;
+    }
+
+    async function openNeighbour(step) {
+      const d = step > 0 ? await nextDocForFlow() : neighbourDoc(step);
+      if (!d) {
+        flashReviewNote(step > 0 ? 'Last document in the list' : 'First document in the list');
+        return;
+      }
+      viewDoc(d.job_id);
+    }
+
+    async function saveAndNext() {
+      const next = await nextDocForFlow();
+      if (!(await saveFieldsOnly({ quiet: true }))) return;
+      if (next) viewDoc(next.job_id);
+      else { flashReviewNote('Saved - that was the last document'); }
+    }
+
+    document.addEventListener('keydown', e => {
+      if (!currentDoc || !document.getElementById('doc-modal').classList.contains('show')) return;
+      if (document.getElementById('complete-modal').classList.contains('show')) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveFieldsOnly({ quiet: true });
+      } else if (mod && e.key === 'Enter') {
+        e.preventDefault();
+        saveAndNext();
+      } else if (e.altKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        openNeighbour(1);
+      } else if (e.altKey && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        openNeighbour(-1);
+      }
+    });
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('doc-modal').addEventListener('hidden.bs.modal', () => {
+        if (!listDirty) return;
+        listDirty = false;
+        loadReviewDocs();
+        loadStats();
+      });
+    });
+    // ===================== end Review flow =====================
   </script>
 </body>
 </html>

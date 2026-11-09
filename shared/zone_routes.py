@@ -365,7 +365,9 @@ def register_zone_routes(app, get_current_customer):
             conn = get_conn()
             with conn.cursor() as cur:
                 for field_name, value in (request.values or {}).items():
-                    if field_name not in zone_ocr.ALLOWED_ZONE_FIELDS:
+                    try:
+                        validate_field_name(field_name)
+                    except ZoneError:
                         continue
                     cur.execute(
                         """

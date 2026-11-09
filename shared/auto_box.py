@@ -32,10 +32,19 @@ FIELD_LABELS_ON_PAGE = {
     "seal_number":       ["seal #", "seal no", "seal number", "seal"],
     "terminal":          ["terminal", "location", "yard", "depot"],
     "vessel_voyage":     ["vessel", "voyage", "vessel/voyage", "vsl"],
+    "steamship_line":    ["steamship line", "steamship", "shipping line", "ocean carrier", "ssl"],
     "scac":              ["scac", "truck scac", "dray scac", "carrier scac"],
     "company":           ["carrier", "company", "motor carrier", "trucker", "del/rec"],
     "driver_name":       ["driver", "driver name", "drivers name"],
-    "reference_number":  ["reference", "ref #", "ref no", "reference no", "booking", "bol"],
+    "license_plate":     ["license plate", "license no", "license #", "lic plate", "lic #",
+                          "truck plate", "truck plt", "plate no", "plate #", "plate"],
+    "transaction_type":  ["transaction type", "trans type", "txn type", "move type",
+                          "movement type", "movement"],
+    "container_size":    ["container size", "size/type", "size type", "iso type",
+                          "iso code", "sz/tp", "size"],
+    "reference_number":  ["reference", "ref #", "ref no", "reference no", "bol"],
+    "booking_number":    ["booking/bl", "booking/bol", "booking #", "booking no",
+                          "booking number", "booking", "bkg #", "bkg"],
     "invoice_number":    ["invoice #", "invoice no", "invoice number", "inv #"],
     "receipt_number":    ["receipt #", "receipt no", "ticket #", "tic #", "transaction"],
     "load_number":       ["load #", "load no", "load number"],
@@ -53,6 +62,12 @@ FIELD_LABELS_ON_PAGE = {
     "date":              ["date"],
     "time":              ["time"],
 }
+
+# Some captions are the tail of a longer one. "carrier" ends "ocean carrier", which names
+# the steamship line rather than the trucker hauling the box, so the line belongs to the
+# more specific caption and the general one has to let it go.
+CAPTION_YIELDS_TO = {"company": "steamship_line",
+                     "receipt_number": "transaction_type"}
 
 # Terminals and chassis providers. Finding one of these names is the single most reliable
 # thing on the page - it identifies both the issuer and, with it, the layout.
@@ -305,6 +320,9 @@ def detect_fields(image, want: Optional[set] = None) -> dict:
         for idx, line in enumerate(lines):
             pos = _find_label(line, aliases)
             if pos is None:
+                continue
+            rival = CAPTION_YIELDS_TO.get(field)
+            if rival and _find_label(line, FIELD_LABELS_ON_PAGE[rival]) is not None:
                 continue
             vw = _value_words_after_label(line, pos)
             if not vw and idx + 1 < len(lines):

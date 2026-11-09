@@ -20,13 +20,15 @@ class OCRProcessor:
         self.classifier = DocumentClassifier()
         self.extractor = FieldExtractor()
 
-    def process(self, job_id: str, file_path: str) -> dict:
+    def process(self, job_id: str, file_path: str, engine: Optional[str] = None) -> dict:
         """
         Process a document through the OCR pipeline.
 
         Args:
             job_id: Unique job identifier
             file_path: Path to the document file
+            engine: A shared.ocr_engines engine to read pages with. None is the ingest
+                default (Surya, falling back to tesseract).
 
         Returns:
             dict with processing results
@@ -57,11 +59,18 @@ class OCRProcessor:
         for page_num, image in enumerate(images):
             logger.info(f"Processing page {page_num + 1}/{page_count}")
 
-            # Preprocess image
-            preprocessed = self.preprocessor.preprocess(image)
+            engine_fields = []
+            if engine and engine != "tesseract":
+                # The learned engines read the page as scanned; the binarizing preprocessor
+                # is tuned for tesseract and only throws away what they can use.
+                from shared.ocr_engines import page_text
+                text, confidence, engine_fields = page_text(image, engine)
+            else:
+                # Preprocess image
+                preprocessed = self.preprocessor.preprocess(image)
 
-            # Run Surya OCR
-            text, confidence = self._run_surya_ocr(preprocessed)
+                # Run Surya OCR
+                text, confidence = self._run_surya_ocr(preprocessed)
             all_texts.append(text)
             all_confidences.append(confidence)
 
@@ -71,9 +80,13 @@ class OCRProcessor:
             else:
                 doc_type = "unknown"
 
-            # Extract fields
+            # Extract fields. One the engine read off a captioned box beats the regex
+            # extractor's guess at the same field - which takes "CONTAINER # TRLU6708252"
+            # for a reference number.
             fields = self.extractor.extract(text, doc_type, page_num)
-            all_fields.extend(fields)
+            boxed = {f["name"] for f in engine_fields}
+            all_fields.extend({**f, "page": page_num} for f in engine_fields)
+            all_fields.extend(f for f in fields if f["name"] not in boxed)
 
             logger.info(f"Page {page_num + 1}: type={doc_type}, confidence={confidence:.2f}")
 
