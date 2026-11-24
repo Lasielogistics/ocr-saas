@@ -231,6 +231,32 @@ services:
       - tms-network
     restart: unless-stopped
 
+  its-api:
+    image: python:3.11-slim
+    container_name: tms-its-api
+    working_dir: /app
+    command: sh -c "pip install --no-cache-dir requests psycopg2-binary tzdata && python server.py"
+    environment:
+      - DATABASE_URL=${TMS_DATABASE_URL}
+      # 1 = mocked responses, nothing is sent to ITS. Set ITS_MOCK=0 in .env once ITS approves API access.
+      - ITS_MOCK=${ITS_MOCK:-1}
+      - ITS_USERNAME=${ITS_USERNAME:-}
+      - ITS_PASSWORD=${ITS_PASSWORD:-}
+      - ITS_SCAC=${ITS_SCAC:-}
+      - ITS_TENANT_ID=${ITS_TENANT_ID:-}
+      # Watchlist email alerts
+      - SMTP_HOST=${SMTP_HOST}
+      - SMTP_PORT=${SMTP_PORT}
+      - SMTP_USER=${SMTP_USER}
+      - SMTP_PASS=${SMTP_PASS}
+    ports:
+      - "8041:8041"
+    volumes:
+      - /data/projects/tms/api/its:/app
+    networks:
+      - tms-network
+    restart: unless-stopped
+
   playwright:
     build: ../playwright
     container_name: tms-playwright
