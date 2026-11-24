@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Suggestions — LASIE TMS</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <style>
+    body { margin:0; font-family:'Segoe UI',sans-serif; background:#f9f9fb; }
+    .content { padding:1.5rem 2rem; }
+    .muted-small { font-size:.8rem; color:#6c757d; }
+    .chip { font-size:.72rem; padding:.2rem .55rem; border-radius:999px; font-weight:600;
+            white-space:nowrap; display:inline-block; }
+
+    #sTable { font-size:.875rem; }
+    #sTable thead th { font-size:.72rem; text-transform:uppercase; letter-spacing:.02em;
+                       color:#6c757d; font-weight:600; border-bottom:2px solid #e9ecef; white-space:nowrap; }
+    #sTable td { vertical-align:top; }
+    tr.removed { opacity:.55; }
+    tr.removed .cell-input { text-decoration:line-through; }
+
+    /* Inline editing: inputs that look like text until you touch them. */
+    .cell-input { border:1px solid transparent; background:transparent; border-radius:6px;
+                  padding:.25rem .4rem; width:100%; font-size:.875rem; resize:vertical; }
+    .cell-input:hover { border-color:#dee2e6; background:#fff; }
+    .cell-input:focus { border-color:#0d6efd; background:#fff; outline:none;
+                        box-shadow:0 0 0 2px rgba(13,110,253,.15); }
+    .cell-input[disabled] { color:#6c757d; }
+    select.cell-select { border:1px solid #dee2e6; border-radius:999px; padding:.15rem 1.4rem .15rem .55rem;
+                         font-size:.72rem; font-weight:600; background-position:right .4rem center; }
+
+    .st-requested   { background:#e7f1ff; color:#0a58ca; }
+    .st-need_info   { background:#fff3cd; color:#664d03; }
+    .st-planned     { background:#e2e3ff; color:#3d2fa8; }
+    .st-in_progress { background:#cff4fc; color:#055160; }
+    .st-implemented { background:#d1e7dd; color:#0f5132; }
+    .st-declined    { background:#f8d7da; color:#842029; }
+
+    .pri-high   { background:#f8d7da; color:#842029; }
+    .pri-normal { background:#e9ecef; color:#495057; }
+    .pri-low    { background:#f8f9fa; color:#adb5bd; }
+
+    .save-dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-left:.35rem;
+                vertical-align:middle; opacity:0; transition:opacity .2s; }
+    .save-dot.ok   { background:#198754; opacity:1; }
+    .save-dot.err  { background:#dc3545; opacity:1; }
+  </style>
+</head>
+<body>
+<div id="sidebar-container"></div>
+
+<div class="content">
+  <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
+    <h2 class="mb-0">Suggestions</h2>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <input type="text" id="sSearch" class="form-control form-control-sm" placeholder="Search…" style="width:200px;">
+      <select id="sStatus" class="form-select form-select-sm" style="width:auto;"></select>
+      <select id="sArea" class="form-select form-select-sm" style="width:auto;"></select>
+      <div class="form-check form-switch mb-0 ms-1">
+        <input class="form-check-input" type="checkbox" id="sShowRemoved">
+        <label class="form-check-label muted-small" for="sShowRemoved">Show removed</label>
+      </div>
+      <button class="btn btn-sm btn-outline-secondary" onclick="load()">Refresh</button>
+      <button class="btn btn-sm btn-primary" onclick="addRow()">+ Add suggestion</button>
+    </div>
+  </div>
+  <div class="muted-small mb-3">
+    Anything you'd like changed in the app or on this website. Edits save as you type —
+    removing one only hides it here, the record is kept.
+  </div>
+
+  <div class="card" style="border-radius:12px;">
+    <div class="card-body p-0">
+      <div style="overflow-x:auto;">
+        <table class="table table-sm table-hover mb-0" id="sTable">
+          <thead><tr>
+            <th style="min-width:220px;">Suggestion</th>
+            <th style="min-width:260px;">Details</th>
+            <th style="width:110px;">Area</th>
+            <th style="width:140px;">Status</th>
+            <th style="width:100px;">Priority</th>
+            <th style="width:140px;">Added</th>
+            <th style="width:80px;"></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div id="sEmpty" class="text-muted p-3" style="display:none;">
+        Nothing yet — use <strong>+ Add suggestion</strong> to write the first one down.
+      </div>
+    </div>
+  </div>
+  <div class="muted-small mt-2" id="sCount"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="auth.js?v=2"></script>
+<script src="sidebar.js"></script>
+<script>
+if (!initAuth()) throw new Error('not authed');
+
+const STATUSES = [
+  ['requested', 'Requested'], ['need_info', 'Need more info'], ['planned', 'Planned'],
+  ['in_progress', 'In progress'], ['implemented', 'Implemented'], ['declined', 'Declined'],
+];
+const AREAS = [['app', 'App'], ['website', 'Website'], ['both', 'Both'], ['other', 'Other']];
+const PRIORITIES = [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']];
+
+let items = [];
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+function jsStr(s) {
+  return `'${String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+}
+function label(pairs, v) {
+  const hit = pairs.find(p => p[0] === v);
+  return hit ? hit[1] : v;
+}
+function fmtDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function options(pairs, current) {
+  return pairs.map(p =>
+    '<option value="' + p[0] + '"' + (p[0] === current ? ' selected' : '') + '>' + esc(p[1]) + '</option>').join('');
+}
+
+function visible() {
+  const q = (document.getElementById('sSearch').value || '').toLowerCase().trim();
+  const st = document.getElementById('sStatus').value;
+  const ar = document.getElementById('sArea').value;
+  return items.filter(function (s) {
+    if (st && s.status !== st) return false;
+    if (ar && s.area !== ar) return false;
+    if (q && (String(s.title) + ' ' + String(s.details || '') + ' ' + String(s.created_by))
+             .toLowerCase().indexOf(q) === -1) return false;
+    return true;
+  });
+}
+
+function render() {
+  const list = visible();
+  document.querySelector('#sTable tbody').innerHTML = list.map(rowHtml).join('');
+  document.getElementById('sEmpty').style.display = list.length ? 'none' : '';
+  const removed = items.filter(s => s.deleted_at).length;
+  document.getElementById('sCount').textContent =
+    list.length + ' shown' + (removed ? ' · ' + removed + ' removed (still stored)' : '');
+}
+
+function rowHtml(s) {
+  const gone = !!s.deleted_at;
+  const dis = gone ? ' disabled' : '';
+  return '<tr class="' + (gone ? 'removed' : '') + '" data-id="' + esc(s.id) + '">'
+    + '<td><textarea rows="2" class="cell-input" data-field="title"' + dis
+      + ' onchange="saveField(' + jsStr(s.id) + ', this)">' + esc(s.title) + '</textarea>'
+      + '<span class="save-dot" data-dot="' + esc(s.id) + '"></span></td>'
+    + '<td><textarea rows="2" class="cell-input" data-field="details" placeholder="Add detail…"' + dis
+      + ' onchange="saveField(' + jsStr(s.id) + ', this)">' + esc(s.details || '') + '</textarea></td>'
+    + '<td><select class="form-select form-select-sm cell-select" data-field="area"' + dis
+      + ' onchange="saveField(' + jsStr(s.id) + ', this)">' + options(AREAS, s.area) + '</select></td>'
+    + '<td><select class="form-select form-select-sm cell-select st-' + esc(s.status) + '" data-field="status"' + dis
+      + ' onchange="saveField(' + jsStr(s.id) + ', this)">' + options(STATUSES, s.status) + '</select></td>'
+    + '<td><select class="form-select form-select-sm cell-select pri-' + esc(s.priority) + '" data-field="priority"' + dis
+      + ' onchange="saveField(' + jsStr(s.id) + ', this)">' + options(PRIORITIES, s.priority) + '</select></td>'
+    + '<td class="muted-small">' + esc(fmtDate(s.created_at)) + '<br>' + esc(s.created_by) + '</td>'
+    + '<td>' + (gone
+        ? '<button class="btn btn-sm btn-outline-secondary py-0" onclick="restoreRow(' + jsStr(s.id) + ')">Restore</button>'
+        : '<button class="btn btn-sm btn-outline-danger py-0" onclick="removeRow(' + jsStr(s.id) + ')">Delete</button>')
+      + '</td>'
+    + '</tr>';
+}
+
+function flash(id, ok) {
+  const dot = document.querySelector('[data-dot="' + CSS.escape(id) + '"]');
+  if (!dot) return;
+  dot.className = 'save-dot ' + (ok ? 'ok' : 'err');
+  dot.title = ok ? 'Saved' : 'Not saved';
+  if (ok) setTimeout(() => { dot.className = 'save-dot'; }, 1500);
+}
+
+async function saveField(id, el) {
+  const field = el.dataset.field;
+  const value = el.value;
+  const item = items.find(s => s.id === id);
+  const previous = item ? item[field] : null;
+  try {
+    const updated = await apiFetch('/suggestions/' + id, {
+      method: 'PATCH', body: JSON.stringify({ [field]: value }),
+    });
+    Object.assign(item, updated);
+    flash(id, true);
+    // Status/priority carry their own colour, so repaint that row.
+    if (field === 'status' || field === 'priority') render();
+  } catch (e) {
+    flash(id, false);
+    el.value = previous ?? '';           // don't leave a value on screen that wasn't stored
+    alert('Could not save: ' + e.message);
+  }
+}
+
+async function addRow() {
+  const title = prompt('What would you like changed?');
+  if (title === null) return;
+  if (!title.trim()) { alert('A suggestion needs a title.'); return; }
+  try {
+    const created = await apiFetch('/suggestions', {
+      method: 'POST', body: JSON.stringify({ title: title.trim() }),
+    });
+    items.unshift(created);
+    render();
+    // Drop the cursor straight into the new row's details box.
+    const row = document.querySelector('tr[data-id="' + CSS.escape(created.id) + '"]');
+    if (row) {
+      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const d = row.querySelector('[data-field="details"]');
+      if (d) d.focus();
+    }
+  } catch (e) { alert('Could not add: ' + e.message); }
+}
+
+async function removeRow(id) {
+  const s = items.find(x => x.id === id);
+  if (!confirm('Remove "' + (s ? s.title : 'this') + '" from the list?\n\n'
+             + 'It stays in the database and can be restored with "Show removed".')) return;
+  try {
+    await apiFetch('/suggestions/' + id, { method: 'DELETE' });
+    await load();
+  } catch (e) { alert('Could not remove: ' + e.message); }
+}
+
+async function restoreRow(id) {
+  try {
+    await apiFetch('/suggestions/' + id + '/restore', { method: 'POST' });
+    await load();
+  } catch (e) { alert('Could not restore: ' + e.message); }
+}
+
+async function load() {
+  const showRemoved = document.getElementById('sShowRemoved').checked;
+  try {
+    const data = await apiFetch('/suggestions?include_deleted=' + (showRemoved ? 'true' : 'false'));
+    items = data.suggestions || [];
+    render();
+  } catch (e) {
+    document.querySelector('#sTable tbody').innerHTML =
+      '<tr><td colspan="7" class="text-danger">' + esc(e.message) + '</td></tr>';
+  }
+}
+
+(function () {
+  document.getElementById('sStatus').innerHTML =
+    '<option value="">All statuses</option>' + options(STATUSES, null);
+  document.getElementById('sArea').innerHTML =
+    '<option value="">All areas</option>' + options(AREAS, null);
+  document.getElementById('sSearch').addEventListener('input', render);
+  document.getElementById('sStatus').addEventListener('change', render);
+  document.getElementById('sArea').addEventListener('change', render);
+  document.getElementById('sShowRemoved').addEventListener('change', load);
+  load();
+})();
+</script>
+</body>
+</html>
