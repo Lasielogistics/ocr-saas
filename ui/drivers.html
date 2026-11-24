@@ -50,6 +50,29 @@
                  background:#fff; }
     .collapse-toggle { background:none; border:none; color:#1e2a38; font-size:.95rem; font-weight:600; padding:0; }
     #stops-editor td { vertical-align:middle; }
+
+    /* ── Driver panel beside the map ─────────────────────────────── */
+    .map-wrap { display:flex; height:460px; }
+    #mapList { width:270px; flex:none; overflow-y:auto; border-right:1px solid #e9ecef; }
+    #driverMap { flex:1; height:100%; border-radius:0 0 12px 0; }
+    @media (max-width: 768px) {
+      .map-wrap { flex-direction:column; height:auto; }
+      #mapList { width:auto; max-height:200px; border-right:none; border-bottom:1px solid #e9ecef; }
+      #driverMap { height:380px; border-radius:0 0 12px 12px; }
+    }
+    .ml-row { display:flex; align-items:center; gap:.55rem; padding:.45rem .75rem; cursor:pointer;
+              border-bottom:1px solid #f1f3f5; font-size:.85rem; }
+    .ml-row:hover { background:#f1f5ff; }
+    .ml-row.following { background:#e7f1ff; box-shadow:inset 3px 0 0 #0d6efd; }
+    .ml-row .ml-name { font-weight:600; color:#1e2a38; line-height:1.15; }
+    .ml-row .ml-sub { font-size:.72rem; color:#6c757d; }
+    .ml-info { margin-left:auto; border:none; background:none; color:#6c757d; font-size:.9rem; padding:0 .2rem; }
+    .ml-info:hover { color:#0d6efd; }
+    .light { width:11px; height:11px; border-radius:50%; flex:none; }
+    .light-on    { background:#20c05c; box-shadow:0 0 0 3px rgba(32,192,92,.18); }
+    .light-stale { background:#f0ad00; box-shadow:0 0 0 3px rgba(240,173,0,.18); }
+    .light-off   { background:#dc3545; box-shadow:0 0 0 3px rgba(220,53,69,.15); }
+    #followBar { display:none; }
     #stops-editor input, #stops-editor select { font-size:.85rem; }
   </style>
 </head>
@@ -82,11 +105,16 @@
   <div class="card mt-3" style="border-radius:12px;">
     <div class="card-header d-flex justify-content-between align-items-center" style="background:#fff;border-radius:12px 12px 0 0;">
       <button class="collapse-toggle" data-bs-toggle="collapse" data-bs-target="#mapCollapse" aria-expanded="true">▾ Driver locations</button>
-      <small class="text-muted" id="mapUpdated"></small>
+      <div class="d-flex align-items-center gap-2">
+        <span id="followBar" class="badge bg-primary">Following <span id="followName"></span>
+          <button type="button" class="btn btn-sm btn-light py-0 px-1 ms-1" style="font-size:.7rem;" onclick="stopFollow()">Stop</button></span>
+        <small class="text-muted" id="mapUpdated"></small>
+      </div>
     </div>
     <div class="collapse show" id="mapCollapse">
-      <div class="card-body p-0">
-        <div id="driverMap" style="height:460px;border-radius:0 0 12px 12px;"></div>
+      <div class="card-body p-0 map-wrap">
+        <div id="mapList"></div>
+        <div id="driverMap"></div>
       </div>
     </div>
   </div>
@@ -196,7 +224,7 @@ if (!initAuth()) throw new Error('not authed');
 let drivers = [], locById = {}, view = localStorage.getItem('driversView') || 'cards';
 let ddDriver = null, ddMoves = [], editingMoveId = null, inviteConfigured = false;
 let addModal, moveModal, drawer;
-let map, markers = {}, mapReady = false;
+let map, markers = {}, mapReady = false, followId = null;
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, m =>
@@ -245,6 +273,30 @@ function render() {
   document.getElementById('driverEmpty').style.display = list.length ? 'none' : '';
   document.getElementById('driverHost').innerHTML =
     list.length ? (view === 'cards' ? cardsHtml(list) : listHtml(list)) : '';
+  renderMapList(list);
+}
+
+// ── Panel beside the map ─────────────────────────────────────────────
+// Same filters as the main list (search + presence). Green = on map now, yellow = seen
+// earlier today, red = nothing in 24h. Click a driver to follow them; ⓘ opens details.
+const LIGHT = { on: 'light-on', stale: 'light-stale', off: 'light-off' };
+function renderMapList(list) {
+  const host = document.getElementById('mapList');
+  if (!host) return;
+  const rank = { on: 0, stale: 1, off: 2 };
+  const rows = list.slice().sort(function (a, b) {
+    return rank[presence(a).key] - rank[presence(b).key] || String(a.name).localeCompare(String(b.name));
+  });
+  host.innerHTML = rows.length ? rows.map(function (d) {
+    const p = presence(d);
+    return '<div class="ml-row' + (followId === d.id ? ' following' : '') + '" onclick="followDriver(' + jsStr(d.id) + ')"'
+      + ' title="' + (p.key === 'off' ? 'No position in the last 24h' : 'Follow on the map') + '">'
+      + '<span class="light ' + LIGHT[p.key] + '"></span>'
+      + '<div><div class="ml-name">' + esc(d.name) + (d.driver_code ? ' <span class="muted-small">#' + esc(d.driver_code) + '</span>' : '') + '</div>'
+      + '<div class="ml-sub">' + esc(p.text) + (d.license_plate ? ' · ' + esc(d.license_plate) : '') + '</div></div>'
+      + '<button class="ml-info" title="Driver details" onclick="event.stopPropagation();openDriver(' + jsStr(d.id) + ')">ⓘ</button>'
+      + '</div>';
+  }).join('') : '<div class="muted-small p-3">No drivers match.</div>';
 }
 
 function cardsHtml(list) {
@@ -296,6 +348,8 @@ function initMap() {
     maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
   }).addTo(map);
   mapReady = true;
+  // Dragging means you want to look elsewhere -- don't yank the map back on the next refresh.
+  map.on('dragstart', function () { if (followId) stopFollow(); });
   // The card starts expanded, but Leaflet still mis-sizes if layout shifts.
   document.getElementById('mapCollapse').addEventListener('shown.bs.collapse', function () {
     map.invalidateSize();
@@ -329,19 +383,40 @@ function drawMarkers(fit) {
     : 'No driver has reported a position in the last 24h';
 }
 
-function showOnMap(driverId) {
+// ── Follow ───────────────────────────────────────────────────────────
+// One click keeps the map on a driver: every location refresh re-centres on them until
+// you click Stop, pick someone else, or drag the map yourself.
+
+function followDriver(driverId) {
   const d = drivers.find(x => x.id === driverId);
   const loc = locById[driverId];
   if (!loc) { alert((d ? d.name : 'This driver') + ' has not reported a position in the last 24 hours.'); return; }
+  followId = driverId;
+  document.getElementById('followName').textContent = d ? d.name : '';
+  document.getElementById('followBar').style.display = 'inline-block';
   bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('dDrawer')).hide();
-  const collapse = bootstrap.Collapse.getOrCreateInstance(document.getElementById('mapCollapse'), { toggle: false });
-  collapse.show();
+  bootstrap.Collapse.getOrCreateInstance(document.getElementById('mapCollapse'), { toggle: false }).show();
+  renderMapList(visibleDrivers());
   setTimeout(function () {
     map.invalidateSize();
-    map.setView([loc.lat, loc.lng], 15, { animate: true });
+    map.setView([loc.lat, loc.lng], Math.max(map.getZoom(), 15), { animate: true });
     if (markers[driverId]) markers[driverId].openPopup();
     document.getElementById('driverMap').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, 250);
+}
+const showOnMap = followDriver;   // drawer button
+
+function stopFollow() {
+  followId = null;
+  document.getElementById('followBar').style.display = 'none';
+  renderMapList(visibleDrivers());
+}
+
+function recentreFollow() {
+  if (!followId) return;
+  const loc = locById[followId];
+  if (!loc) { stopFollow(); return; }
+  map.panTo([loc.lat, loc.lng], { animate: true });
 }
 
 // ── Drawer ───────────────────────────────────────────────────────────
@@ -680,7 +755,7 @@ async function loadAll() {
   } catch (e) { inviteConfigured = false; }
 
   await loadAll();
-  setInterval(async () => { await loadLocations(); render(); drawMarkers(false); }, 30000);
+  setInterval(async () => { await loadLocations(); render(); drawMarkers(false); recentreFollow(); }, 30000);
 })();
 </script>
 </body>

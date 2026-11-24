@@ -122,6 +122,18 @@
                    padding:.3rem .5rem; font-size:.72rem; font-weight:600;
                    box-shadow:0 2px 8px rgba(220,53,69,.5); }
     .help-marker::before { border-right-color:#dc3545 !important; }
+    /* Driver activity feed + toasts */
+    .act-row { display:flex; gap:.5rem; align-items:baseline; padding:.2rem 0; font-size:.85rem; }
+    .act-row .act-when { color:#6c757d; font-size:.75rem; min-width:4.2rem; }
+    .act-row.act-alert { color:#b35c00; font-weight:600; }
+    .act-row.act-fresh { background:#fff8e1; border-radius:6px; }
+    #actToasts { position:fixed; right:1rem; bottom:1rem; z-index:1080; display:flex;
+                 flex-direction:column; gap:.5rem; max-width:340px; }
+    .act-toast { background:#1e2a38; color:#fff; border-radius:10px; padding:.6rem .8rem;
+                 font-size:.85rem; box-shadow:0 4px 14px rgba(0,0,0,.25); cursor:pointer;
+                 animation:actIn .2s ease-out; }
+    .act-toast.act-alert { background:#b35c00; }
+    @keyframes actIn { from { transform:translateY(10px); opacity:0; } to { transform:none; opacity:1; } }
   </style>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 </head>
@@ -134,6 +146,10 @@
 
   <!-- Where the trucks are, from geofence crossings. Hidden until a fence is placed. -->
   <div id="dwellCard" class="mb-3" style="display:none;"></div>
+
+  <!-- What drivers are doing in the app (stop progress, PODs, pauses, fence crossings). -->
+  <div id="activityCard" class="mb-3" style="display:none;"></div>
+  <div id="actToasts"></div>
 
   <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <h2 class="mb-0">Dispatch</h2>
@@ -912,6 +928,119 @@ function refreshAll() { loadBoard(); loadContainers(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load);
   else load();
   setInterval(load, 30000);
+})();
+</script>
+<script>
+// ── Driver activity ────────────────────────────────────────────────────
+// Suggestion 9579bc78. Everything a driver does in the app, from /dispatch/driver-activity.
+// First paint just fills the feed; after that each new event toasts, and pauses (or every
+// event, if the dispatcher opts in) also raise a desktop notification. Help requests are
+// left to the help poller above, which already pops a modal for them.
+(function () {
+  const SHOW = 8, STORE_KEY = 'dispatch.activity.desktopAll';
+  let events = [], cursor = null, loaded = false, fresh = new Set(), expanded = false;
+
+  function ago(iso) {
+    const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return mins + 'm ago';
+    if (mins < 1440) return Math.floor(mins / 60) + 'h ago';
+    return new Date(iso).toLocaleDateString();
+  }
+  function who(e) { return e.driver.name || 'A driver'; }
+  function ctx(e) {
+    if (!e.move) return '';
+    return [e.move.container_number, e.move.customer_name].filter(Boolean).join(' · ');
+  }
+  function desktopAll() { return localStorage.getItem(STORE_KEY) === '1'; }
+
+  function render() {
+    const host = document.getElementById('activityCard');
+    if (!events.length) { host.style.display = 'none'; return; }
+    host.style.display = '';
+    const list = expanded ? events : events.slice(0, SHOW);
+    host.innerHTML =
+      '<div class="card" style="border-radius:12px;"><div class="card-body py-2">'
+      + '<div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">'
+      + '<strong class="muted-small text-uppercase">Driver activity · last 24h</strong>'
+      + '<label class="muted-small d-flex align-items-center gap-1 mb-0" title="Off: desktop alerts only for paused loads. On: for every driver action.">'
+      + '<input type="checkbox" id="actDesktopAll"' + (desktopAll() ? ' checked' : '') + '> desktop alert for every action</label>'
+      + '</div>'
+      + list.map(function (e) {
+          const c = ctx(e);
+          return '<div class="act-row' + (e.severity === 'alert' ? ' act-alert' : '')
+            + (fresh.has(e.id) ? ' act-fresh' : '') + '">'
+            + '<span class="act-when">' + esc(ago(e.at)) + '</span>'
+            + '<span><strong>' + esc(who(e)) + '</strong> ' + esc(e.text)
+            + (c ? ' <span class="muted-small">· ' + esc(c) + '</span>' : '') + '</span></div>';
+        }).join('')
+      + (events.length > SHOW
+          ? '<button class="btn btn-link btn-sm p-0 mt-1" id="actMore">'
+            + (expanded ? 'Show less' : 'Show all ' + events.length) + '</button>' : '')
+      + '</div></div>';
+    document.getElementById('actDesktopAll').onchange = function (ev) {
+      localStorage.setItem(STORE_KEY, ev.target.checked ? '1' : '0');
+      if (ev.target.checked && window.Notification && Notification.permission === 'default') {
+        Notification.requestPermission().catch(function () {});
+      }
+    };
+    const more = document.getElementById('actMore');
+    if (more) more.onclick = function () { expanded = !expanded; render(); };
+  }
+
+  function toast(e) {
+    const host = document.getElementById('actToasts');
+    const el = document.createElement('div');
+    el.className = 'act-toast' + (e.severity === 'alert' ? ' act-alert' : '');
+    const c = ctx(e);
+    el.innerHTML = '<strong>' + esc(who(e)) + '</strong> ' + esc(e.text)
+      + (c ? '<div style="opacity:.75;font-size:.78rem;">' + esc(c) + '</div>' : '');
+    el.title = 'Click to dismiss';
+    el.onclick = function () { el.remove(); };
+    host.appendChild(el);
+    while (host.children.length > 4) host.firstChild.remove();
+    // Pauses stay until clicked away; routine progress fades on its own.
+    if (e.severity !== 'alert') setTimeout(function () { el.remove(); }, 12000);
+  }
+
+  function notify(e) {
+    if (!(window.Notification && Notification.permission === 'granted')) return;
+    if (e.severity !== 'alert' && !desktopAll()) return;
+    const c = ctx(e);
+    new Notification(who(e) + ' ' + e.text, { body: c || undefined, tag: 'drv-act-' + e.id });
+  }
+
+  async function load() {
+    let data;
+    try {
+      data = await apiFetch('/dispatch/driver-activity' + (cursor ? '?since=' + encodeURIComponent(cursor) : ''));
+    } catch (e) {
+      console.error('driver activity failed', e);   // never break the rest of the board
+      return;
+    }
+    const incoming = data.events || [];
+    // Cursor is the server's own newest timestamp, never the browser clock, so a PC whose
+    // clock runs fast can't skip events. Until one arrives, keep asking for the whole day.
+    if (incoming.length) cursor = incoming[0].at;
+    if (loaded) {
+      // Oldest first, so toasts stack in the order things happened.
+      incoming.slice().reverse().forEach(function (e) {
+        if (events.some(x => x.id === e.id)) return;
+        fresh.add(e.id);
+        if (e.kind !== 'driver_request_help') { toast(e); notify(e); }
+      });
+    }
+    const dayAgo = Date.now() - 86400000;
+    const known = new Set(incoming.map(e => e.id));
+    events = incoming.concat(events.filter(e => !known.has(e.id)))
+      .filter(e => new Date(e.at).getTime() > dayAgo).slice(0, 100);
+    loaded = true;
+    render();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load);
+  else load();
+  setInterval(load, 20000);
 })();
 </script>
 <script>
