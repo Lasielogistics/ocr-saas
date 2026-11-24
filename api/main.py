@@ -31,6 +31,7 @@ from dispatch_api.driver_admin import router as driver_admin_router
 from suggestions_api.suggestions import router as suggestions_router
 from dispatch_api.help_requests import router as help_requests_router
 from dispatch_api.driver_activity import router as driver_activity_router
+from dispatch_api.terminal_alerts import router as terminal_alerts_router
 from dispatch_api.geofencing import router as geofencing_router
 from dispatch_api.supabase_containers import router as supabase_containers_router
 
@@ -70,6 +71,7 @@ app.include_router(geofencing_router)
 app.include_router(supabase_containers_router)
 app.include_router(help_requests_router)
 app.include_router(driver_activity_router)
+app.include_router(terminal_alerts_router)
 
 
 @app.on_event("startup")

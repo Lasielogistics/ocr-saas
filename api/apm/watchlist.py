@@ -15,6 +15,9 @@ import time
 import traceback
 from email.message import EmailMessage
 
+import alert_email
+import graph_mail
+
 from psycopg2.extras import Json
 
 import autobook
@@ -40,6 +43,11 @@ _email_status = {"at": 0, "ok": False, "note": ""}
 def _email_ready():
     """Whether the mail account will actually accept a sign-in, rechecked every ten minutes."""
     if time.time() - _email_status["at"] < 600:
+        return _email_status
+    # Microsoft Graph when its app details are set; SMTP stays as the fallback.
+    if graph_mail.configured():
+        ok, note = graph_mail.check()
+        _email_status.update(at=time.time(), ok=ok, note=note)
         return _email_status
     ok, note = False, "Email is not set up on the server yet."
     if os.getenv("SMTP_HOST") and os.getenv("SMTP_USER") and os.getenv("SMTP_PASS"):
@@ -70,23 +78,68 @@ def channels():
     }
 
 
-def _send_email(to, subject, text):
+def _send_email(to, subject, text, html=None, headers=None):
+    if graph_mail.configured():
+        graph_mail.send(to, subject, text, html, headers)
+        return
     msg = EmailMessage()
+    for k, v in (headers or {}).items():
+        msg[k] = str(v)
     msg["From"] = os.getenv("SMTP_FROM") or os.getenv("SMTP_USER")
     msg["To"] = to
     msg["Subject"] = subject
     msg.set_content(text)
+    if html:
+        msg.add_alternative(html, subtype="html")
     with smtplib.SMTP(os.getenv("SMTP_HOST"), int(os.getenv("SMTP_PORT", "587")), timeout=20) as smtp:
         smtp.starttls()
         smtp.login(os.getenv("SMTP_USER"), os.getenv("SMTP_PASS"))
         smtp.send_message(msg)
 
 
-def _deliver(watch, events, settings):
+TERMINAL = "APM Pier 400"
+
+
+def _lfd_words(lfd):
+    if not lfd:
+        return None
+    days = (lfd - autobook._today()).days
+    when = ("today" if days == 0 else "tomorrow" if days == 1 else f"in {days} days" if days > 1
+            else f"passed {-days} day{'s' if days < -1 else ''} ago")
+    return f"{lfd:%a %m/%d} ({when})"
+
+
+def _details(watch, state):
+    """Container facts for the alert email, from the watch row and the terminal's latest answer."""
+    state = state or {}
+    ready = state.get("ready")
+    reasons = "; ".join(r for r in state.get("reasons") or [] if r)
+    appt = state.get("appointment")
+    appt_text = None
+    if appt:
+        appt_text = f"{_when(appt)} · {STATUS_NAMES.get(appt['status'], appt['status'])}"
+        if appt.get("id"):
+            appt_text += f" · #{appt['id']}"
+        if appt.get("plate"):
+            appt_text += f" · truck {appt['plate']}"
+    return [
+        ("Terminal", "APM Terminals Pier 400, Los Angeles (TERMPoint)"),
+        ("Container", watch["container_num"]),
+        ("Ready for appointment", {"YES": "Yes", "NO": "No"}.get(ready, ready or "Unknown")
+                                  + (f" — {reasons}" if reasons and ready != "YES" else "")),
+        ("Appointment", appt_text or "None booked"),
+        ("Terminal warnings", "; ".join(appt.get("warnings") or []) if appt else None),
+        ("Last free day", _lfd_words(watch.get("lfd")) or "Not entered"),
+        ("Your note", watch.get("note")),
+        ("Watching since", f"{watch['created_at']:%m/%d/%Y}" if watch.get("created_at") else None),
+        ("Checked", alert_email.now_local().strftime("%m/%d %I:%M %p")),
+    ]
+
+
+def _deliver(watch, events, settings, state=None):
     """Send a container's new events on its extra channels. Returns what each channel did."""
     result = {}
     can = channels()
-    lines = "\n".join("- " + e["message"] for e in events)
     if watch["notify_email"]:
         to = (settings or {}).get("email_to")
         if not can["email"]:
@@ -95,9 +148,12 @@ def _deliver(watch, events, settings):
             result["email"] = "no address"
         else:
             try:
-                subject = f"{watch['container_num']}: {events[0]['message']}" if len(events) == 1 \
-                    else f"{watch['container_num']}: {len(events)} updates"
-                _send_email(to, subject[:150], f"TERMPoint watchlist update for {watch['container_num']}\n\n{lines}\n")
+                subject, text, html, headers = alert_email.render(
+                    terminal=TERMINAL, container=watch["container_num"], events=events,
+                    details=_details(watch, state), page="/termpoint.html",
+                    reason=f"Email is ticked for {watch['container_num']} on the APM (TERMPoint) watchlist",
+                    refs=[e["id"] for e in events])
+                _send_email(to, subject, text, html, headers)
                 result["email"] = "sent"
             except Exception as e:
                 result["email"] = f"failed: {e}"[:200]
@@ -335,7 +391,7 @@ def check(watch_ids=None):
                 cur.execute(
                     """
                     INSERT INTO termpoint_watch_events (tenant_id, watch_id, container_num, kind, level, message)
-                    VALUES (%s, %s, %s, %s, %s, %s) RETURNING id, message
+                    VALUES (%s, %s, %s, %s, %s, %s) RETURNING id, kind, level, message
                     """,
                     (w["tenant_id"], w["id"], w["container_num"], kind, level, message),
                 )
@@ -361,7 +417,7 @@ def check(watch_ids=None):
 
         events, settings = _db(save)
         if events:
-            delivery = _deliver(w, events, settings)
+            delivery = _deliver(w, events, settings, new)
             if delivery:
                 _db(lambda cur, events=events, delivery=delivery: cur.execute(
                     "UPDATE termpoint_watch_events SET delivery = %s WHERE id = ANY(%s::uuid[])",
@@ -578,5 +634,14 @@ def test_email(_body=None):
         raise Exception("Save an email address first")
     if not channels()["email"]:
         raise Exception("Email is not set up on the server")
-    _send_email(to, "TERMPoint watchlist test", "This is a test from the TMS watchlist. Email notifications are working.")
+    sample = {"ready": "YES", "reasons": [], "appointment": None}
+    watch = {"container_num": "TEST1234567", "lfd": autobook._today() + dt.timedelta(days=3),
+             "note": "Sample container for the test email", "created_at": alert_email.now_local()}
+    subject, text, html, headers = alert_email.render(
+        terminal=TERMINAL, container="TEST1234567",
+        events=[{"kind": "ready", "level": "good", "message": "TEST1234567 is now ready for an appointment"}],
+        details=_details(watch, sample), page="/termpoint.html",
+        reason="someone pressed Send test under Notification settings on the TERMPoint page",
+        note="This is a test. Real alerts look exactly like this, with the real container's details.")
+    _send_email(to, "[TEST] " + subject, text, html, headers)
     return {"sent": True, "to": to}

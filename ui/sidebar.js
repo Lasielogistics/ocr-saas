@@ -25,6 +25,15 @@ function loadSidebar() {
   })();
 }
 
+// Site-wide terminal alerts (container available, ...) ride along with the sidebar so every
+// page gets them without each one adding a script tag.
+(function () {
+  if (document.querySelector('script[src^="notify.js"],script[src^="/notify.js"]')) return;
+  const s = document.createElement('script');
+  s.src = '/notify.js?v=2';
+  document.head.appendChild(s);
+})();
+
 // Run immediately if DOM is ready, otherwise wait for DOMContentLoaded
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', loadSidebar);

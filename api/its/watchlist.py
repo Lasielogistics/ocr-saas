@@ -14,6 +14,9 @@ import time
 import traceback
 from email.message import EmailMessage
 
+import alert_email
+import graph_mail
+
 from psycopg2.extras import Json
 
 import client
@@ -41,6 +44,11 @@ def _email_ready():
     """Whether the mail account will actually accept a sign-in, rechecked every ten minutes."""
     if time.time() - _email_status["at"] < 600:
         return _email_status
+    # Microsoft Graph when its app details are set; SMTP stays as the fallback.
+    if graph_mail.configured():
+        ok, note = graph_mail.check()
+        _email_status.update(at=time.time(), ok=ok, note=note)
+        return _email_status
     ok, note = False, "Email is not set up on the server yet."
     if os.getenv("SMTP_HOST") and os.getenv("SMTP_USER") and os.getenv("SMTP_PASS"):
         try:
@@ -57,19 +65,75 @@ def _email_ready():
     return _email_status
 
 
-def _send_email(to, subject, text):
+def _send_email(to, subject, text, html=None, headers=None):
+    if graph_mail.configured():
+        graph_mail.send(to, subject, text, html, headers)
+        return
     msg = EmailMessage()
+    for k, v in (headers or {}).items():
+        msg[k] = str(v)
     msg["From"] = os.getenv("SMTP_FROM") or os.getenv("SMTP_USER")
     msg["To"] = to
     msg["Subject"] = subject
     msg.set_content(text)
+    if html:
+        msg.add_alternative(html, subtype="html")
     with smtplib.SMTP(os.getenv("SMTP_HOST"), int(os.getenv("SMTP_PORT", "587")), timeout=20) as smtp:
         smtp.starttls()
         smtp.login(os.getenv("SMTP_USER"), os.getenv("SMTP_PASS"))
         smtp.send_message(msg)
 
 
-def _deliver(watch, events, email_to):
+STATUS_WORDS = {"available": "Available for pickup", "delivered": "Delivered", "arriving": "Not yet discharged",
+                "hold": "On hold", "not_available": "Not available", "unknown": "Unknown"}
+
+
+def _details(watch, state):
+    """Container facts for the alert email, from the latest ITS answer."""
+    d = describe(state)
+    today = db.now_local().date()
+
+    def day(iso):
+        if not iso:
+            return None
+        day_ = dt.date.fromisoformat(str(iso)[:10])
+        gap = (day_ - today).days
+        when = ("today" if gap == 0 else "tomorrow" if gap == 1 else f"in {gap} days" if gap > 1
+                else f"passed {-gap} day{'s' if gap < -1 else ''} ago")
+        return f"{day_:%a %m/%d} ({when})"
+
+    def stamp(iso):
+        return dt.datetime.fromisoformat(iso).astimezone(alert_email.LOCAL_TZ).strftime("%m/%d %I:%M %p") if iso else None
+
+    holds = "; ".join(h["name"] + (f" ({h['note']})" if h["note"] and h["note"] != "OK" else "") for h in d["holds"])
+    money = lambda v: f"${v:,.2f}" if v else None
+    vessel = " / ".join(x for x in (d["vessel"], d["voyage"]) if x)
+    return [
+        ("Terminal", "ITS (International Transportation Service), Long Beach"),
+        ("Container", watch["container_num"]),
+        ("Status", STATUS_WORDS.get(d["status"], d["status"])),
+        ("Spot", " — ".join(str(x) for x in (d["spot"], d["spotNote"]) if x and x != "OK")),
+        ("Holds", holds or "None"),
+        ("Last free day", day(d["lastFreeDay"])),
+        ("Dwell-fee last free day", day(d["dwellLastFreeDay"])),
+        ("Demurrage owed", money(d["demurrage"])),
+        ("Demurrage paid through", day(d["demurragePaidThru"])),
+        ("Dwell fee", money(d["dwellFee"])),
+        ("Exam fee", money(d["examFee"])),
+        ("Shipping line", d["line"]),
+        ("Size/type", d["size"]),
+        ("Vessel / voyage", vessel),
+        ("B/L", d["bl"]),
+        ("Trucking company", d["trucker"]),
+        ("Discharged", stamp(d["dischargedAt"])),
+        ("First available", stamp(d["firstAvailableAt"])),
+        ("Delivered", stamp(d["deliveredAt"])),
+        ("Your note", watch.get("note")),
+        ("Checked", alert_email.now_local().strftime("%m/%d %I:%M %p")),
+    ]
+
+
+def _deliver(watch, events, email_to, state=None):
     """Email a container's new events. Returns what the channel did."""
     if not watch["notify_email"]:
         return {}
@@ -81,9 +145,11 @@ def _deliver(watch, events, email_to):
         return {"email": "no address"}
     try:
         container = watch["container_num"]
-        subject = f"ITS {container}: {events[0]['message']}" if len(events) == 1 else f"ITS {container}: {len(events)} updates"
-        lines = "\n".join("- " + e["message"] for e in events)
-        _send_email(email_to, subject[:150], f"ITS watchlist update for {container}\n\n{lines}\n")
+        subject, text, html, headers = alert_email.render(
+            terminal="ITS", container=container, events=events,
+            details=_details(watch, state), page="/its.html",
+            reason=f"Email is ticked for {container} on the ITS watchlist")
+        _send_email(email_to, subject, text, html, headers)
         return {"email": "sent"}
     except Exception as e:
         return {"email": f"failed: {e}"[:200]}
@@ -223,7 +289,7 @@ def check(watch_ids=None):
         same_source = watch["mock"] == client.MOCK
         old = watch["last_state"] if same_source else None
         events, alerted = _events(old, new, watch["alerted"] if same_source else {}, today)
-        delivery = _deliver(watch, events, email_to) if events else {}
+        delivery = _deliver(watch, events, email_to, new) if events else {}
         total += len(events)
 
         def save(cur):

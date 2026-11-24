@@ -1812,8 +1812,43 @@ function renderWatchSettings() {
     </div>
     <div style="margin-bottom:0.6rem;color:#888"><b style="color:#555;display:inline-block;width:60px">Text</b> Not available yet. It needs a texting service connected to the TMS.</div>
     <div style="color:#888"><b style="color:#555;display:inline-block;width:60px">App</b> Coming with the LASIE Dispatch Android app.</div>
-    <div style="margin-top:0.6rem;color:#888">Tick Email on a container's row to have its updates sent there too.</div>`;
+    <div style="margin-top:0.6rem;color:#888">Tick Email on a container's row to have its updates sent there too.</div>
+    <div id="winNotify" style="margin-top:0.9rem;padding-top:0.8rem;border-top:1px solid #e0e0e0"></div>`;
+  renderWinNotify();
 }
+
+// Windows (desktop) notifications -- ui/notify.js, loaded on every TMS page by sidebar.js,
+// does the alerting for APM + ITS watchlist events. These settings are per computer/browser.
+function renderWinNotify() {
+  const box = document.getElementById('winNotify');
+  if (!box) return;
+  const n = window.tmsNotify;
+  if (!n) { box.innerHTML = '<b>Windows notifications</b> · still loading…'; setTimeout(renderWinNotify, 500); return; }
+  const perm = n.permission();
+  const p = n.prefs();
+  const status = {
+    granted: '<span style="color:#27ae60">on for this computer</span>',
+    denied: '<span style="color:#c0392b">blocked in this browser. Click the padlock in the address bar → Notifications → Allow, then reload.</span>',
+    default: '<span style="color:#e67e22">not allowed yet</span> <button class="btn btn-primary" style="padding:0.15rem 0.6rem" onclick="winNotifyAllow()">Allow</button>',
+    unsupported: '<span style="color:#888">this browser cannot show them</span>',
+  }[perm] || perm;
+  const opt = (v, label, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${label}</option>`;
+  box.innerHTML = `
+    <div style="margin-bottom:0.5rem"><b>Windows notifications</b> · ${status}</div>
+    <div style="color:#888;margin-bottom:0.5rem">Pop up on this computer while any TMS page is open, even in a background tab. Each change alerts once, however many tabs are open.</div>
+    <div style="display:grid;grid-template-columns:auto auto;gap:0.3rem 0.8rem;align-items:center;max-width:430px">
+      ${n.categories.map(c => {
+        const cur = p[c.key] === true ? 'all' : p[c.key] === false ? 'off' : p[c.key];
+        return `<label for="wn-${c.key}">${c.label}</label>
+          <select id="wn-${c.key}" onchange="winNotifySet('${c.key}', this.value)" style="padding:0.2rem;border:1px solid #ddd;border-radius:4px">
+            ${opt('all', 'All', cur)}${opt('problems', 'Problems only', cur)}${opt('off', 'Off', cur)}
+          </select>`;
+      }).join('')}
+    </div>
+    <button class="btn btn-outline" style="margin-top:0.6rem" onclick="tmsNotify.test()">Send a test notification</button>`;
+}
+function winNotifySet(cat, mode) { window.tmsNotify.setPref(cat, mode); showToast('Saved for this computer'); }
+async function winNotifyAllow() { await window.tmsNotify.requestPermission(); renderWinNotify(); }
 
 async function watchSaveSettings() {
   await watchDo('settings', { emailTo: document.getElementById('watchEmailTo').value, smsTo: watchData.settings.smsTo }, 'Notification settings saved');
