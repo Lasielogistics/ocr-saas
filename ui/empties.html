@@ -126,6 +126,20 @@
   </div>
 </div>
 
+<div class="modal fade" id="fileModal" tabindex="-1">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <div class="modal-title fw-semibold small" id="fileTitle"></div>
+        <a class="btn btn-sm btn-outline-secondary ms-auto me-2" id="fileFull" target="_blank" rel="noopener">Open in new tab</a>
+        <a class="btn btn-sm btn-primary me-2" id="fileDownload">Download</a>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-2" id="fileBody"></div>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="auth.js?v=2"></script>
 <script src="sidebar.js"></script>
@@ -164,19 +178,54 @@ function sizeKey(s) { const i = SIZE_ORDER.indexOf(s); return i < 0 ? 100 : i; }
 function sizeLabel(s) { return SIZE_LABEL[s] || s; }
 function lineLabel(l) { return LINE_NAMES[l] || l; }
 
-// ── Files (behind Bearer auth, so fetch then open a blob) ─────────────────────
-async function openFile(id, kind) {
-  const w = window.open('', '_blank');
-  try {
-    const r = await fetch(API_BASE + '/empties/captures/' + id + '/file/' + kind,
-                          { headers: { Authorization: 'Bearer ' + getToken() } });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const url = URL.createObjectURL(await r.blob());
-    if (w) w.location = url; else window.open(url, '_blank');
-  } catch (e) {
-    if (w) w.close();
-    alert('Could not open the file: ' + e.message);
+// ── Files (behind Bearer auth): fetched, then shown in an in-page viewer ──────
+// with a Download button carrying a real file name (a bare blob: tab has neither).
+const fileCache = {};
+async function fetchFile(id, kind) {
+  const key = id + '/' + kind;
+  if (!fileCache[key]) {
+    fileCache[key] = (async () => {
+      const r = await fetch(API_BASE + '/empties/captures/' + id + '/file/' + kind,
+                            { headers: { Authorization: 'Bearer ' + getToken() } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const cd = r.headers.get('Content-Disposition') || '';
+      const m = cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+      return { url: URL.createObjectURL(await r.blob()), name: m ? decodeURIComponent(m[1]) : 'capture-' + id };
+    })().catch(e => { delete fileCache[key]; throw e; });
   }
+  return fileCache[key];
+}
+
+const KIND_LABEL = { screenshot: 'Page screenshot', image: 'Schedule image', document: 'Schedule PDF' };
+async function openFile(id, kind, caption) {
+  const body = document.getElementById('fileBody');
+  document.getElementById('fileTitle').textContent = (caption ? caption + ' — ' : '') + KIND_LABEL[kind];
+  body.innerHTML = '<div class="text-muted p-3">Loading…</div>';
+  const dl = document.getElementById('fileDownload'), full = document.getElementById('fileFull');
+  dl.removeAttribute('href'); full.removeAttribute('href');
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('fileModal')).show();
+  try {
+    const f = await fetchFile(id, kind);
+    body.innerHTML = kind === 'document'
+      ? '<iframe src="' + f.url + '" style="width:100%;height:78vh;border:0;"></iframe>'
+      : '<img src="' + f.url + '" alt="" style="max-width:100%;display:block;margin:0 auto;">';
+    dl.href = f.url; dl.download = f.name;
+    full.href = f.url;
+  } catch (e) {
+    body.innerHTML = '<div class="err">Could not load the file: ' + esc(e.message) + '</div>';
+  }
+}
+
+// The proof image for a capture: the schedule itself when the terminal posts a document
+// (APM's PDF, rendered), otherwise the page screenshot.
+function proofLink(c, caption) {
+  const cap = esc(JSON.stringify(caption || ''));
+  if (c.has_image) return '<a onclick="openFile(' + c.id + ",'image'," + cap + ')">Schedule image</a>';
+  if (c.has_screenshot) return '<a onclick="openFile(' + c.id + ",'screenshot'," + cap + ')">Screenshot</a>';
+  return '';
+}
+function pdfLink(c, caption) {
+  return c.has_document ? '<a onclick="openFile(' + c.id + ",'document'," + esc(JSON.stringify(caption || '')) + ')">PDF</a>' : '';
 }
 
 // When the terminal made its own document (APM's PDF metadata) — proof independent of our capture time.
@@ -189,10 +238,9 @@ function docMade(c) {
 
 function capLinks(c, src) {
   if (!c) return '';
-  const parts = [];
-  if (c.has_screenshot) parts.push('<a onclick="openFile(' + c.id + ",'screenshot')\">Screenshot</a>");
-  if (c.has_image) parts.push('<a onclick="openFile(' + c.id + ",'image')\">Schedule image</a>");
-  if (c.has_document) parts.push('<a onclick="openFile(' + c.id + ",'document')\">PDF</a>");
+  const caption = (src ? src.terminal + ' ' + (src.kind === 'gate' ? 'gate' : src.kind === 'vessel' ? 'vessel schedule' : 'empty receiving') + ' · ' : '')
+    + 'captured ' + fmtTime(c.captured_at);
+  const parts = [proofLink(c, caption), pdfLink(c, caption)].filter(Boolean);
   parts.push('<a href="' + esc(c.page_url) + '" target="_blank" rel="noopener">Terminal page ↗</a>');
   return parts.join(' · ');
 }
@@ -357,7 +405,7 @@ async function showVersions(key) {
       const rs = v.rows.filter(r => !line || r.line === line).filter(r => !size || r.size === size);
       return '<div class="border rounded p-2 mb-2"><div class="small"><b>' + esc(fmtTime(v.captured_at)) + '</b>'
         + (v.seen_count > 1 ? ' → still posted ' + esc(fmtTime(v.last_seen_at)) + ' (' + v.seen_count + ' checks)' : '')
-        + ' · ' + capLinks(v) + (docMade(v) ? '<br><span class="text-muted">' + esc(docMade(v)) + '</span>' : '') + '</div>'
+        + ' · ' + capLinks(v, s) + (docMade(v) ? '<br><span class="text-muted">' + esc(docMade(v)) + '</span>' : '') + '</div>'
         + (line ? '<div class="mt-1">' + (rs.length ? rs.map(r => '<span class="chip s-' + esc(r.status || 'other') + ' me-1" title="' + esc(r.raw) + '">'
             + esc(sizeLabel(r.size) + ' ' + r.shift + ' ' + (STATUS_TEXT[r.status] || r.raw)) + '</span>').join('') : '<span class="text-muted small">line not listed</span>') + '</div>'
                : '<div class="small text-muted">' + v.rows.length + ' rows for this day</div>')
@@ -400,8 +448,8 @@ async function runLookup() {
           + (L.size ? '' : esc(sizeLabel(r.size)) + ' ') + esc(r.shift) + ' ' + esc(STATUS_TEXT[r.status] || r.raw) + '</span>').join('')
           : '<span class="small text-muted">line not listed</span>')
         + '<div class="src-meta">' + esc(fmtTime(e.capture.captured_at))
-        + (e.capture.has_screenshot ? ' · <a onclick="openFile(' + e.capture.id + ",'screenshot')\">screenshot</a>" : '')
-        + (e.capture.has_document ? ' · <a onclick="openFile(' + e.capture.id + ",'document')\">PDF</a>" : '')
+        + [proofLink(e.capture, t + ' empty receiving for ' + fmtDay(d.date) + ' · captured ' + fmtTime(e.capture.captured_at)),
+           pdfLink(e.capture, t + ' empty receiving for ' + fmtDay(d.date))].filter(Boolean).map(x => ' · ' + x).join('')
         + (e.captured_after_day ? ' <span class="late">captured after this day</span>' : '')
         + (e.capture.document_created ? '<br>' + esc(docMade(e.capture)) : '') + '</div></td>';
     }

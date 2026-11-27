@@ -217,11 +217,12 @@ def capture_file(capture_id: int, kind: str, user: dict = Depends(get_user)):
     media = {".jpg": "image/jpeg", ".png": "image/png", ".pdf": "application/pdf"}.get(path.suffix, "application/octet-stream")
     stamp = r[2].astimezone(TZ).strftime("%Y-%m-%d_%H%M")
     name = f"{r[1]}_{stamp}{path.suffix}"
-    if kind == "document" and r[3]:
-        # Keep the terminal's own file name (e.g. mt1127-A.pdf), prefixed with when we captured it.
+    if kind in ("document", "image") and r[3]:
+        # Keep the terminal's own file name (e.g. mt1127-A.pdf / mt1127-A.png), prefixed with
+        # when we captured it.
         orig = os.path.basename(r[3].split("?")[0])
-        if orig:
-            name = f"{stamp}_{orig}"
+        if orig and "." in orig:
+            name = f"{stamp}_{os.path.splitext(orig)[0]}{path.suffix}"
     return FileResponse(path, media_type=media, filename=name,
                         content_disposition_type="inline", headers={"Cache-Control": "private, max-age=86400"})
 

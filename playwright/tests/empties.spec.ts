@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 // Suggestion 87d36abf: empty receiving schedules + dispute evidence (ui/empties.html).
 // Needs at least one capture pass from tms-empties for today.
-test('empty receiving page: grids, line filter, versions, evidence', async ({ page, context }) => {
+test('empty receiving page: grids, line filter, versions, evidence', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto('http://192.168.50.100/login.html');
@@ -35,12 +35,23 @@ test('empty receiving page: grids, line filter, versions, evidence', async ({ pa
   await expect(page.locator('#verBody .border').first()).toBeVisible();
   await page.locator('#verModal .btn-close').click();
 
-  // Screenshot opens in a new tab as an image.
-  const [popup] = await Promise.all([context.waitForEvent('page'),
-    page.locator('.src-meta a', { hasText: 'Screenshot' }).first().click()]);
-  await popup.waitForLoadState();
-  await expect.poll(() => popup.url()).toMatch(/^blob:/);
-  await popup.close();
+  // APM: the proof link is the schedule image (rendered PDF), shown in the in-page viewer.
+  const apm = page.locator('.card', { has: page.locator('.card-header', { hasText: 'APM Terminals Pier 400' }) }).first();
+  await expect(apm.locator('.src-meta a', { hasText: 'Screenshot' })).toHaveCount(0);
+  await apm.locator('.src-meta a', { hasText: 'Schedule image' }).click();
+  await expect(page.locator('#fileModal img')).toBeVisible();
+  await expect.poll(() => page.locator('#fileModal img').evaluate(i => (i as HTMLImageElement).naturalWidth)).toBe(2550);
+  console.log('download name:', await page.locator('#fileDownload').getAttribute('download'));
+  expect(await page.locator('#fileDownload').getAttribute('download')).toMatch(/_mt\d{4}-A\.png$/);
+  await page.screenshot({ path: 'empties-image.png' });
+  await page.locator('#fileModal .btn-close').click();
+  await expect(page.locator('#fileModal')).toBeHidden();
+
+  // Other terminals keep the page screenshot.
+  await page.locator('.card', { has: page.locator('.card-header', { hasText: 'ITS Long Beach' }) }).first()
+    .locator('.src-meta a', { hasText: 'Screenshot' }).click();
+  await expect(page.locator('#fileModal img')).toBeVisible();
+  await page.locator('#fileModal .btn-close').click();
 
   // Dispute evidence.
   await page.locator('[data-tab="evidence"]').click();
