@@ -201,7 +201,7 @@ def capture_file(capture_id: int, kind: str, user: dict = Depends(get_user)):
     conn = get_db()
     try:
         cur = conn.cursor()
-        cur.execute(f"SELECT {col}, source, captured_at FROM empty_captures WHERE id = %s", (capture_id,))
+        cur.execute(f"SELECT {col}, source, captured_at, document_url FROM empty_captures WHERE id = %s", (capture_id,))
         r = cur.fetchone()
     finally:
         conn.close()
@@ -212,7 +212,13 @@ def capture_file(capture_id: int, kind: str, user: dict = Depends(get_user)):
         raise HTTPException(status_code=404, detail="File not found")
     media = {".jpg": "image/jpeg", ".png": "image/png", ".pdf": "application/pdf"}.get(path.suffix, "application/octet-stream")
     stamp = r[2].astimezone(TZ).strftime("%Y-%m-%d_%H%M")
-    return FileResponse(path, media_type=media, filename=f"{r[1]}_{stamp}{path.suffix}",
+    name = f"{r[1]}_{stamp}{path.suffix}"
+    if kind == "document" and r[3]:
+        # Keep the terminal's own file name (e.g. mt1127-A.pdf), prefixed with when we captured it.
+        orig = os.path.basename(r[3].split("?")[0])
+        if orig:
+            name = f"{stamp}_{orig}"
+    return FileResponse(path, media_type=media, filename=name,
                         content_disposition_type="inline", headers={"Cache-Control": "private, max-age=86400"})
 
 

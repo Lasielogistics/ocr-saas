@@ -37,6 +37,7 @@ DB = os.getenv("DATABASE_URL", "postgresql://tms:tms_secret_password@tms-postgre
 ROOT = Path(os.getenv("CAPTURE_DIR", "/captures"))
 TZ = ZoneInfo(os.getenv("TMS_TZ", "America/Los_Angeles"))
 EVERY_MIN = int(os.getenv("CAPTURE_EVERY_MIN", "60"))
+IMAGE_DPI = int(os.getenv("PDF_IMAGE_DPI", "300"))   # APM schedule PDF -> PNG
 HOURS = tuple(int(h) for h in os.getenv("CAPTURE_HOURS", "4-22").split("-"))   # local, inclusive
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
@@ -443,7 +444,12 @@ def capture(ctx, src, today):
                 raise RuntimeError(f"APM schedule link did not return a PDF (HTTP {r.status})")
             res["document"] = body
             pdf = pymupdf.open(stream=body, filetype="pdf")
-            res["image"] = pdf[0].get_pixmap(dpi=130).tobytes("png")
+            # The PDF is vector (an Excel export), so it has no native pixel size. Render at
+            # print resolution so the 6-pt text stays as sharp as the PDF. The original PDF
+            # bytes are saved untouched alongside (document_path).
+            pix = pdf[0].get_pixmap(dpi=IMAGE_DPI)
+            pix.set_dpi(IMAGE_DPI, IMAGE_DPI)
+            res["image"] = pix.tobytes("png")
             res["text"] = "\n".join(p.get_text() for p in pdf)
             res["parsed"] = parse_apm_pdf(body, today)
 
