@@ -36,11 +36,38 @@ SOURCES = [
     {"key": "apm_empty",  "terminal": "APM", "name": "APM Terminals Pier 400", "kind": "empty"},
     {"key": "its_empty",  "terminal": "ITS", "name": "ITS Long Beach",         "kind": "empty"},
     {"key": "yti_empty",  "terminal": "YTI", "name": "Yusen Terminals",        "kind": "empty"},
+    {"key": "trapac_empty", "terminal": "TRAPAC", "name": "TraPac Los Angeles", "kind": "empty"},
+    {"key": "lbct_empty", "terminal": "LBCT", "name": "Long Beach Container Terminal", "kind": "empty"},
     {"key": "tti_gate",   "terminal": "TTI", "name": "Total Terminals",        "kind": "gate"},
     {"key": "yti_gate",   "terminal": "YTI", "name": "Yusen Terminals",        "kind": "gate"},
     {"key": "apm_vessel", "terminal": "APM", "name": "APM Terminals Pier 400", "kind": "vessel"},
 ]
 BY_KEY = {s["key"]: s for s in SOURCES}
+
+# The terminals dispatch cares about, in the order they want them across the chart.
+# `empty` is the capture source for its empty-receiving schedule (None: not captured yet,
+# `why` says what is missing); `gate` the gate-hours source if any.
+TERMINALS = [
+    {"code": "APM",     "label": "APM",     "name": "APM Terminals Pier 400",        "empty": "apm_empty"},
+    {"code": "FMS",     "label": "FMS",     "name": "Fenix Marine Services",         "empty": None,
+     "why": "Fenix posts its empty schedule only inside its community portal (login needed)."},
+    {"code": "EVERPORT", "label": "Everport", "name": "Everport Terminal Services",   "empty": None,
+     "why": "Everport posts empty receiving inside ETSLink (login needed)."},
+    {"code": "PCT",     "label": "PCT",     "name": "Pacific Container Terminal",    "empty": None,
+     "why": "SSA terminal: schedule is on Pier Trucker (login needed)."},
+    {"code": "PIERA",   "label": "Pier A",  "name": "SSA Pier A",                    "empty": None,
+     "why": "SSA terminal: schedule is on Pier Trucker (login needed)."},
+    {"code": "TRAPAC",  "label": "TraPac",  "name": "TraPac Los Angeles",            "empty": "trapac_empty"},
+    {"code": "WBCT",    "label": "WBCT",    "name": "West Basin Container Terminal", "empty": None,
+     "why": "Ports America TOS portal (login needed)."},
+    {"code": "YTI",     "label": "YTI",     "name": "Yusen Terminals",               "empty": "yti_empty", "gate": "yti_gate"},
+    {"code": "TTI",     "label": "TTI",     "name": "Total Terminals International", "empty": None, "gate": "tti_gate",
+     "why": "TTI publishes gate hours but no empty-receiving schedule on its website."},
+    {"code": "LBCT",    "label": "LBCT",    "name": "Long Beach Container Terminal", "empty": "lbct_empty"},
+    {"code": "MATSON",  "label": "Matson",  "name": "Matson (SSAT Pier C)",          "empty": None,
+     "why": "No public empty schedule found (SSA / Matson portal)."},
+    {"code": "ITS",     "label": "ITS",     "name": "ITS Long Beach",                "empty": "its_empty"},
+]
 
 
 def _iso(v):
@@ -109,7 +136,7 @@ def overview(date: Optional[str] = None, user: dict = Depends(get_user)):
                         "last_checked": _iso(max(last[2], last[3])) if last else None})
     finally:
         conn.close()
-    return {"date": day.isoformat(), "sources": out}
+    return {"date": day.isoformat(), "sources": out, "terminals": TERMINALS}
 
 
 @router.get("/empties/history")

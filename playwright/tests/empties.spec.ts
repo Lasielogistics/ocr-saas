@@ -15,19 +15,23 @@ test('empty receiving page: grids, line filter, versions, evidence', async ({ pa
   errors.length = 0;
   await page.setViewportSize({ width: 1500, height: 1000 });
 
-  // A grid per empty-receiving terminal, with coloured cells.
-  await expect(page.locator('table.grid')).toHaveCount(3, { timeout: 15000 });
-  console.log('cells:', await page.locator('table.grid td[class^="s-"]').count());
-  await expect(page.locator('.card-header', { hasText: 'TTI' })).toHaveCount(1);
-  await expect(page.locator('.card-header', { hasText: 'APM Terminals Pier 400' }).first()).toContainText('PDF created by the terminal');
+  // One chart: lines down, the 12 terminals across in dispatch's order, sizes under each.
+  await expect(page.locator('table.matrix')).toBeVisible({ timeout: 15000 });
+  const heads = (await page.locator('table.matrix th.term').allInnerTexts()).map(t => t.split('\n')[0]);
+  console.log('terminals:', heads.join(' | '));
+  expect(heads).toEqual(['APM', 'FMS', 'Everport', 'PCT', 'Pier A', 'TraPac', 'WBCT', 'YTI', 'TTI', 'LBCT', 'Matson', 'ITS']);
+  console.log('lines:', (await page.locator('table.matrix tbody th.line').allInnerTexts()).join(', '));
+  console.log('cells:', await page.locator('table.matrix .seg span[class^="s-"]').count());
+  await expect(page.locator('#daySources')).toContainText('PDF created by the terminal');
   await page.screenshot({ path: 'empties-day.png', fullPage: true });
 
-  // Filter to one line: quick answer appears, other lines dim.
-  await page.selectOption('#eLine', 'HMM');
-  await expect(page.locator('#quickCard')).toBeVisible();
-  console.log('QUICK:', (await page.locator('#quickCard').innerText()).replace(/\n/g, ' | '));
-  expect(await page.locator('tr.hl').count()).toBeGreaterThan(0);
+  // Filter to one line and one shift.
+  await page.selectOption('#eLine', 'ONE');
+  await page.selectOption('#eShift', '1st');
+  await expect(page.locator('table.matrix tr.hl')).toHaveCount(1);
+  console.log('ONE 1st:', (await page.locator('table.matrix tr.hl').innerText()).replace(/\s+/g, ' '));
   await page.screenshot({ path: 'empties-hmm.png' });
+  await page.selectOption('#eShift', '');
 
   // Versions modal.
   await page.locator('a', { hasText: 'All versions' }).first().click();
@@ -36,9 +40,9 @@ test('empty receiving page: grids, line filter, versions, evidence', async ({ pa
   await page.locator('#verModal .btn-close').click();
 
   // APM: the proof link is the schedule image (rendered PDF), shown in the in-page viewer.
-  const apm = page.locator('.card', { has: page.locator('.card-header', { hasText: 'APM Terminals Pier 400' }) }).first();
-  await expect(apm.locator('.src-meta a', { hasText: 'Screenshot' })).toHaveCount(0);
-  await apm.locator('.src-meta a', { hasText: 'Schedule image' }).click();
+  const apm = page.locator('#daySources tr', { hasText: 'Empty receiving' }).first();
+  await expect(apm.locator('a', { hasText: 'Screenshot' })).toHaveCount(0);
+  await apm.locator('a', { hasText: 'Schedule image' }).click();
   await expect(page.locator('#fileModal img')).toBeVisible();
   await expect.poll(() => page.locator('#fileModal img').evaluate(i => (i as HTMLImageElement).naturalWidth)).toBe(2550);
   console.log('download name:', await page.locator('#fileDownload').getAttribute('download'));
@@ -48,8 +52,7 @@ test('empty receiving page: grids, line filter, versions, evidence', async ({ pa
   await expect(page.locator('#fileModal')).toBeHidden();
 
   // Other terminals keep the page screenshot.
-  await page.locator('.card', { has: page.locator('.card-header', { hasText: 'ITS Long Beach' }) }).first()
-    .locator('.src-meta a', { hasText: 'Screenshot' }).click();
+  await page.locator('#daySources tr', { hasText: 'ITS' }).first().locator('a', { hasText: 'Screenshot' }).click();
   await expect(page.locator('#fileModal img')).toBeVisible();
   await page.locator('#fileModal .btn-close').click();
 
@@ -63,6 +66,7 @@ test('empty receiving page: grids, line filter, versions, evidence', async ({ pa
   await page.fill('#vContainer', 'TEST1234567');
   await page.locator('button', { hasText: 'Show evidence' }).click();
   await expect(page.locator('#evidenceOut table tbody tr')).toHaveCount(3);
+  expect((await page.locator('#evidenceOut thead').innerText()).replace(/\s+/g, ' ')).toContain('APM TraPac YTI LBCT ITS');
   await expect(page.locator('#evidenceOut')).toContainText('PDF created by the terminal');
   console.log('EVIDENCE:\n' + (await page.locator('#evidenceOut table').innerText()));
   await page.screenshot({ path: 'empties-evidence.png', fullPage: true });

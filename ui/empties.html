@@ -33,6 +33,30 @@
     .chip { display:inline-block; padding:.12rem .45rem; border-radius:999px; font-size:.72rem; font-weight:600; }
     .legend .chip { margin-right:.25rem; }
 
+    /* One chart: steamship lines down, terminals across, sizes under each terminal. */
+    .matrix-wrap { overflow:auto; max-height:78vh; border:1px solid #e9ecef; border-radius:10px; background:#fff; }
+    table.matrix { border-collapse:separate; border-spacing:0; font-size:.75rem; }
+    table.matrix th, table.matrix td { border-bottom:1px solid #f1f3f5; padding:3px 3px; text-align:center; white-space:nowrap; }
+    table.matrix thead th { position:sticky; background:#fff; z-index:2; }
+    table.matrix thead tr.r1 th { top:0; height:44px; }
+    table.matrix thead tr.r2 th { top:44px; height:22px; }
+    table.matrix thead tr.r3 th { top:66px; }
+    table.matrix th.line { position:sticky; left:0; background:#fff; z-index:1; text-align:left; padding:3px 10px 3px 8px;
+                           font-size:.8rem; color:#1e2a38; min-width:150px; }
+    table.matrix thead th.line { z-index:3; }
+    table.matrix .tstart { border-left:2px solid #dee2e6; }
+    table.matrix th.term { font-size:.82rem; color:#1e2a38; }
+    table.matrix th.term small { display:block; font-weight:400; font-size:.65rem; color:#8a94a3; }
+    table.matrix th.term.off, table.matrix td.off { background:repeating-linear-gradient(45deg,#f8f9fa,#f8f9fa 4px,#f1f3f5 4px,#f1f3f5 8px); color:#adb5bd; }
+    table.matrix th.size { font-size:.65rem; color:#6c757d; font-weight:600; }
+    table.matrix th.gate { font-size:.62rem; font-weight:500; color:#6c757d; }
+    .seg { display:inline-flex; gap:1px; }
+    .seg span { display:inline-block; min-width:15px; height:18px; line-height:18px; border-radius:3px; font-size:.62rem; font-weight:700; }
+    .seg span.miss { background:transparent; color:#dee2e6; }
+    tr.dim th.line, tr.dim td { opacity:.25; }
+    tr.hl th.line { color:#0d6efd; }
+    tr.hl td { background:#f3f8ff; }
+    table.matrix tbody tr:hover td, table.matrix tbody tr:hover th.line { background:#f8f9fb; }
     .late { background:#fff3cd; color:#664d03; border-radius:6px; padding:.35rem .6rem; font-size:.78rem; }
     .err  { background:#f8d7da; color:#842029; border-radius:6px; padding:.35rem .6rem; font-size:.78rem; }
     .quick td { padding:.3rem .5rem; vertical-align:middle; }
@@ -60,6 +84,9 @@
       <button class="btn btn-sm btn-outline-secondary" onclick="setDay(todayIso())">Today</button>
       <select id="eLine" class="form-select form-select-sm" style="width:auto;"></select>
       <select id="eSize" class="form-select form-select-sm" style="width:auto;"></select>
+      <select id="eShift" class="form-select form-select-sm" style="width:auto;">
+        <option value="">Both shifts</option><option value="1st">1st shift</option><option value="2nd">2nd shift</option><option value="3rd">3rd shift</option>
+      </select>
       <div class="form-check form-switch mb-0 ms-1">
         <input class="form-check-input" type="checkbox" id="eSpecial">
         <label class="form-check-label muted-small" for="eSpecial">Special equipment</label>
@@ -78,18 +105,14 @@
 
   <!-- By terminal -->
   <div id="tab-day">
-    <div class="card mb-3" id="quickCard" style="display:none;">
-      <div class="card-body py-2">
-        <div class="fw-semibold mb-1" id="quickTitle"></div>
-        <table class="quick"><tbody id="quickBody"></tbody></table>
-      </div>
-    </div>
     <div class="legend muted-small mb-2">
       <span class="chip s-open">Open</span><span class="chip s-dual">Dual only</span><span class="chip s-single">Single only</span>
       <span class="chip s-closed">Closed</span><span class="chip s-tba">TBA</span><span class="chip s-other">See note</span>
       <span class="ms-2">Dual = you must bring an empty in and take a load out in the same visit.</span>
     </div>
     <div id="dayCards"></div>
+    <h6 class="mt-4 mb-2">Sources for this day</h6>
+    <div id="daySources"></div>
   </div>
 
   <!-- Dispute evidence -->
@@ -151,7 +174,7 @@ const SIZE_ORDER = ['20', '40', '40HC', '45', '20RF', '40RF', 'OT', '20OT', '40O
 const SIZE_LABEL = { '20': "20'", '40': "40'", '40HC': "40' HC", '45': "45'", '20RF': "20' RF", '40RF': "40' RF",
                      'OT': 'Open top', 'FR': 'Flat rack', 'SPECIAL': 'Special' };
 const LINE_NAMES = { ONE: 'ONE', YML: 'Yang Ming', HMM: 'HMM (Hyundai)', ZIM: 'ZIM', WHL: 'Wan Hai', HLC: 'Hapag-Lloyd',
-                     MSC: 'MSC', MAERSK: 'Maersk', EMC: 'Evergreen', COSCO: 'COSCO', OOCL: 'OOCL', CMA: 'CMA CGM / ANL / APL',
+                     MSC: 'MSC', MAERSK: 'Maersk', EMC: 'Evergreen', COSCO: 'COSCO', OOCL: 'OOCL', CMA: 'CMA CGM', ANL: 'ANL', CUL: 'China United (CUL)',
                      SML: 'SM Line', MATSON: 'Matson' };
 const STATUS_TEXT = { open: 'Open', dual: 'Dual', single: 'Single', closed: 'Closed', na: '—', tba: 'TBA', other: '?' };
 const SHORT = { open: '✓', dual: 'D', single: 'S', closed: '✕', na: '', tba: 'TBA', other: '!' };
@@ -277,119 +300,135 @@ function fillFilters() {
   }
 }
 
+const SHIFTS = ['1st', '2nd', '3rd'];
+const SHIFT_NUM = { '1st': '1', '2nd': '2', '3rd': '3' };
+
 function render() {
   const line = document.getElementById('eLine').value;
   const size = document.getElementById('eSize').value;
+  const shiftSel = document.getElementById('eShift').value;
   const special = document.getElementById('eSpecial').checked;
   const day = data.date;
-  let html = '';
+  const byKey = Object.fromEntries(data.sources.map(s => [s.key, s]));
+  const terms = data.terminals.map(t => ({ ...t, src: t.empty ? byKey[t.empty] : null, gateSrc: t.gate ? byKey[t.gate] : null }));
 
-  // Gate cards first, compact, side by side.
-  const gates = data.sources.filter(s => s.kind === 'gate');
-  html += '<div class="row g-3 mb-3">';
-  for (const s of gates) html += '<div class="col-md-6">' + gateCard(s, day) + '</div>';
-  html += '</div>';
-
-  for (const s of data.sources.filter(s => s.kind === 'empty')) html += emptyCard(s, day, line, size, special);
-  for (const s of data.sources.filter(s => s.kind === 'vessel')) html += vesselCard(s);
-  document.getElementById('dayCards').innerHTML = html;
-  renderQuick(line, size, day);
-}
-
-function sourceHeader(s, day) {
-  const c = s.capture;
-  let meta = '';
-  if (c) {
-    const capDay = new Date(c.captured_at).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
-    meta = 'Posted version captured ' + esc(fmtTime(c.captured_at))
-      + (c.seen_count > 1 ? ', still posted at ' + esc(fmtTime(c.last_seen_at)) + ' (' + c.seen_count + ' checks)' : '')
-      + ' · ' + capLinks(c, s)
-      + ' · <a onclick="showVersions(\'' + s.key + '\')">All versions</a>'
-      + (docMade(c) ? '<div>' + esc(docMade(c)) + '</div>' : '');
-    if (capDay > day) meta += '<div class="late mt-1">Captured after this day — the terminal may have posted something different at the time.</div>';
-    if (c.parse_note) meta += '<div class="late mt-1">' + esc(c.parse_note) + '</div>';
-  } else {
-    meta = 'Nothing captured for this day.';
-  }
-  if (s.latest_error) meta += '<div class="err mt-1">Last check failed: ' + esc(s.latest_error) + '</div>';
-  return '<div class="card-header"><div class="d-flex justify-content-between flex-wrap gap-2"><div><span class="fw-semibold">'
-    + esc(s.terminal) + '</span> <span class="text-muted">· ' + esc(s.name) + '</span></div></div>'
-    + '<div class="src-meta">' + meta + '</div></div>';
-}
-
-function emptyCard(s, day, line, size, special) {
-  let rows = s.rows;
-  const sizes = [...new Set(rows.map(r => r.size).filter(Boolean))]
-    .filter(z => special || MAIN_SIZES.includes(z) || z === size)
-    .sort((a, b) => sizeKey(a) - sizeKey(b) || a.localeCompare(b));
-  const shifts = [...new Set(rows.map(r => r.shift).filter(Boolean))].sort();
-  const lines = [...new Set(rows.map(r => r.line).filter(Boolean))].sort((a, b) => lineLabel(a).localeCompare(lineLabel(b)));
-  const map = {};
-  for (const r of rows) map[r.line + '|' + r.size + '|' + r.shift] = r;
-
-  let body;
-  if (!rows.length) {
-    body = '<div class="text-muted small">No schedule rows for ' + esc(fmtDay(day)) + '.</div>';
-  } else {
-    body = '<div style="overflow-x:auto;"><table class="grid"><thead><tr><th></th>'
-      + sizes.map(z => '<th colspan="' + shifts.length + '">' + esc(sizeLabel(z)) + '</th>').join('') + '</tr><tr><th></th>'
-      + sizes.map(() => shifts.map(sh => '<th>' + esc(sh) + '</th>').join('')).join('') + '</tr></thead><tbody>'
-      + lines.filter(l => sizes.some(z => shifts.some(sh => map[l + '|' + z + '|' + sh]))).map(l => {
-          const cls = line ? (l === line ? 'hl' : 'dim') : '';
-          return '<tr class="' + cls + '"><th class="line" title="' + esc([...new Set(rows.filter(r => r.line === l).map(r => r.line_raw))].join(', ')) + '">'
-            + esc(lineLabel(l)) + '</th>'
-            + sizes.map(z => shifts.map(sh => {
-                const r = map[l + '|' + z + '|' + sh];
-                if (!r) return '<td></td>';
-                const sel = (line === l && (!size || size === z)) ? ' sel' : '';
-                return '<td class="s-' + esc(r.status || 'other') + sel + '" title="' + esc(lineLabel(l) + ' ' + sizeLabel(z) + ' ' + sh + ' shift: ' + r.raw) + '">'
-                  + esc(r.status === 'other' ? r.raw : (SHORT[r.status] ?? r.raw)) + '</td>';
-              }).join('')).join('')
-            + '</tr>';
-        }).join('')
-      + '</tbody></table></div>';
-  }
-  return '<div class="card mb-3">' + sourceHeader(s, day) + '<div class="card-body">' + body + '</div></div>';
-}
-
-function gateCard(s, day) {
-  const rows = s.rows.slice().sort((a, b) => a.shift.localeCompare(b.shift));
-  const body = rows.length
-    ? rows.map(r => '<div class="d-flex justify-content-between align-items-center py-1"><span>' + esc(r.shift) + ' shift'
-        + (r.hours ? ' <span class="text-muted small">' + esc(r.hours) + '</span>' : '') + '</span>'
-        + '<span class="chip s-' + esc(r.status || 'other') + '" title="' + esc(r.raw) + '">' + esc(STATUS_TEXT[r.status] || r.raw) + '</span></div>').join('')
-    : '<div class="text-muted small">No gate hours posted for ' + esc(fmtDay(day)) + '.</div>';
-  return '<div class="card h-100">' + sourceHeader({ ...s, name: s.name + ' — gate' }, day) + '<div class="card-body py-2">' + body + '</div></div>';
-}
-
-function vesselCard(s) {
-  return '<div class="card mb-3">' + sourceHeader({ ...s, name: s.name + ' — vessel schedule' }, data.date)
-    + '<div class="card-body py-2 small text-muted">Kept as a daily screenshot only.</div></div>';
-}
-
-function renderQuick(line, size, day) {
-  const card = document.getElementById('quickCard');
-  if (!line) { card.style.display = 'none'; return; }
-  card.style.display = '';
-  document.getElementById('quickTitle').textContent =
-    'Where can a ' + lineLabel(line) + (size ? ' ' + sizeLabel(size) : '') + ' empty go on ' + fmtDay(day) + '?';
-  const out = [];
-  for (const s of data.sources.filter(s => s.kind === 'empty')) {
-    const rs = s.rows.filter(r => r.line === line && (!size || r.size === size));
-    let cells;
-    if (!rs.length) cells = '<span class="text-muted small">' + (s.rows.length ? 'Line not listed' : 'Nothing captured') + '</span>';
-    else {
-      const bySize = {};
-      for (const r of rs) (bySize[r.size] = bySize[r.size] || []).push(r);
-      cells = Object.keys(bySize).sort((a, b) => sizeKey(a) - sizeKey(b)).filter(z => size || MAIN_SIZES.includes(z))
-        .map(z => '<span class="me-3"><span class="small text-muted">' + esc(sizeLabel(z)) + '</span> '
-          + bySize[z].sort((a, b) => a.shift.localeCompare(b.shift))
-              .map(r => '<span class="chip s-' + esc(r.status || 'other') + '" title="' + esc(r.raw) + '">' + esc(r.shift) + ' ' + esc(STATUS_TEXT[r.status] || r.raw) + '</span>').join(' ')
-          + '</span>').join('');
+  // Columns: sizes each tracked terminal actually lists for this day (the four main sizes
+  // always, so the grid lines up; special equipment only with the toggle).
+  for (const t of terms) {
+    const rows = t.src ? t.src.rows : [];
+    let sizes = [...new Set(rows.map(r => r.size).filter(Boolean))];
+    sizes = [...new Set([...MAIN_SIZES, ...sizes.filter(z => special || z === size)])];
+    if (size) sizes = sizes.filter(z => z === size);
+    t.sizes = t.src ? sizes.sort((a, b) => sizeKey(a) - sizeKey(b) || a.localeCompare(b)) : [];
+    t.map = {};
+    for (const r of rows) {
+      const k = r.line + '|' + r.size;
+      (t.map[k] = t.map[k] || {})[r.shift] = r;
     }
-    out.push('<tr><td class="fw-semibold">' + esc(s.terminal) + '</td><td>' + cells + '</td></tr>');
+    t.shifts = shiftSel ? [shiftSel] : SHIFTS.filter(sh => rows.some(r => r.shift === sh)).slice(0, 3);
+    if (!t.shifts.length) t.shifts = shiftSel ? [shiftSel] : ['1st', '2nd'];
   }
-  document.getElementById('quickBody').innerHTML = out.join('');
+  const lines = [...new Set(terms.flatMap(t => t.src ? t.src.rows.map(r => r.line) : []).filter(Boolean))]
+    .sort((a, b) => lineLabel(a).localeCompare(lineLabel(b)));
+
+  let h = '<div class="matrix-wrap"><table class="matrix"><thead>';
+  // Row 1: terminal names
+  h += '<tr class="r1"><th class="line" rowspan="3">Steamship line<div class="muted-small fw-normal">' + esc(fmtDay(day)) + '</div></th>';
+  for (const t of terms) {
+    if (!t.src) {
+      const g = t.gateSrc && t.gateSrc.rows.length
+        ? '<small>Gate ' + esc(t.gateSrc.rows.slice().sort((a, b) => a.shift.localeCompare(b.shift))
+            .map(r => SHIFT_NUM[r.shift] + (r.status === 'open' ? '✓' : r.status === 'closed' ? '✕' : '?')).join(' ')) + '</small>' : '';
+      h += '<th class="term off tstart" rowspan="3" title="' + esc(t.name + ': ' + (t.why || 'not captured')) + '">' + esc(t.label)
+        + '<small>empties not captured</small>' + g + '</th>';
+      continue;
+    }
+    const c = t.src.capture;
+    const late = c && new Date(c.captured_at).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }) > day;
+    h += '<th class="term tstart" colspan="' + t.sizes.length + '" title="' + esc(t.name) + '">' + esc(t.label)
+      + '<small>' + (c ? (late ? '⚠ captured after ' : '') + esc(fmtTime(c.captured_at)) : 'nothing for this day')
+      + (t.src.latest_error ? ' · <span class="text-danger">last check failed</span>' : '') + '</small></th>';
+  }
+  h += '</tr>';
+  // Row 2: gate hours where a terminal posts them
+  h += '<tr class="r2">';
+  for (const t of terms) {
+    if (!t.src) continue;
+    const g = t.gateSrc && t.gateSrc.rows.length
+      ? 'Gate ' + t.gateSrc.rows.slice().sort((a, b) => a.shift.localeCompare(b.shift))
+          .map(r => SHIFT_NUM[r.shift] + (r.status === 'open' ? '✓' : r.status === 'closed' ? '✕' : '?')).join(' ')
+      : '';
+    h += '<th class="gate tstart" colspan="' + t.sizes.length + '">' + esc(g) + '</th>';
+  }
+  h += '</tr>';
+  // Row 3: sizes
+  h += '<tr class="r3">';
+  for (const t of terms) {
+    if (!t.src) continue;
+    h += t.sizes.map((z, i) => '<th class="size' + (i === 0 ? ' tstart' : '') + '">' + esc(sizeLabel(z)) + '</th>').join('');
+  }
+  h += '</tr></thead><tbody>';
+
+  if (!lines.length) h += '<tr><td colspan="99" class="text-muted p-3">Nothing captured for ' + esc(fmtDay(day)) + '.</td></tr>';
+  for (const l of lines) {
+    const cls = line ? (l === line ? 'hl' : 'dim') : '';
+    const raws = [...new Set(terms.flatMap(t => t.src ? t.src.rows.filter(r => r.line === l).map(r => t.label + ': ' + r.line_raw) : []))];
+    h += '<tr class="' + cls + '"><th class="line" title="' + esc(raws.join('\n')) + '">' + esc(lineLabel(l)) + '</th>';
+    for (const t of terms) {
+      if (!t.src) { h += '<td class="off tstart"></td>'; continue; }
+      t.sizes.forEach((z, i) => {
+        const cell = t.map[l + '|' + z];
+        const first = i === 0 ? ' tstart' : '';
+        if (!cell) { h += '<td class="' + first.trim() + '"><span class="text-muted" style="opacity:.35">·</span></td>'; return; }
+        const tip = [t.name, lineLabel(l) + ' ' + sizeLabel(z)]
+          .concat(t.shifts.map(sh => sh + ' shift: ' + (cell[sh] ? cell[sh].raw : 'not listed'))).join('\n');
+        h += '<td class="' + first.trim() + '" title="' + esc(tip) + '"><span class="seg">'
+          + t.shifts.map(sh => {
+              const r = cell[sh];
+              if (!r) return '<span class="miss">' + SHIFT_NUM[sh] + '</span>';
+              return '<span class="s-' + esc(r.status || 'other') + '">' + (t.shifts.length > 1 ? SHIFT_NUM[sh] : (SHORT[r.status] || '!')) + '</span>';
+            }).join('') + '</span></td>';
+      });
+    }
+    h += '</tr>';
+  }
+  h += '</tbody></table></div>'
+    + '<div class="muted-small mt-1">Each cell shows the shifts (1, 2, 3) coloured by status; hover a cell for the terminal\'s exact wording. '
+    + 'A dot means the terminal doesn\'t list that line. Striped columns are terminals we can\'t capture yet.</div>';
+  document.getElementById('dayCards').innerHTML = h;
+  renderSources(terms, day);
+}
+
+// Proof for each column: when it was captured, links, history, problems.
+function renderSources(terms, day) {
+  const rows = [];
+  const seen = new Set();
+  for (const t of terms) {
+    for (const [src, what] of [[t.src, 'Empty receiving'], [t.gateSrc, 'Gate hours']]) {
+      if (!src || seen.has(src.key)) continue;
+      seen.add(src.key);
+      const c = src.capture;
+      const capDay = c ? new Date(c.captured_at).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }) : null;
+      rows.push('<tr><td class="fw-semibold">' + esc(t.label) + '</td><td>' + what + '</td><td class="src-meta">'
+        + (c ? 'Captured ' + esc(fmtTime(c.captured_at))
+              + (c.seen_count > 1 ? ', still posted ' + esc(fmtTime(c.last_seen_at)) + ' (' + c.seen_count + ' checks)' : '')
+              + ' · ' + capLinks(c, src) + ' · <a onclick="showVersions(\'' + src.key + '\')">All versions</a>'
+              + (docMade(c) ? '<br>' + esc(docMade(c)) : '')
+              + (capDay > day ? '<div class="late mt-1">Captured after this day.</div>' : '')
+              + (c.parse_note ? '<div class="late mt-1">' + esc(c.parse_note) + '</div>' : '')
+           : 'Nothing captured for this day.')
+        + (src.latest_error ? '<div class="err mt-1">Last check failed: ' + esc(src.latest_error) + '</div>' : '')
+        + '</td></tr>');
+    }
+  }
+  const vessel = data.sources.find(s => s.kind === 'vessel');
+  if (vessel && vessel.capture) rows.push('<tr><td class="fw-semibold">APM</td><td>Vessel schedule</td><td class="src-meta">Daily screenshot · '
+    + capLinks(vessel.capture, vessel) + '</td></tr>');
+  for (const t of terms.filter(t => !t.src)) {
+    rows.push('<tr class="text-muted"><td class="fw-semibold">' + esc(t.label) + '</td><td>Not captured</td><td class="small">' + esc(t.why || '') + '</td></tr>');
+  }
+  document.getElementById('daySources').innerHTML = '<div class="card"><div class="card-body p-0"><table class="table table-sm mb-0 align-top"><tbody>'
+    + rows.join('') + '</tbody></table></div></div>';
 }
 
 async function showVersions(key) {
@@ -428,13 +467,15 @@ async function runLookup() {
   } catch (e) { out.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; return; }
   const L = lastLookup;
   const cont = document.getElementById('vContainer').value.trim().toUpperCase();
-  const terms = ['APM', 'ITS', 'YTI'];
+  const termList = (data ? data.terminals : []).filter(t => t.empty);
+  const terms = termList.map(t => t.code);
+  const tlabel = Object.fromEntries(termList.map(t => [t.code, t.label]));
   let html = '<div class="card"><div class="card-body">'
     + '<h5 class="mb-1">Empty return evidence — ' + esc(lineLabel(L.line)) + (L.size ? ' ' + esc(sizeLabel(L.size)) : '') + (cont ? ' · ' + esc(cont) : '') + '</h5>'
     + '<div class="muted-small mb-3">' + esc(fmtDay(L.date_from)) + ' – ' + esc(fmtDay(L.date_to))
     + ' · terminal postings captured by LASIE TMS from each terminal\'s public website. Printed ' + esc(fmtTime(new Date().toISOString())) + '.</div>'
     + '<table class="table table-sm align-middle"><thead><tr><th>Day</th>'
-    + terms.map(t => '<th>' + t + ' empties</th>').join('') + '<th>Gates</th><th>Any terminal open?</th></tr></thead><tbody>';
+    + terms.map(t => '<th>' + esc(tlabel[t]) + '</th>').join('') + '<th>Gates</th><th>Any terminal open?</th></tr></thead><tbody>';
   for (const d of L.days) {
     let anyOpen = false, anyData = false, missing = [];
     html += '<tr><td class="fw-semibold text-nowrap">' + esc(fmtDay(d.date)) + '</td>';
@@ -459,11 +500,12 @@ async function runLookup() {
         + (g.captured_after_day ? ' <span class="text-muted">(captured after)</span>' : '')).join('<br>') : '—') + '</td>';
     html += '<td>' + (!anyData ? '<span class="text-muted small">no data</span>'
         : anyOpen ? '<span class="chip s-open">Yes</span>'
-        : missing.length ? '<span class="chip s-tba">Closed where captured</span><div class="src-meta">no capture for ' + esc(missing.join(', ')) + '</div>'
+        : missing.length ? '<span class="chip s-tba">Closed where captured</span><div class="src-meta">no capture for ' + esc(missing.map(m => tlabel[m] || m).join(', ')) + '</div>'
         : '<span class="chip s-closed" style="color:#842029;background:#f8d7da;">No — nowhere to return</span>') + '</td></tr>';
   }
   html += '</tbody></table><div class="muted-small">Open = accepting this line\'s empties; Dual = only with a load out in the same visit; '
-    + 'Closed = not accepting. Times are when the TMS captured the terminal\'s posting; screenshots are kept on the server.</div></div></div>';
+    + 'Closed = not accepting. Times are when the TMS captured the terminal\'s posting; screenshots are kept on the server. '
+    + 'Not captured at all: ' + esc((data ? data.terminals : []).filter(t => !t.empty).map(t => t.label).join(', ')) + '.</div></div></div>';
   out.innerHTML = html;
 }
 
@@ -532,7 +574,7 @@ function showTab(t) {
   document.getElementById('vFrom').value = t;
   document.getElementById('vTo').value = t;
   document.getElementById('eDate').addEventListener('change', load);
-  for (const id of ['eLine', 'eSize', 'eSpecial']) document.getElementById(id).addEventListener('change', () => data && render());
+  for (const id of ['eLine', 'eSize', 'eShift', 'eSpecial']) document.getElementById(id).addEventListener('change', () => data && render());
   load();
 })();
 </script>

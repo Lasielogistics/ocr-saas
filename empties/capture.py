@@ -49,6 +49,10 @@ SOURCES = [
      "url": "https://yti.com/terminal-schedules/empty-receiving-schedule/"},
     {"key": "apm_empty", "terminal": "APM", "kind": "empty",
      "url": "https://www.apmterminals.com/en/los-angeles/practical-information/empty-receivables-and-open-areas"},
+    {"key": "trapac_empty", "terminal": "TRAPAC", "kind": "empty",
+     "url": "https://losangeles.trapac.com/empty-returns/"},
+    {"key": "lbct_empty", "terminal": "LBCT", "kind": "empty",
+     "url": "https://portal.lbct.com/Operations/EmptyRestrictions"},
     {"key": "tti_gate", "terminal": "TTI", "kind": "gate",
      "url": "https://www.totalterminals.com/gate-schedule"},
     {"key": "yti_gate", "terminal": "YTI", "kind": "gate",
@@ -73,10 +77,12 @@ LINES = [  # (canonical, patterns matched against the upper-cased label)
     ("HLC", [r"\bHLC\b", r"\bHAP\b", r"HAPAG"]),
     ("MSC", [r"\bMSC\b"]),
     ("MAERSK", [r"MAERSK", r"\bMSK\b"]),
-    ("EMC", [r"EVERGREEN", r"\bEMC\b"]),
-    ("COSCO", [r"COSCO"]),
-    ("OOCL", [r"OOCL"]),
-    ("CMA", [r"CMA", r"\bANL\b", r"\bAPL\b"]),
+    ("EMC", [r"EVERGREEN", r"\bEMC\b", r"^EGL$"]),
+    ("COSCO", [r"COSCO", r"^COS$"]),
+    ("OOCL", [r"OOCL", r"^OOL$"]),
+    ("CMA", [r"CMA", r"\bAPL\b"]),
+    ("ANL", [r"^ANL$"]),            # listed separately at LBCT; APM's "CMA-CGM + USL+ ANL" stays CMA
+    ("CUL", [r"^CUL$", r"CHINA UNITED"]),
     ("SML", [r"SM\s*LINE", r"\bSML\b"]),
     ("MATSON", [r"MATSON"]),
 ]
@@ -99,7 +105,12 @@ def norm_size(raw):
              "20REEFER": "20RF", "20RF": "20RF", "20RH": "20RF",
              "40REEFER": "40RF", "40RF": "40RF", "40RH": "40RF",
              "OPENTOP": "OT", "FLATRACKS": "FR", "FLATRACK": "FR", "20FR": "20FR", "40FR": "40FR",
-             "SPECIALEQP": "SPECIAL", "SPECIAL": "SPECIAL"}
+             "SPECIALEQP": "SPECIAL", "SPECIAL": "SPECIAL",
+             # TraPac
+             "20SD86": "20", "40SD86": "40", "40SD96": "40HC", "45SD96": "45",
+             "20RF&40RF": "RF", "20&40OPENTOP": "OT", "20&40FLATRACK": "FR",
+             # LBCT
+             "20GP": "20", "40GP": "40", "40HQ": "40HC", "45HQ": "45"}
     if u in table:
         return table[u]
     if "OT" in u:
@@ -111,7 +122,7 @@ def norm_status(raw):
     u = re.sub(r"\s+", " ", (raw or "").upper()).strip()
     if not u:
         return None
-    if u in ("YES-D", "DUAL") or "(DUAL)" in u and not u.startswith(("YES", "OPEN")):
+    if u in ("YES-D", "DUAL", "DUALS") or ("DUAL" in u and not u.startswith(("YES", "OPEN"))):
         return "dual"
     if u == "YES-S":
         return "single"
@@ -159,7 +170,7 @@ def parse_date(s, today):
     if m:
         y = int(m[3]); y += 2000 if y < 100 else 0
         return dt.date(y, int(m[1]), int(m[2])).isoformat()
-    m = re.search(r"\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\.?\s+(\d{1,2})\b", s.upper())
+    m = re.search(r"\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\.?\s+(\d{1,2})(?:ST|ND|RD|TH)?\b", s.upper())
     if m:
         return infer_year(MONTHS[m[1]], int(m[2]), today)
     return None
@@ -275,6 +286,61 @@ def parse_its(page, today):
             notes.append("ITS table without a date")
         out += [r for r in got if r["date"]]
     return out, "; ".join(notes) or None
+
+
+KNOWN_SIZES = {"20", "40", "40HC", "45", "20RF", "40RF", "RF", "OT", "FR", "20FR", "40FR", "SPECIAL"}
+
+
+def heading_shift(text):
+    m = re.search(r"SHIFT\s*(\d)|(\d)(?:ST|ND|RD|TH)\s+SHIFT", (text or "").upper())
+    return shift_name(m[1] or m[2]) if m else None
+
+
+def parse_line_tables(tables, today):
+    """Pages with one table per day+shift: a heading like "Friday, November 27, 2026 - 1st
+    Shift" (LBCT) or "LAX EMPTY RECEIVING FOR FRIDAY, NOVEMBER 27TH - SHIFT 1" (TraPac), then
+    rows of shipping line x size. A table without its own header (LBCT splits some in two)
+    continues the previous one. Duplicate tables (TraPac repeats them) are dropped."""
+    out, seen = [], set()
+    ctx = None   # (date, shift, {col: size_raw})
+    for t in tables:
+        rows = [[(c or "").replace("\u200b", "").strip() for c in r] for r in t["rows"]]
+        before = (t["before"] or "").replace("\u200b", "")
+        d, sh = parse_date(before, today), heading_shift(before)
+        start = 0
+        for i, r in enumerate(rows[:3]):
+            cols = {j: c for j, c in enumerate(r) if norm_size(c) in KNOWN_SIZES}
+            if len(cols) >= 2:
+                if d and sh:
+                    ctx = (d, sh, cols)
+                elif ctx:
+                    ctx = (ctx[0], ctx[1], cols)
+                start = i + 1
+                break
+        else:
+            if d and sh and ctx:
+                ctx = (d, sh, ctx[2])
+        if not ctx:
+            continue
+        date, shift, cols = ctx
+        if start == 0:
+            # No header of its own: only a continuation if its cells read like YES/NO/DUAL.
+            vals = [r[j] for r in rows for j in cols if j < len(r) and r[j]]
+            if not vals or sum(norm_status(v) != "other" for v in vals) < 0.8 * len(vals):
+                continue
+        for r in rows[start:]:
+            if not r or not r[0] or len(r[0]) > 45:
+                continue
+            for j, size_raw in cols.items():
+                v = r[j] if j < len(r) else ""
+                if not v:
+                    continue
+                key = (date, shift, r[0], size_raw)
+                if key in seen:
+                    continue
+                seen.add(key)
+                out.append(row(date, shift, v, r[0], size_raw))
+    return out
 
 
 def parse_yti_sheet(frame, today):
@@ -477,6 +543,15 @@ def capture(ctx, src, today):
             res["text"] = "\n".join(p.get_text() for p in pdf)
             res["document_meta"] = pdf_meta(pdf)
             res["parsed"] = parse_apm_pdf(body, today)
+
+        elif key in ("trapac_empty", "lbct_empty"):
+            page.wait_for_selector("table", timeout=30000)
+            page.wait_for_timeout(1500)
+            tables = page.evaluate(GRID_JS, page.locator("body").element_handle())
+            res["parsed"] = parse_line_tables(tables, today)
+            text = page.evaluate("document.body.innerText")
+            res["text"] = (section(text, "EMPTY RETURNS", "Reminder,") if key == "trapac_empty"
+                           else section(text, "Empty Restrictions\nProper", "Resources") )
 
         elif key == "tti_gate":
             text = page.evaluate("document.body.innerText")
