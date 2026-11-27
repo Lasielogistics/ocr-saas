@@ -62,15 +62,19 @@ def _end_of(day: dt.date) -> dt.datetime:
 
 def _cap(r) -> dict:
     """r = id, source, captured_at, last_seen_at, seen_count, trigger, page_url, document_url,
-           parse_note, screenshot_path, document_path, image_path"""
+           parse_note, screenshot_path, document_path, image_path, document_meta"""
     return {"id": r[0], "source": r[1], "captured_at": _iso(r[2]), "last_seen_at": _iso(r[3]),
             "seen_count": r[4], "trigger": r[5], "page_url": r[6], "document_url": r[7],
             "parse_note": r[8], "has_screenshot": bool(r[9]), "has_document": bool(r[10]),
-            "has_image": bool(r[11])}
+            "has_image": bool(r[11]),
+            # When the terminal itself made the document (PDF metadata), not when we captured it.
+            "document_created": (r[12] or {}).get("created"),
+            "document_modified": (r[12] or {}).get("modified"),
+            "document_program": (r[12] or {}).get("creator")}
 
 
 CAP_COLS = ("c.id, c.source, c.captured_at, c.last_seen_at, c.seen_count, c.trigger, c.page_url, "
-            "c.document_url, c.parse_note, c.screenshot_path, c.document_path, c.image_path")
+            "c.document_url, c.parse_note, c.screenshot_path, c.document_path, c.image_path, c.document_meta")
 
 
 @router.get("/empties/overview")
@@ -99,8 +103,8 @@ def overview(date: Optional[str] = None, user: dict = Depends(get_user)):
                             WHERE source = %s ORDER BY captured_at DESC LIMIT 1""", (s["key"],))
             last = cur.fetchone()
             out.append({**s,
-                        "capture": _cap(r[:12]) if r else None,
-                        "rows": (r[12] or []) if r else [],
+                        "capture": _cap(r[:13]) if r else None,
+                        "rows": (r[13] or []) if r else [],
                         "latest_error": (last[1] if last and not last[0] else None),
                         "last_checked": _iso(max(last[2], last[3])) if last else None})
     finally:
@@ -131,7 +135,7 @@ def history(source: str, date: Optional[str] = None, user: dict = Depends(get_us
     finally:
         conn.close()
     return {"source": BY_KEY[source], "date": day.isoformat(),
-            "versions": [{**_cap(r[:12]), "rows": r[12] or []} for r in rows]}
+            "versions": [{**_cap(r[:13]), "rows": r[13] or []} for r in rows]}
 
 
 @router.get("/empties/lookup")
@@ -185,7 +189,7 @@ def lookup(line: str, size: Optional[str] = None, date_from: Optional[str] = Non
                     r = cur.fetchone()
                     late = bool(r)
                 if r:
-                    entry["terminals"].append({**s, "capture": _cap(r[:12]), "rows": r[12] or [], "captured_after_day": late})
+                    entry["terminals"].append({**s, "capture": _cap(r[:13]), "rows": r[13] or [], "captured_after_day": late})
             days.append(entry)
             d += dt.timedelta(days=1)
     finally:

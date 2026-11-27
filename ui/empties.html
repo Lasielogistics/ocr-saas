@@ -179,6 +179,14 @@ async function openFile(id, kind) {
   }
 }
 
+// When the terminal made its own document (APM's PDF metadata) — proof independent of our capture time.
+function docMade(c) {
+  if (!c || !c.document_created) return '';
+  const mod = c.document_modified && c.document_modified !== c.document_created
+    ? ', last edited ' + fmtTime(c.document_modified) : '';
+  return 'PDF created by the terminal ' + fmtTime(c.document_created) + mod;
+}
+
 function capLinks(c, src) {
   if (!c) return '';
   const parts = [];
@@ -248,7 +256,8 @@ function sourceHeader(s, day) {
     meta = 'Posted version captured ' + esc(fmtTime(c.captured_at))
       + (c.seen_count > 1 ? ', still posted at ' + esc(fmtTime(c.last_seen_at)) + ' (' + c.seen_count + ' checks)' : '')
       + ' · ' + capLinks(c, s)
-      + ' · <a onclick="showVersions(\'' + s.key + '\')">All versions</a>';
+      + ' · <a onclick="showVersions(\'' + s.key + '\')">All versions</a>'
+      + (docMade(c) ? '<div>' + esc(docMade(c)) + '</div>' : '');
     if (capDay > day) meta += '<div class="late mt-1">Captured after this day — the terminal may have posted something different at the time.</div>';
     if (c.parse_note) meta += '<div class="late mt-1">' + esc(c.parse_note) + '</div>';
   } else {
@@ -348,7 +357,7 @@ async function showVersions(key) {
       const rs = v.rows.filter(r => !line || r.line === line).filter(r => !size || r.size === size);
       return '<div class="border rounded p-2 mb-2"><div class="small"><b>' + esc(fmtTime(v.captured_at)) + '</b>'
         + (v.seen_count > 1 ? ' → still posted ' + esc(fmtTime(v.last_seen_at)) + ' (' + v.seen_count + ' checks)' : '')
-        + ' · ' + capLinks(v) + '</div>'
+        + ' · ' + capLinks(v) + (docMade(v) ? '<br><span class="text-muted">' + esc(docMade(v)) + '</span>' : '') + '</div>'
         + (line ? '<div class="mt-1">' + (rs.length ? rs.map(r => '<span class="chip s-' + esc(r.status || 'other') + ' me-1" title="' + esc(r.raw) + '">'
             + esc(sizeLabel(r.size) + ' ' + r.shift + ' ' + (STATUS_TEXT[r.status] || r.raw)) + '</span>').join('') : '<span class="text-muted small">line not listed</span>') + '</div>'
                : '<div class="small text-muted">' + v.rows.length + ' rows for this day</div>')
@@ -393,7 +402,8 @@ async function runLookup() {
         + '<div class="src-meta">' + esc(fmtTime(e.capture.captured_at))
         + (e.capture.has_screenshot ? ' · <a onclick="openFile(' + e.capture.id + ",'screenshot')\">screenshot</a>" : '')
         + (e.capture.has_document ? ' · <a onclick="openFile(' + e.capture.id + ",'document')\">PDF</a>" : '')
-        + (e.captured_after_day ? ' <span class="late">captured after this day</span>' : '') + '</div></td>';
+        + (e.captured_after_day ? ' <span class="late">captured after this day</span>' : '')
+        + (e.capture.document_created ? '<br>' + esc(docMade(e.capture)) : '') + '</div></td>';
     }
     const gates = d.terminals.filter(x => x.kind === 'gate');
     html += '<td class="small">' + (gates.length ? gates.map(g => esc(g.terminal) + ': ' + g.rows.sort((a, b) => a.shift.localeCompare(b.shift))
@@ -417,7 +427,8 @@ function copySummary() {
   for (const d of L.days) {
     const parts = d.terminals.filter(t => t.kind === 'empty').map(t => {
       const st = t.rows.map(r => (L.size ? '' : sizeLabel(r.size) + ' ') + r.shift + ' ' + (STATUS_TEXT[r.status] || r.raw)).join(', ');
-      return t.terminal + ': ' + (st || 'line not listed') + ' (captured ' + fmtTime(t.capture.captured_at) + (t.captured_after_day ? ', after the day' : '') + ')';
+      return t.terminal + ': ' + (st || 'line not listed') + ' (captured ' + fmtTime(t.capture.captured_at) + (t.captured_after_day ? ', after the day' : '')
+        + (t.capture.document_created ? '; ' + docMade(t.capture) : '') + ')';
     });
     lines.push(fmtDay(d.date) + ' — ' + (parts.join('; ') || 'not captured'));
   }

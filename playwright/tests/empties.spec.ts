@@ -19,6 +19,7 @@ test('empty receiving page: grids, line filter, versions, evidence', async ({ pa
   await expect(page.locator('table.grid')).toHaveCount(3, { timeout: 15000 });
   console.log('cells:', await page.locator('table.grid td[class^="s-"]').count());
   await expect(page.locator('.card-header', { hasText: 'TTI' })).toHaveCount(1);
+  await expect(page.locator('.card-header', { hasText: 'APM Terminals Pier 400' }).first()).toContainText('PDF created by the terminal');
   await page.screenshot({ path: 'empties-day.png', fullPage: true });
 
   // Filter to one line: quick answer appears, other lines dim.
@@ -51,6 +52,7 @@ test('empty receiving page: grids, line filter, versions, evidence', async ({ pa
   await page.fill('#vContainer', 'TEST1234567');
   await page.locator('button', { hasText: 'Show evidence' }).click();
   await expect(page.locator('#evidenceOut table tbody tr')).toHaveCount(3);
+  await expect(page.locator('#evidenceOut')).toContainText('PDF created by the terminal');
   console.log('EVIDENCE:\n' + (await page.locator('#evidenceOut table').innerText()));
   await page.screenshot({ path: 'empties-evidence.png', fullPage: true });
 

@@ -377,6 +377,30 @@ def parse_apm_pdf(pdf_bytes, today):
 
 # ── Capture ───────────────────────────────────────────────────────────────────
 
+def pdf_date(v):
+    """PDF date 'D:20261127063100-08'00'' -> ISO 8601 with offset, or None."""
+    m = re.match(r"D:(\d{4})(\d{2})(\d{2})(\d{2})?(\d{2})?(\d{2})?(Z|[+-]\d{2}'?\d{2}'?)?", v or "")
+    if not m:
+        return None
+    y, mo, d, h, mi, se, tz = m.groups()
+    off = dt.timezone.utc
+    if tz and tz != "Z":
+        sign = -1 if tz[0] == "-" else 1
+        hh, mm = int(tz[1:3]), int(tz.replace("'", "")[3:5] or 0)
+        off = dt.timezone(sign * dt.timedelta(hours=hh, minutes=mm))
+    return dt.datetime(int(y), int(mo), int(d), int(h or 0), int(mi or 0), int(se or 0), tzinfo=off).isoformat()
+
+
+def pdf_meta(pdf):
+    """What the terminal's own PDF says about itself: when it was made and by what."""
+    m = pdf.metadata or {}
+    out = {"created": pdf_date(m.get("creationDate")), "modified": pdf_date(m.get("modDate")),
+           "author": m.get("author") or None, "creator": m.get("creator") or None,
+           "producer": m.get("producer") or None, "title": m.get("title") or None,
+           "pages": pdf.page_count}
+    return {k: v for k, v in out.items() if v not in (None, "")}
+
+
 def accept_cookies(page):
     for name in ("Accept All", "Allow all", "Accept all", "Accept"):
         try:
@@ -451,6 +475,7 @@ def capture(ctx, src, today):
             pix.set_dpi(IMAGE_DPI, IMAGE_DPI)
             res["image"] = pix.tobytes("png")
             res["text"] = "\n".join(p.get_text() for p in pdf)
+            res["document_meta"] = pdf_meta(pdf)
             res["parsed"] = parse_apm_pdf(body, today)
 
         elif key == "tti_gate":
@@ -521,10 +546,12 @@ def store(conn, src, res, err, trigger, started, now):
     img = save_file(stamp + "-doc.png", res["image"]) if res.get("image") else None
     cur.execute(
         """INSERT INTO empty_captures (source, ok, trigger, page_url, document_url, content_hash, page_text,
-                                       parsed, parse_note, screenshot_path, document_path, image_path, duration_ms)
-           VALUES (%s, true, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                                       parsed, parse_note, screenshot_path, document_path, image_path, duration_ms,
+                                       document_meta)
+           VALUES (%s, true, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
         (src["key"], trigger, src["url"], res.get("document_url"), res["hash"], res.get("text"),
-         psycopg2.extras.Json(res["parsed"]), res.get("parse_note"), shot, docp, img, ms))
+         psycopg2.extras.Json(res["parsed"]), res.get("parse_note"), shot, docp, img, ms,
+         psycopg2.extras.Json(res["document_meta"]) if res.get("document_meta") else None))
     conn.commit()
     return "changed" if last and last[1] and last[2] != res["hash"] else "new"
 
