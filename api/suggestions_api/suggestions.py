@@ -9,16 +9,24 @@ role_permissions has rows for a `suggestions` resource, and require_permission o
 short-circuits for role == 'admin', so a permission gate here would 403 every non-admin
 forever. Everything is audited with the author's user id regardless.
 
-Requires migration 005_suggestions.sql.
+Requires migrations 005_suggestions.sql and 022_suggestion_attachments.sql.
+
+Screenshots: images uploaded per suggestion, stored under
+DISPATCH_DOCS_DIR/{tenant}/suggestions/{suggestion_id}/ and listed on each row as
+`attachments`. Removing one is soft too.
 
 Deployed to /data/projects/tms/api/suggestions_api/suggestions.py and registered in
 api/main.py. Copy kept here for version control.
 """
 from __future__ import annotations
 
+import os
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from dispatch_api.helpers import audit
@@ -29,6 +37,13 @@ router = APIRouter(tags=["suggestions"])
 STATUSES = ("requested", "need_info", "planned", "in_progress", "implemented", "declined")
 AREAS = ("app", "website", "both", "other")
 PRIORITIES = ("low", "normal", "high")
+
+DOCS_DIR = Path(os.getenv("DISPATCH_DOCS_DIR", "/data/dispatch-docs"))
+# nginx caps /api/ request bodies at 1 MB, so the page shrinks big screenshots before
+# sending; this limit is the backstop.
+MAX_IMAGE = 10 * 1024 * 1024
+IMAGE_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}
+MAX_PER_SUGGESTION = 20
 
 COLS = ("s.id, s.title, s.details, s.area, s.status, s.priority, "
         "s.created_at, s.updated_at, s.deleted_at, u.full_name, du.full_name")
@@ -109,7 +124,42 @@ def list_suggestions(include_deleted: bool = False, status: Optional[str] = None
         rows = cur.fetchall()
     finally:
         conn.close()
-    return {"suggestions": [_row(r) for r in rows]}
+    out = [_row(r) for r in rows]
+    if out:
+        atts = _attachments(user["tenant_id"], [s["id"] for s in out])
+        for s in out:
+            s["attachments"] = atts.get(s["id"], [])
+    return {"suggestions": out}
+
+
+def _att_row(r) -> dict:
+    return {"id": str(r[0]), "content_type": r[2], "file_size": r[3], "name": r[4],
+            "created_at": r[5].isoformat() if r[5] else None, "uploaded_by": r[6] or "—"}
+
+
+def _attachments(tenant_id: str, ids: list) -> dict:
+    """Live screenshots for the given suggestions, oldest first, keyed by suggestion id."""
+    conn = get_db()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """
+            SELECT a.id, a.suggestion_id, a.content_type, a.file_size, a.original_name,
+                   a.created_at, u.full_name
+              FROM suggestion_attachments a
+              LEFT JOIN users u ON u.id = a.uploaded_by
+             WHERE a.tenant_id = %s AND a.suggestion_id = ANY(%s::uuid[]) AND a.deleted_at IS NULL
+             ORDER BY a.created_at
+            """,
+            (tenant_id, ids),
+        )
+        rows = cur.fetchall()
+    finally:
+        conn.close()
+    out: dict = {}
+    for r in rows:
+        out.setdefault(str(r[1]), []).append(_att_row(r))
+    return out
 
 
 @router.post("/suggestions")
@@ -232,3 +282,106 @@ def restore_suggestion(suggestion_id: str, user: dict = Depends(get_user)):
     finally:
         conn.close()
     return {"restored": True, "id": suggestion_id}
+
+
+# ── Screenshots ──────────────────────────────────────────────────────────────
+
+def _live_suggestion(cur, suggestion_id: str, tenant_id: str) -> None:
+    cur.execute("SELECT deleted_at FROM suggestions WHERE id = %s AND tenant_id = %s",
+                (suggestion_id, tenant_id))
+    row = cur.fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Suggestion not found")
+    if row[0] is not None:
+        raise HTTPException(status_code=409, detail="Restore the suggestion before changing its screenshots")
+
+
+@router.post("/suggestions/{suggestion_id}/attachments")
+async def add_attachment(suggestion_id: str, file: UploadFile = File(...),
+                         user: dict = Depends(get_user)):
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=422, detail="Empty file")
+    if len(content) > MAX_IMAGE:
+        raise HTTPException(status_code=413, detail="Image too large (max 10 MB)")
+    ctype = (file.content_type or "").lower()
+    if ctype not in IMAGE_TYPES:
+        raise HTTPException(status_code=422, detail="Only PNG, JPEG, WebP or GIF images are accepted")
+
+    conn = get_db()
+    try:
+        cur = conn.cursor()
+        _live_suggestion(cur, suggestion_id, user["tenant_id"])
+        cur.execute("SELECT count(*) FROM suggestion_attachments WHERE suggestion_id = %s AND deleted_at IS NULL",
+                    (suggestion_id,))
+        if cur.fetchone()[0] >= MAX_PER_SUGGESTION:
+            raise HTTPException(status_code=422, detail=f"At most {MAX_PER_SUGGESTION} screenshots per suggestion")
+
+        ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+        dest = DOCS_DIR / user["tenant_id"] / "suggestions" / suggestion_id / f"{ts}{IMAGE_TYPES[ctype]}"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(content)
+
+        name = (file.filename or "")[:200] or None
+        cur.execute(
+            """
+            INSERT INTO suggestion_attachments (tenant_id, suggestion_id, file_path, content_type,
+                                                file_size, original_name, uploaded_by)
+            VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id
+            """,
+            (user["tenant_id"], suggestion_id, str(dest), ctype, len(content), name, user["sub"]),
+        )
+        att_id = str(cur.fetchone()[0])
+        audit(conn, user["tenant_id"], user["sub"], "add_suggestion_screenshot",
+              "suggestion_attachments", att_id,
+              {"suggestion_id": suggestion_id, "content_type": ctype, "file_size": len(content), "name": name})
+        conn.commit()
+        cur.execute(
+            """SELECT a.id, a.suggestion_id, a.content_type, a.file_size, a.original_name, a.created_at, u.full_name
+                 FROM suggestion_attachments a LEFT JOIN users u ON u.id = a.uploaded_by WHERE a.id = %s""",
+            (att_id,),
+        )
+        row = cur.fetchone()
+    finally:
+        conn.close()
+    return _att_row(row)
+
+
+@router.get("/suggestions/{suggestion_id}/attachments/{attachment_id}")
+def get_attachment(suggestion_id: str, attachment_id: str, user: dict = Depends(get_user)):
+    conn = get_db()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            """SELECT file_path, content_type FROM suggestion_attachments
+                WHERE id = %s AND suggestion_id = %s AND tenant_id = %s""",
+            (attachment_id, suggestion_id, user["tenant_id"]),
+        )
+        row = cur.fetchone()
+    finally:
+        conn.close()
+    if not row or not Path(row[0]).is_file():
+        raise HTTPException(status_code=404, detail="Screenshot not found")
+    return FileResponse(row[0], media_type=row[1], headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.delete("/suggestions/{suggestion_id}/attachments/{attachment_id}")
+def remove_attachment(suggestion_id: str, attachment_id: str, user: dict = Depends(get_user)):
+    """Soft delete: hidden from the page, file and row kept."""
+    conn = get_db()
+    try:
+        cur = conn.cursor()
+        _live_suggestion(cur, suggestion_id, user["tenant_id"])
+        cur.execute(
+            """UPDATE suggestion_attachments SET deleted_at = now(), deleted_by = %s
+                WHERE id = %s AND suggestion_id = %s AND tenant_id = %s AND deleted_at IS NULL""",
+            (user["sub"], attachment_id, suggestion_id, user["tenant_id"]),
+        )
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Screenshot not found")
+        audit(conn, user["tenant_id"], user["sub"], "remove_suggestion_screenshot",
+              "suggestion_attachments", attachment_id, {"suggestion_id": suggestion_id})
+        conn.commit()
+    finally:
+        conn.close()
+    return {"removed": True, "id": attachment_id}
