@@ -283,6 +283,26 @@ services:
       - ui
     restart: unless-stopped
 
+  empties:
+    # Captures terminal empty-receiving / gate schedules (screenshots + parsed rows) for
+    # per diem disputes. Code: /data/projects/tms/empties/capture.py. Page: ui/empties.html.
+    build: ../empties
+    image: tms-empties
+    container_name: tms-empties
+    environment:
+      - DATABASE_URL=postgresql://tms:tms_secret_password@tms-postgres:5432/tms_main
+      - CAPTURE_EVERY_MIN=60
+      - CAPTURE_HOURS=4-22
+    volumes:
+      - /data/projects/tms/empties:/app
+      - /data/projects/tms/dispatch-docs/empty-receiving:/captures
+    shm_size: "512m"
+    networks:
+      - tms-network
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
 networks:
   tms-network:
     driver: bridge

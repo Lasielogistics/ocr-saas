@@ -1,0 +1,612 @@
+"""Capture terminal empty-receiving and gate schedules, as evidence for per diem disputes.
+
+Runs headless in the tms-empties container. On a timer (and on "Capture now" requests from
+the TMS page) it visits each source page, saves a full-page screenshot, the page text and,
+for APM, the posted PDF plus a rendered image of it, and parses the schedule into rows:
+
+    {date: "2026-11-27", shift: "1st", line: "HMM", line_raw: "HYUNDAI", size: "40HC",
+     size_raw: "40' HC", status: "open|dual|single|closed|na|tba|other", raw: "YES-D"}
+
+Gate schedules give rows with line/size null (the whole gate open or closed).
+
+Storage (table empty_captures, migration 023): one row per version of a page. Unchanged
+checks only bump last_seen_at/seen_count. A screenshot is kept for every new version and for
+the first check of each day, so there is always same-day visual proof.
+
+    python capture.py --loop          the service
+    python capture.py --once [keys]   one pass, e.g. --once its_empty yti_empty
+"""
+
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+import traceback
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import psycopg2
+import psycopg2.extras
+import pymupdf
+from playwright.sync_api import sync_playwright
+
+DB = os.getenv("DATABASE_URL", "postgresql://tms:tms_secret_password@tms-postgres:5432/tms_main")
+ROOT = Path(os.getenv("CAPTURE_DIR", "/captures"))
+TZ = ZoneInfo(os.getenv("TMS_TZ", "America/Los_Angeles"))
+EVERY_MIN = int(os.getenv("CAPTURE_EVERY_MIN", "60"))
+HOURS = tuple(int(h) for h in os.getenv("CAPTURE_HOURS", "4-22").split("-"))   # local, inclusive
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+
+SOURCES = [
+    {"key": "its_empty", "terminal": "ITS", "kind": "empty",
+     "url": "https://www.itslb.com/empty-receiving-updates/"},
+    {"key": "yti_empty", "terminal": "YTI", "kind": "empty",
+     "url": "https://yti.com/terminal-schedules/empty-receiving-schedule/"},
+    {"key": "apm_empty", "terminal": "APM", "kind": "empty",
+     "url": "https://www.apmterminals.com/en/los-angeles/practical-information/empty-receivables-and-open-areas"},
+    {"key": "tti_gate", "terminal": "TTI", "kind": "gate",
+     "url": "https://www.totalterminals.com/gate-schedule"},
+    {"key": "yti_gate", "terminal": "YTI", "kind": "gate",
+     "url": "https://yti.com/terminal-schedules/gate-schedule/"},
+    {"key": "apm_vessel", "terminal": "APM", "kind": "vessel",
+     "url": "https://www.apmterminals.com/track-and-trace/vessel-schedule?terminal=USLAX"},
+]
+
+
+def log(*a):
+    print(dt.datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S"), *a, flush=True)
+
+
+# ── Normalisation ─────────────────────────────────────────────────────────────
+
+LINES = [  # (canonical, patterns matched against the upper-cased label)
+    ("ONE", [r"^ONE\b", r"OCEAN NETWORK"]),
+    ("YML", [r"\bYML\b", r"YANG\s*MING"]),
+    ("HMM", [r"\bHMM\b", r"HYUNDAI"]),
+    ("ZIM", [r"\bZIM\b"]),
+    ("WHL", [r"\bWHL\b", r"WAN\s*HAI"]),
+    ("HLC", [r"\bHLC\b", r"\bHAP\b", r"HAPAG"]),
+    ("MSC", [r"\bMSC\b"]),
+    ("MAERSK", [r"MAERSK", r"\bMSK\b"]),
+    ("EMC", [r"EVERGREEN", r"\bEMC\b"]),
+    ("COSCO", [r"COSCO"]),
+    ("OOCL", [r"OOCL"]),
+    ("CMA", [r"CMA", r"\bANL\b", r"\bAPL\b"]),
+    ("SML", [r"SM\s*LINE", r"\bSML\b"]),
+    ("MATSON", [r"MATSON"]),
+]
+
+
+def norm_line(raw):
+    u = re.sub(r"\s+", " ", (raw or "").upper()).strip()
+    for canon, pats in LINES:
+        if any(re.search(p, u) for p in pats):
+            return canon
+    return u or None
+
+
+def norm_size(raw):
+    u = re.sub(r"[\s']", "", (raw or "").upper())
+    table = {"20": "20", "20D": "20", "20DV": "20", "20ST": "20",
+             "40": "40", "40ST": "40", "40STD": "40", "40D": "40", "40DV": "40",
+             "40HC": "40HC", "40H": "40HC", "40HQ": "40HC",
+             "45": "45", "45H": "45", "45HC": "45",
+             "20REEFER": "20RF", "20RF": "20RF", "20RH": "20RF",
+             "40REEFER": "40RF", "40RF": "40RF", "40RH": "40RF",
+             "OPENTOP": "OT", "FLATRACKS": "FR", "FLATRACK": "FR", "20FR": "20FR", "40FR": "40FR",
+             "SPECIALEQP": "SPECIAL", "SPECIAL": "SPECIAL"}
+    if u in table:
+        return table[u]
+    if "OT" in u:
+        return u.split("/")[0]   # 20OT/OH -> 20OT
+    return u or None
+
+
+def norm_status(raw):
+    u = re.sub(r"\s+", " ", (raw or "").upper()).strip()
+    if not u:
+        return None
+    if u in ("YES-D", "DUAL") or "(DUAL)" in u and not u.startswith(("YES", "OPEN")):
+        return "dual"
+    if u == "YES-S":
+        return "single"
+    if u in ("YES", "OPEN") or u.startswith("FULL SERVICE") or u.startswith("OPEN"):
+        return "open"
+    if u in ("NO", "N") or "CLOSED" in u:
+        return "closed"
+    if u in ("N/A", "NA"):
+        return "na"
+    if u.startswith("TBA") or u == "TBD":
+        return "tba"
+    return "other"
+
+
+def row(date, shift, status_raw, line_raw=None, size_raw=None):
+    return {"date": date, "shift": shift,
+            "line": norm_line(line_raw) if line_raw else None, "line_raw": line_raw,
+            "size": norm_size(size_raw) if size_raw else None, "size_raw": size_raw,
+            "status": norm_status(status_raw), "raw": (status_raw or "").strip()}
+
+
+MONTHS = {m: i for i, m in enumerate(
+    ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"], 1)}
+
+
+def infer_year(month, day, today):
+    """Dates posted without a year: pick the year that puts it nearest to today."""
+    best = None
+    for y in (today.year - 1, today.year, today.year + 1):
+        try:
+            d = dt.date(y, month, day)
+        except ValueError:
+            continue
+        if best is None or abs((d - today).days) < abs((best - today).days):
+            best = d
+    return best.isoformat() if best else None
+
+
+def parse_date(s, today):
+    s = s.strip()
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})", s)
+    if m:
+        return f"{m[1]}-{m[2]}-{m[3]}"
+    m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{2,4})", s)
+    if m:
+        y = int(m[3]); y += 2000 if y < 100 else 0
+        return dt.date(y, int(m[1]), int(m[2])).isoformat()
+    m = re.search(r"\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\.?\s+(\d{1,2})\b", s.upper())
+    if m:
+        return infer_year(MONTHS[m[1]], int(m[2]), today)
+    return None
+
+
+def shift_name(s):
+    s = (s or "").strip().lower()
+    return {"1st": "1st", "2nd": "2nd", "3rd": "3rd", "1": "1st", "2": "2nd", "3": "3rd"}.get(s)
+
+
+# ── Table grids (rowspan/colspan expanded, in the browser) ─────────────────────
+
+GRID_JS = """
+(root) => {
+  const out = [];
+  for (const t of root.querySelectorAll('table')) {
+    const grid = [];
+    [...t.rows].forEach((tr, r) => {
+      grid[r] = grid[r] || [];
+      let c = 0;
+      for (const cell of tr.cells) {
+        while (grid[r][c] !== undefined) c++;
+        const txt = cell.innerText.replace(/\\s+/g, ' ').trim();
+        const rs = cell.rowSpan || 1, cs = cell.colSpan || 1;
+        for (let i = 0; i < rs; i++) for (let j = 0; j < cs; j++) {
+          grid[r + i] = grid[r + i] || [];
+          grid[r + i][c + j] = txt;
+        }
+        c += cs;
+      }
+    });
+    // Nearest heading-ish text before the table (ITS puts the date there).
+    let before = '', el = t;
+    for (let k = 0; k < 6 && el && !before; k++) {
+      let p = el.previousElementSibling;
+      while (p && !before) { before = (p.innerText || '').trim(); p = p.previousElementSibling; }
+      el = el.parentElement;
+    }
+    out.push({ before: before.slice(-200), rows: grid.map(r => Array.from(r, v => v ?? '')) });
+  }
+  return out;
+}
+"""
+
+
+def parse_shift_grid(rows, today, date_hint=None):
+    """Tables with a row of 1st/2nd shift labels. The row above it holds either dates
+    (YTI: one date per pair of columns, sizes in a left column) or sizes (ITS: one date
+    for the whole table, sizes across the top)."""
+    out = []
+    head = None
+    line_carry = None
+    for i, r in enumerate(rows):
+        cells = [c.strip() for c in r]
+        joined = " ".join(c for c in cells if c)
+        if re.search(r"empty receiving", joined, re.I) and parse_date(joined, today):
+            date_hint = parse_date(joined, today)     # ITS: "Empty Receiving 11/27/2026" rows inside the table
+            head = None
+            continue
+        shifts = {j: shift_name(c) for j, c in enumerate(cells) if shift_name(c)}
+        if len(shifts) >= 2:
+            top = rows[i - 1] if i > 0 else []
+            first = min(shifts)
+            dates = {j: parse_date(top[j], today) for j in shifts if j < len(top) and top[j]}
+            if sum(1 for v in dates.values() if v) >= len(shifts) // 2:
+                head = {"mode": "dates", "cols": {j: (dates.get(j), shifts[j]) for j in shifts}, "first": first}
+            else:
+                head = {"mode": "sizes", "first": first,
+                        "cols": {j: (date_hint, shifts[j], top[j] if j < len(top) else "") for j in shifts}}
+            line_carry = None
+            continue
+        if not head:
+            continue
+        left = [c for c in cells[:head["first"]] if c and not re.fullmatch(r"\d+", c)]
+        vals = [(j, cells[j]) for j in head["cols"] if j < len(cells)]
+        if not any(v for _, v in vals):
+            continue
+        if head["mode"] == "dates":
+            if len(left) >= 2:
+                line_carry, size = left[-2], left[-1]
+            elif len(left) == 1:
+                size = left[0]
+            else:
+                continue
+            if not line_carry or not norm_size(size) or re.search(r"[a-z]{4,}", size):
+                continue
+            for j, v in vals:
+                d, sh = head["cols"][j]
+                if v and d:
+                    out.append(row(d, sh, v, line_carry, size))
+        else:
+            if not left:
+                continue
+            line = left[-1]
+            if line.lower() in ("shift", "size") or len(line) > 25:
+                continue
+            for j, v in vals:
+                d, sh, size = head["cols"][j]
+                if v:
+                    out.append(row(d, sh, v, line, size))
+    return out
+
+
+# ── Per-source parsers ────────────────────────────────────────────────────────
+
+def parse_its(page, today):
+    out, notes = [], []
+    for t in page.evaluate(GRID_JS, page.locator("body").element_handle()):
+        # The date is in a heading before the table or in "Empty Receiving <date>" rows inside it.
+        d = parse_date(t["before"], today) if "receiving" in t["before"].lower() else None
+        got = parse_shift_grid(t["rows"], today, d)
+        if any(r["date"] is None for r in got) or (not got and t["rows"]):
+            notes.append("ITS table without a date")
+        out += [r for r in got if r["date"]]
+    return out, "; ".join(notes) or None
+
+
+def parse_yti_sheet(frame, today):
+    out = []
+    for t in frame.evaluate(GRID_JS, frame.locator("body").element_handle()):
+        out += parse_shift_grid(t["rows"], today)
+    return out
+
+
+def parse_tti_gate(text, today):
+    out, day = [], None
+    sec = text[text.find("Weekly Gate Schedule"):] if "Weekly Gate Schedule" in text else text
+    for line in sec.splitlines():
+        s = line.strip()
+        m = re.match(r"^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\s*-\s*(.+)$", s)
+        if m:
+            day = parse_date(m[2], today)
+            continue
+        m = re.match(r"^(\d{4})\s*-\s*(\d{4})\s*\**\s*(.*)$", s)
+        if m and day:
+            start = int(m[1][:2])
+            sh = "1st" if 5 <= start < 15 else "2nd" if 15 <= start < 24 else "3rd"
+            out.append({**row(day, sh, m[3] or ""), "hours": f"{m[1]}-{m[2]}"})
+    return out
+
+
+def parse_yti_gate(text, today):
+    out, day = [], None
+    for line in text.splitlines():
+        s = line.strip()
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+            day = s
+            continue
+        m = re.match(r"^(1st|2nd|3rd)\s*:\s*(.+)$", s, re.I)
+        if m and day:
+            out.append(row(day, m[1].lower(), m[2]))
+    return out
+
+
+def parse_apm_pdf(pdf_bytes, today):
+    """APM's daily PDF: shipping-line names are rotated text down the left side, sizes in
+    the next column, then YES/NO/YES-D per day and shift. Uses word positions."""
+    doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    out = []
+    for pg in doc:
+        words = pg.get_text("words")   # x0, y0, x1, y1, text, block, line, word
+        cx = lambda w: (w[0] + w[2]) / 2
+        cy = lambda w: (w[1] + w[3]) / 2
+        date_ws = [w for w in words if re.fullmatch(r"\d{1,2}/\d{1,2}/\d{2,4}", w[4])]
+        shift_ws = [w for w in words if w[4] in ("1st", "2nd", "3rd")]
+        if not date_ws or not shift_ws:
+            continue
+        # each shift header belongs to the nearest date header
+        cols = []
+        for s in shift_ws:
+            d = min(date_ws, key=lambda w: abs(cx(w) - cx(s)))
+            cols.append((cx(s), parse_date(d[4], today), s[4]))
+        cols.sort()
+        x_first = min(c[0] for c in cols) - 15
+        header_y = max(w[3] for w in shift_ws)
+        vals = [w for w in words if cy(w) > header_y and cx(w) > x_first
+                and re.fullmatch(r"YES(-[DS])?|NO|N/A|TBA|CLOSED|OPEN", w[4])]
+        # size labels: words between the line-name column and the first value column
+        size_ws = [w for w in words if cy(w) > header_y and cx(w) < x_first and w[0] > 140]
+        rows_y = sorted({round(cy(w)) for w in vals})
+        # merge y's within 3pt
+        bands = []
+        for y in rows_y:
+            if bands and y - bands[-1][-1] <= 3:
+                bands[-1].append(y)
+            else:
+                bands.append([y])
+        label_ws = [w for w in words if cy(w) > header_y and w[2] < 140 and not re.search(r"=|transactions|only|YES-", w[4])]
+        size_rows = []
+        for b in bands:
+            yc = sum(b) / len(b)
+            size = " ".join(w[4] for w in sorted([w for w in size_ws if abs(cy(w) - yc) <= 3.5], key=lambda w: w[0]))
+            size_rows.append((yc, size))
+        # group into blocks: a block starts at each "20'" row
+        blocks, cur = [], []
+        for yc, size in size_rows:
+            if norm_size(size) == "20" and cur:
+                blocks.append(cur); cur = []
+            cur.append((yc, size))
+        if cur:
+            blocks.append(cur)
+        for blk in blocks:
+            y0, y1 = blk[0][0] - 4, blk[-1][0] + 4
+            lab = [w for w in label_ws if y0 <= cy(w) <= y1]
+            # rotated text reads bottom-to-top; columns left to right
+            lab.sort(key=lambda w: (round(w[0] / 6), -w[1]))
+            line_raw = " ".join(w[4] for w in lab).strip() or "?"
+            for yc, size in blk:
+                for w in vals:
+                    if abs(cy(w) - yc) <= 3.5:
+                        col = min(cols, key=lambda c: abs(c[0] - cx(w)))
+                        out.append(row(col[1], col[2], w[4], line_raw, size))
+    return out
+
+
+# ── Capture ───────────────────────────────────────────────────────────────────
+
+def accept_cookies(page):
+    for name in ("Accept All", "Allow all", "Accept all", "Accept"):
+        try:
+            page.get_by_role("button", name=name, exact=True).first.click(timeout=2500)
+            page.wait_for_timeout(1500)
+            return
+        except Exception:
+            pass
+    # APM's cookie overlay is not a real button and intercepts clicks; just drop it.
+    page.evaluate("document.getElementById('cookie-information-template-wrapper')?.remove()")
+
+
+def section(text, start, end=None):
+    i = text.find(start)
+    if i < 0:
+        return text
+    j = text.find(end, i + len(start)) if end else -1
+    return text[i:j if j > 0 else None]
+
+
+def capture(ctx, src, today):
+    """Returns dict with text, parsed, screenshot (bytes), document (bytes), document_url,
+    image (bytes), hash_basis, http_status, parse_note."""
+    page = ctx.new_page()
+    res = {"document": None, "document_url": None, "image": None, "parse_note": None, "parsed": []}
+    try:
+        resp = page.goto(src["url"], wait_until="domcontentloaded", timeout=90000)
+        res["http_status"] = resp.status if resp else None
+        if resp and resp.status == 429:
+            raise RuntimeError("HTTP 429: the terminal site is rate-limiting us; backing off for 2 hours")
+        if resp and resp.status >= 400:
+            raise RuntimeError(f"HTTP {resp.status} from the terminal site")
+        if src["terminal"] == "APM":
+            page.wait_for_timeout(6000)
+        else:
+            try:   # some pages keep a connection busy forever; idle is a nicety, not a requirement
+                page.wait_for_load_state("networkidle", timeout=20000)
+            except Exception:
+                pass
+        accept_cookies(page)
+        key = src["key"]
+
+        if key == "its_empty":
+            page.wait_for_selector("table", timeout=30000)
+            res["parsed"], res["parse_note"] = parse_its(page, today)
+            text = page.evaluate("document.body.innerText")
+            res["text"] = section(text, "Empty Receiving", "Contact Us")
+
+        elif key == "yti_empty":
+            page.wait_for_selector("iframe[src*='docs.google.com']", timeout=30000)
+            frame = next(f for f in page.frames if "docs.google.com" in f.url)
+            frame.wait_for_selector("table", timeout=30000)
+            page.wait_for_timeout(1500)
+            res["parsed"] = parse_yti_sheet(frame, today)
+            res["text"] = frame.evaluate("document.body.innerText")
+            res["document_url"] = frame.url
+
+        elif key == "apm_empty":
+            page.wait_for_selector("a[href*='daily-information']", timeout=60000)
+            href = page.eval_on_selector("a[href*='daily-information']", "a => a.href")
+            res["document_url"] = href
+            r = ctx.request.get(href, timeout=60000)
+            body = r.body()
+            if body[:4] != b"%PDF":
+                raise RuntimeError(f"APM schedule link did not return a PDF (HTTP {r.status})")
+            res["document"] = body
+            pdf = pymupdf.open(stream=body, filetype="pdf")
+            res["image"] = pdf[0].get_pixmap(dpi=130).tobytes("png")
+            res["text"] = "\n".join(p.get_text() for p in pdf)
+            res["parsed"] = parse_apm_pdf(body, today)
+
+        elif key == "tti_gate":
+            text = page.evaluate("document.body.innerText")
+            res["text"] = section(text, "Gate Schedule\n", "Contact Us\n") if "Weekly Gate Schedule" in text else text
+            res["parsed"] = parse_tti_gate(text, today)
+
+        elif key == "yti_gate":
+            text = page.evaluate("document.body.innerText")
+            res["text"] = section(text, "Today's Date", "Port of Los Angeles")
+            res["parsed"] = parse_yti_gate(text, today)
+
+        elif key == "apm_vessel":
+            try:
+                page.get_by_role("button", name="Search", exact=True).click(timeout=30000)
+                page.wait_for_timeout(12000)
+            except Exception as e:
+                res["parse_note"] = f"Search button not clicked: {str(e).splitlines()[0][:120]}"
+            if "Vessel Name" not in page.evaluate("document.body.innerText"):
+                res["parse_note"] = res["parse_note"] or "APM's vessel search returned no table (screenshot only)"
+            text = page.evaluate("document.body.innerText")
+            res["text"] = section(text, "Track & Trace", "Create an Account")
+
+        page.wait_for_timeout(800)
+        res["screenshot"] = page.screenshot(full_page=True, type="jpeg", quality=70)
+        if not res["parsed"] and src["kind"] != "vessel" and not res["parse_note"]:
+            res["parse_note"] = "page captured but no schedule rows were recognised (layout may have changed)"
+        basis = json.dumps(res["parsed"], sort_keys=True) if res["parsed"] else (res["text"] or "")
+        if src["kind"] == "vessel" and not res["parsed"]:
+            basis = "vessel-unparsed"   # no data to compare: keep one screenshot a day
+        if res["document"]:
+            basis += hashlib.sha256(res["document"]).hexdigest()
+        res["hash"] = hashlib.sha256(basis.encode()).hexdigest()
+        return res
+    finally:
+        page.close()
+
+
+def save_file(rel, data):
+    p = ROOT / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(data)
+    return rel
+
+
+def store(conn, src, res, err, trigger, started, now):
+    cur = conn.cursor()
+    ms = int((time.time() - started) * 1000)
+    cur.execute("""SELECT id, ok, content_hash, error, captured_at, last_seen_at FROM empty_captures
+                    WHERE source = %s ORDER BY captured_at DESC LIMIT 1""", (src["key"],))
+    last = cur.fetchone()
+    same_day = last and last[5].astimezone(TZ).date() == now.date()
+    if err:
+        if last and not last[1] and last[3] == err:
+            cur.execute("UPDATE empty_captures SET last_seen_at = now(), seen_count = seen_count + 1 WHERE id = %s", (last[0],))
+        else:
+            cur.execute("""INSERT INTO empty_captures (source, ok, error, trigger, page_url, duration_ms)
+                           VALUES (%s, false, %s, %s, %s, %s)""", (src["key"], err, trigger, src["url"], ms))
+        conn.commit()
+        return "error"
+    if last and last[1] and last[2] == res["hash"] and same_day:
+        cur.execute("UPDATE empty_captures SET last_seen_at = now(), seen_count = seen_count + 1 WHERE id = %s", (last[0],))
+        conn.commit()
+        return "unchanged"
+    stamp = now.strftime("%Y/%m/%d/") + src["key"] + now.strftime("-%H%M%S")
+    shot = save_file(stamp + ".jpg", res["screenshot"])
+    docp = save_file(stamp + ".pdf", res["document"]) if res.get("document") else None
+    img = save_file(stamp + "-doc.png", res["image"]) if res.get("image") else None
+    cur.execute(
+        """INSERT INTO empty_captures (source, ok, trigger, page_url, document_url, content_hash, page_text,
+                                       parsed, parse_note, screenshot_path, document_path, image_path, duration_ms)
+           VALUES (%s, true, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+        (src["key"], trigger, src["url"], res.get("document_url"), res["hash"], res.get("text"),
+         psycopg2.extras.Json(res["parsed"]), res.get("parse_note"), shot, docp, img, ms))
+    conn.commit()
+    return "changed" if last and last[1] and last[2] != res["hash"] else "new"
+
+
+def run_pass(keys=None, trigger="schedule"):
+    now = dt.datetime.now(TZ)
+    today = now.date()
+    srcs = [s for s in SOURCES if not keys or s["key"] in keys]
+    conn = psycopg2.connect(DB)
+    if trigger == "schedule":
+        # Be polite: after a 429 leave that site alone for two hours.
+        cur = conn.cursor()
+        cur.execute("""SELECT DISTINCT ON (source) source FROM empty_captures
+                        WHERE NOT ok AND error LIKE '%%HTTP 429%%' AND last_seen_at > now() - interval '2 hours'
+                          AND source = ANY(%s) ORDER BY source, captured_at DESC""", ([x["key"] for x in srcs],))
+        resting = {r[0] for r in cur.fetchall()}
+        cur.execute("""SELECT DISTINCT ON (source) source, ok FROM empty_captures ORDER BY source, captured_at DESC""")
+        latest_ok = {r[0]: r[1] for r in cur.fetchall()}
+        resting = {k for k in resting if not latest_ok.get(k, True)}
+        for k in sorted(resting):
+            log(f"{k:<11} skipped   (rate-limited recently)")
+        srcs = [x for x in srcs if x["key"] not in resting]
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(args=["--disable-dev-shm-usage"])
+            try:
+                for src in srcs:
+                    ctx = browser.new_context(viewport={"width": 1366, "height": 900}, user_agent=UA,
+                                              locale="en-US", timezone_id="America/Los_Angeles")
+                    started = time.time()
+                    res, err = None, None
+                    try:
+                        res = capture(ctx, src, today)
+                    except Exception as e:
+                        err = f"{type(e).__name__}: {str(e).splitlines()[0][:300]}"
+                    finally:
+                        ctx.close()
+                    try:
+                        outcome = store(conn, src, res, err, trigger, started, now)
+                    except Exception:
+                        conn.rollback()
+                        outcome = "store failed: " + traceback.format_exc(limit=1).strip().splitlines()[-1]
+                    log(f"{src['key']:<11} {outcome:<9} rows={len(res['parsed']) if res else 0}"
+                        f" {time.time() - started:.1f}s {err or (res or {}).get('parse_note') or ''}")
+            finally:
+                browser.close()
+    finally:
+        conn.close()
+
+
+def pending_request(conn):
+    cur = conn.cursor()
+    cur.execute("""UPDATE empty_capture_requests SET started_at = now()
+                    WHERE id = (SELECT id FROM empty_capture_requests WHERE started_at IS NULL
+                                ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id""")
+    r = cur.fetchone()
+    conn.commit()
+    return r[0] if r else None
+
+
+def loop():
+    log(f"tms-empties: every {EVERY_MIN} min between {HOURS[0]}:00 and {HOURS[1]}:59 {TZ}; captures in {ROOT}")
+    last_slot = None
+    while True:
+        try:
+            conn = psycopg2.connect(DB)
+            try:
+                req = pending_request(conn)
+                if req:
+                    log(f"manual capture #{req}")
+                    run_pass(trigger="manual")
+                    conn.cursor().execute("UPDATE empty_capture_requests SET done_at = now() WHERE id = %s", (req,))
+                    conn.commit()
+            finally:
+                conn.close()
+            now = dt.datetime.now(TZ)
+            slot = (now.date(), (now.hour * 60 + now.minute) // EVERY_MIN)
+            if HOURS[0] <= now.hour <= HOURS[1] and slot != last_slot:
+                last_slot = slot
+                run_pass()
+        except Exception:
+            log("pass failed:\n" + traceback.format_exc())
+        time.sleep(30)
+
+
+if __name__ == "__main__":
+    if "--loop" in sys.argv:
+        loop()
+    else:
+        run_pass([a for a in sys.argv[1:] if not a.startswith("--")] or None,
+                 trigger="manual" if "--manual" in sys.argv else "schedule")
