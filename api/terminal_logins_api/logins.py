@@ -31,6 +31,8 @@ SITES = [
      "terminals": ["PCT"], "note": "Its own account, separate from Pier A's."},
     {"site": "tw_piera", "label": "Pier A Forecast (Tideworks)", "url": "https://piera.tideworks.com/fc-PA/default.do",
      "terminals": ["Pier A"], "note": "Its own account, separate from PCT's."},
+    {"site": "its", "label": "ITS TMS", "url": "https://tms.itslb.com/tms2/Account/Login",
+     "terminals": ["ITS"], "note": "Behind a Cloudflare human check, which TMS can't pass on its own."},
     {"site": "fenix", "label": "Fenix Community Portal", "url": "https://portal.fenixmarineservices.com",
      "terminals": ["FMS"], "note": ""},
     {"site": "etslink", "label": "ETSLink", "url": "https://www.etslink.com",

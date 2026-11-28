@@ -80,7 +80,7 @@ SOURCES = [
     {"key": "piera_gate", "terminal": "PIERA", "kind": "gate", "login": "tw_piera",
      "url": "https://piera.tideworks.com/fc-PA/home/default.do?method=hours"},
 ]
-LOGIN_LABEL = {"tw_pct": "PCT Forecast", "tw_piera": "Pier A Forecast", "fenix": "Fenix", "etslink": "ETSLink", "piertrucker": "Pier Trucker",
+LOGIN_LABEL = {"its": "ITS TMS", "tw_pct": "PCT Forecast", "tw_piera": "Pier A Forecast", "fenix": "Fenix", "etslink": "ETSLink", "piertrucker": "Pier Trucker",
                "portsamerica": "Ports America", "emodal": "eModal"}
 
 
@@ -738,6 +738,9 @@ def capture(ctx, src, today):
         resp = page.goto(src["url"], wait_until="domcontentloaded", timeout=90000)
         res["http_status"] = resp.status if resp else None
         if resp and resp.status == 429:
+            if "moment" in page.title().lower():
+                raise RuntimeError("HTTP 429: the site's Cloudflare human check is blocking automated browsers; "
+                                   "trying again in 2 hours")
             raise RuntimeError("HTTP 429: the terminal site is rate-limiting us; backing off for 2 hours")
         if resp and resp.status >= 400:
             raise RuntimeError(f"HTTP {resp.status} from the terminal site")

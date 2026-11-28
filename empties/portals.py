@@ -131,10 +131,27 @@ def _tideworks(base):
     return sign
 
 
+def _its(page, user, pw):
+    """ITS TMS. The site sits behind a Cloudflare challenge; if it is showing, report that
+    plainly rather than trying to get round it."""
+    page.goto("https://tms.itslb.com/tms2/Account/Login", wait_until="domcontentloaded", timeout=45000)
+    for _ in range(30):
+        if page.locator("input[type=password]").count():
+            break
+        page.wait_for_timeout(500)
+    else:
+        if "moment" in page.title().lower() or page.locator("input[name=cf-turnstile-response]").count():
+            raise RuntimeError("ITS's Cloudflare human check blocks automated sign-in")
+        raise RuntimeError("ITS sign-in page did not show a password box")
+    page.locator("input[type=text]:visible, input[type=email]:visible").first.fill(user)
+    page.locator("input[type=password]:visible").first.fill(pw)
+    page.locator("button[type=submit]:visible, input[type=submit]:visible").first.click()
+
+
 TIDEWORKS = {"tw_pct": "https://pct.tideworks.com/fc-PCT/", "tw_piera": "https://piera.tideworks.com/fc-PA/"}
 
 FORMS = {"tw_pct": _tideworks(TIDEWORKS["tw_pct"]), "tw_piera": _tideworks(TIDEWORKS["tw_piera"]),
-         "piertrucker": _piertrucker, "fenix": _fenix, "etslink": _etslink,
+         "its": _its, "piertrucker": _piertrucker, "fenix": _fenix, "etslink": _etslink,
          "portsamerica": _portsamerica, "emodal": _emodal}
 
 
