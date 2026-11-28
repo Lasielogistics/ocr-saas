@@ -65,3 +65,10 @@ api/apm/docs/*.*
 api/apm/docs/bruno-format*
 api/apm/docs/postman-format*
 api/lbct/docs/*
+
+# Data and local leftovers (kept on disk, not in git)
+dispatch-docs/
+*.bak
+*.bak[0-9]*
+*.bak-*
+playwright/*.png
