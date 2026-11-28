@@ -78,8 +78,9 @@
   </div>
 
   <h6 class="mt-4 mb-1">Lookups <span class="muted-small" id="pending"></span></h6>
-  <p class="muted-small mb-2">Each lookup is one search on the terminal's EIR site. "Nothing found" usually means the date is
-    off by more than a day, or the container wasn't at APM then.</p>
+  <p class="muted-small mb-2">Each lookup is one search on the terminal's EIR site, covering 3 days either side of the date. Every ticket of ours
+    in that window is saved; other companies' tickets for a reused container are skipped. "Nothing found" usually means the
+    date is off by more than 3 days, or the container wasn't at APM then.</p>
   <div class="card shadow-sm">
     <div class="card-body p-0" style="overflow-x:auto">
       <table class="table table-sm eirs mb-0">

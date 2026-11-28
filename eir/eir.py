@@ -19,9 +19,11 @@ Idle it holds one DB connection (LISTEN eir) and uses no CPU; the browser only r
 there are searches to do. One search at a time with a pause between, so APM's site and our
 server both see very little load.
 
-APM (eirinquiry.apmterminals.com) returns one ticket per search for a +-3 day window around
-the date, and a blank page when the window holds none or several, so search dates are picked
-so the window can only hold the ticket wanted (see migration 026 / probe_dates()).
+APM (eirinquiry.apmterminals.com) searches a +-3 day window around the date given: one ticket in
+the window -> the ticket itself; several -> a pick list (interchange no., time, trucking company,
+move) where each row opens its ticket; none -> blank. So one search per request: from a list we
+open and save every ticket that is ours (trucking company) and skip other companies' (reused
+container), and any of ours saved already.
 
 Run: python eir.py            (service loop)
      python eir.py --once     (scan + work the queue once, then exit)
@@ -57,6 +59,8 @@ MAX_PER_BATCH = int(os.getenv("EIR_MAX_PER_BATCH", "40"))
 ROUTINE_CHECKS = os.getenv("EIR_ROUTINE_CHECKS", "1") != "0"
 # Our trucker code(s) on APM tickets. A ticket for anyone else is a reused container, not ours.
 OUR_TRUCKERS = {c.strip().upper() for c in os.getenv("EIR_OUR_TRUCKERS", "LLOV").split(",") if c.strip()}
+# The same company as named in APM's pick list (which shows names, not codes).
+OUR_TRUCKER_NAMES = [n.strip().upper() for n in os.getenv("EIR_OUR_TRUCKER_NAMES", "LAND AIR SEA").split(",") if n.strip()]
 
 APM_URL = "https://eirinquiry.apmterminals.com/"
 APM_LOCATION = "LSA"        # APM Terminals Los Angeles (Pier 400) on APM's EIR site
@@ -130,17 +134,16 @@ def covered(cur, container, kind, d):
     return None
 
 
-def probe_dates(kind, d):
-    t = today()
+def wanted(kind, d, move, day):
+    """Does a ticket of ours (move, arrival day) answer a request of this kind for date d?"""
+    near = abs((day - d).days) <= 3
     if kind == "out":
-        dates = [d - dt.timedelta(days=3), d - dt.timedelta(days=2)]
-    elif kind == "in":
-        dates = [d + dt.timedelta(days=3), d + dt.timedelta(days=2)]
-    elif kind == "day":
-        dates = [d + dt.timedelta(days=3)]
-    else:  # around
-        dates = [d, d - dt.timedelta(days=3), d + dt.timedelta(days=3)]
-    return dates
+        return move in OUT_MOVES and near
+    if kind == "in":
+        return move in IN_MOVES and near
+    if kind == "day":
+        return day == d
+    return near                                  # around
 
 
 # ── Sources ───────────────────────────────────────────────────────────────────
@@ -264,20 +267,47 @@ MOVES = {"LOAD OUT": "load_out", "EMPTY IN": "empty_in", "LOAD IN": "load_in", "
          "EMPTY OUT": "empty_out", "FULL OUT": "load_out"}
 
 
-def apm_search(page, container, d):
-    """Returns ('ticket', data) / ('blank', None)."""
+def apm_open(page, container, d):
+    """Search APM for a container around date d (the site covers d-3 .. d+3).
+    Returns 'ticket' (one ticket in the window, shown in full), 'list' (several: a pick list
+    with interchange no., activity time, trucking company and move) or 'blank' (none)."""
     page.goto(APM_URL, wait_until="domcontentloaded", timeout=60000)
     page.select_option("#ddlLocation", APM_LOCATION)
     page.fill("#txtArrivalDate", d.strftime("%m/%d/%Y"))
     page.fill("#txtChassisOrContainer", container)
     # The search is a full form post; APM's bot check runs first, so the result page takes
-    # ~20 s. Wait for that page to finish loading, then see whether it holds a ticket.
+    # ~20 s. Wait for that page to finish loading, then see what it holds.
     with page.expect_navigation(wait_until="load", timeout=120000):
         page.click("#btnGenerate")
     try:
-        page.wait_for_selector("#fvTicket_Label3", timeout=5000)
+        page.wait_for_selector("#fvTicket_Label3, #gvPickList", timeout=5000)
     except Exception:
-        return "blank", None
+        return "blank"
+    return "list" if page.locator("#gvPickList").count() else "ticket"
+
+
+def read_list(page):
+    rows = page.evaluate("""() => [...document.querySelectorAll('#gvPickList tr')].slice(1).map(tr => ({
+        cells: [...tr.cells].map(c => c.innerText.replace(/\\s+/g, ' ').trim()),
+        link: (tr.querySelector('a[id]') || {}).id || null }))""")
+    out = []
+    for r in rows:
+        c = r["cells"] + [""] * 5
+        try:
+            at = dt.datetime.strptime(c[1], "%m/%d/%Y %I:%M:%S %p")
+        except ValueError:
+            at = None
+        out.append({"interchange": c[0], "at": at, "trucker": c[2], "move_raw": c[3],
+                    "move": MOVES.get(c[3].upper(), "other"), "link": r["link"]})
+    return out
+
+
+def is_ours(trucker_name):
+    t = (trucker_name or "").upper()
+    return any(n in t for n in OUR_TRUCKER_NAMES)
+
+
+def read_ticket(page):
     page.wait_for_timeout(500)
     f = page.evaluate(FIELDS_JS)
     ids, lab = f["ids"], f["labels"]
@@ -310,8 +340,16 @@ def apm_search(page, container, d):
         "temp": lab.get("Temp"), "scale_wt": lab.get("Scale Wt"), "seals": lab.get("Seals"),
         "fields": {"labels": lab, "ids": ids},
     }
-    data = {k: (v.strip() if isinstance(v, str) else v) or (None if isinstance(v, str) else v) for k, v in data.items()}
-    return "ticket", data
+    return {k: (v.strip() if isinstance(v, str) else v) or (None if isinstance(v, str) else v) for k, v in data.items()}
+
+
+def saved_for(cur, container, at, interchange):
+    """Ticket id we already hold for this list row (by interchange no. or container + arrival minute)."""
+    cur.execute("""SELECT id FROM eir_tickets WHERE terminal = 'APM' AND (interchange_no = %s OR
+                   (container = %s AND arrived_at = date_trunc('minute', %s::timestamp))) LIMIT 1""",
+                (interchange, container, at))
+    r = cur.fetchone()
+    return r[0] if r else None
 
 
 def save_files(page, data, d, container):
@@ -329,13 +367,13 @@ def save_ticket(cur, data, searched):
     cols = ["ticket_no", "move_raw", "move", "container", "size", "type", "height", "chassis", "chassis_size_type",
             "line_code", "line_name", "trucker_code", "trucker_name", "arrived_at", "departed_at", "vessel", "voyage",
             "vessel_call", "port", "release_no", "genset", "driver_id", "driver_name", "temp", "scale_wt", "seals",
-            "pdf_path", "png_path", "html_path"]
+            "pdf_path", "png_path", "html_path", "interchange_no"]
     vals = [data.get(c) for c in cols]
     cur.execute(f"""
         INSERT INTO eir_tickets (tenant_id, terminal, location, {', '.join(cols)}, fields, searched_date)
         VALUES (%s, 'APM', %s, {', '.join(['%s'] * len(cols))}, %s, %s)
         ON CONFLICT (terminal, location, ticket_no) DO UPDATE SET
-            {', '.join(f'{c} = EXCLUDED.{c}' for c in cols if c != 'ticket_no')},
+            {', '.join(f'{c} = EXCLUDED.{c}' if c != 'interchange_no' else 'interchange_no = COALESCE(EXCLUDED.interchange_no, eir_tickets.interchange_no)' for c in cols if c != 'ticket_no')},
             fields = EXCLUDED.fields, fetched_at = now()
         RETURNING id, (xmax = 0)""",
                 [TENANT, APM_LOCATION, *vals, psycopg2.extras.Json(data["fields"]), searched])
@@ -343,6 +381,26 @@ def save_ticket(cur, data, searched):
 
 
 # ── Worker ────────────────────────────────────────────────────────────────────
+
+def accept_and_save(page, cur, container, kind, d, sd, data, found):
+    """Keep the ticket on screen if it is ours and for this container; note it in `found` when it
+    answers the request. Other companies' tickets (reused containers) are not kept."""
+    who = (data.get("trucker_code") or "").upper()
+    if data["container"] and data["container"] != container:
+        raise RuntimeError(f"site returned {data['container']} for {container}")
+    if OUR_TRUCKERS and who not in OUR_TRUCKERS:
+        log(f"{container}: ticket {data['ticket_no']} {data['move_raw']} is {data.get('trucker_name') or who}, not ours")
+        return False
+    save_files(page, data, sd, container)
+    tid, new = save_ticket(cur, data, sd)
+    day = (data["arrived_at"] or data["departed_at"] or dt.datetime.combine(sd, dt.time())).date()
+    hit = wanted(kind, d, data["move"], day)
+    if hit:
+        found.append(tid)
+    log(f"{container} {kind} {d}: ticket {data['ticket_no']} {data['move_raw']} {data['arrived_at']} "
+        f"({'new' if new else 'already saved'}{'' if hit else ', saved but not the move asked for'})")
+    return True
+
 
 def due_requests(conn, limit):
     cur = conn.cursor()
@@ -378,41 +436,50 @@ def work_queue(conn):
                     log(f"{container} {kind} {d}: not searching, {why}")
                     continue
                 found, err, other = [], None, None
-                for sd in probe_dates(kind, d):
-                    t0 = time.time()
-                    try:
-                        result, data = apm_search(page, container, sd)
-                    except Exception as e:
-                        result, data, err = "error", None, f"{type(e).__name__}: {str(e).splitlines()[0][:200]}"
-                    tid = None
+                sd = d                                  # one search: APM covers d-3 .. d+3
+                t0 = time.time()
+                result = "error"
+                try:
+                    result = apm_open(page, container, sd)
                     if result == "ticket":
-                        who = (data.get("trucker_code") or "").upper()
-                        if data["container"] and data["container"] != container:
-                            result, err = "error", f"site returned {data['container']} for {container}"
-                        elif OUR_TRUCKERS and who not in OUR_TRUCKERS:
-                            # Reused container: this move was another company's. Don't keep it.
-                            result = "not_ours"
-                            err = (f"ticket {data['ticket_no']} ({data['move_raw']} {data['arrived_at'] or ''}) "
-                                   f"was {data.get('trucker_name') or who or 'another trucker'}, not us")
-                            log(f"{container} {kind} {d}: {err}")
-                        else:
-                            save_files(page, data, sd, container)
-                            tid, new = save_ticket(cur, data, sd)
-                            found.append(tid)
-                            log(f"{container} {kind} {d}: ticket {data['ticket_no']} {data['move_raw']} "
-                                f"{data['arrived_at']} ({'new' if new else 'already saved'}) via {sd}")
-                    cur.execute("""INSERT INTO eir_searches (request_id, terminal, location, container, search_date, result,
-                                                             ticket_id, error, duration_ms)
-                                   VALUES (%s, 'APM', %s, %s, %s, %s, %s, %s, %s)""",
-                                (rid, APM_LOCATION, container, sd, result, tid, err if result in ("error", "not_ours") else None,
-                                 int((time.time() - t0) * 1000)))
-                    conn.commit()
-                    time.sleep(PAUSE_S)
-                    if result == "not_ours":
-                        other = err
-                        err = None
-                    if found and kind != "around":
-                        break
+                        tickets = [read_ticket(page)]
+                    elif result == "list":
+                        tickets = []                    # each of ours is opened and saved below
+                        rows = read_list(page)
+                        mine = [r for r in rows if is_ours(r["trucker"])]
+                        if len(mine) < len(rows):
+                            other = (f"{len(rows) - len(mine)} other ticket(s) in that window belong to other truckers "
+                                     f"(reused container)")
+                        for r in mine:
+                            tid = saved_for(cur, container, r["at"], r["interchange"])
+                            if tid:
+                                if r["at"] and wanted(kind, d, r["move"], r["at"].date()):
+                                    found.append(tid)
+                                continue
+                            with page.expect_navigation(wait_until="load", timeout=120000):
+                                page.click(f"#{r['link']}")
+                            page.wait_for_selector("#fvTicket_Label3", timeout=15000)
+                            data = read_ticket(page)
+                            data["interchange_no"] = r["interchange"]
+                            accept_and_save(page, cur, container, kind, d, sd, data, found)   # saved while on screen
+                            page.go_back(wait_until="load", timeout=60000)
+                            time.sleep(PAUSE_S)
+                    else:
+                        tickets = []
+                    for data in tickets:               # single-ticket page
+                        if not accept_and_save(page, cur, container, kind, d, sd, data, found):
+                            other = (f"ticket {data['ticket_no']} ({data['move_raw']} {data['arrived_at'] or ''}) "
+                                     f"was {data.get('trucker_name') or data.get('trucker_code') or 'another trucker'}")
+                except Exception as e:
+                    result, err = "error", f"{type(e).__name__}: {str(e).splitlines()[0][:200]}"
+                conn.commit()
+                cur.execute("""INSERT INTO eir_searches (request_id, terminal, location, container, search_date, result,
+                                                         ticket_id, error, duration_ms)
+                               VALUES (%s, 'APM', %s, %s, %s, %s, %s, %s, %s)""",
+                            (rid, APM_LOCATION, container, sd, result, found[0] if found else None, err,
+                             int((time.time() - t0) * 1000)))
+                conn.commit()
+                time.sleep(PAUSE_S)
                 if found:
                     cur.execute("""UPDATE eir_requests SET status = 'found', attempts = attempts + 1, ticket_ids = %s,
                                    last_error = NULL, done_at = now() WHERE id = %s""", (found, rid))
@@ -428,7 +495,7 @@ def work_queue(conn):
                     cur.execute("""UPDATE eir_requests SET status = %s, attempts = attempts + 1, last_error = %s,
                                    done_at = now() WHERE id = %s""",
                                 ("error" if err else "none",
-                                 err or other or "APM shows no single ticket for these dates", rid))
+                                 err or other or "APM shows no ticket of ours for that move around that date", rid))
                     if not err:
                         log(f"{container} {kind} {d}: nothing found")
                 conn.commit()
