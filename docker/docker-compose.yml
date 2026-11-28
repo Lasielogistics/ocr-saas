@@ -323,6 +323,13 @@ services:
       - BROKER_DATABASE_URL=postgresql://tms:tms_secret_password@tms-postgres:5432/broker_sheets
       - DOCS_DIR=/docs
       - EIR_LOOKBACK_DAYS=30
+      # Routine checks (broker/dispatch scan every 30 min + nightly sweep) are a stopgap.
+      # The intended trigger is a driver completing an APM stop in the driver app
+      # (migration 027). Once drivers do that for every APM move, set this to 0 and
+      # remove the routine checks from eir.py.
+      - EIR_ROUTINE_CHECKS=1
+      # Our trucker code on APM tickets; tickets for other companies (reused containers) are ignored.
+      - EIR_OUR_TRUCKERS=LLOV
     volumes:
       - /data/projects/tms/eir:/app
       - /data/projects/tms/dispatch-docs:/docs

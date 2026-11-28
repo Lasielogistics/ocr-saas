@@ -21,7 +21,7 @@
     .mv-other    { background:#f1f3f5; color:#495057; }
     a.act { cursor:pointer; text-decoration:none; }
     a.act:hover { text-decoration:underline; }
-    .st-found { color:#0f5132; } .st-none { color:#842029; } .st-error { color:#842029; } .st-pending { color:#6c757d; }
+    .st-found { color:#0f5132; } .st-none { color:#842029; } .st-error { color:#842029; } .st-pending { color:#6c757d; } .st-skipped { color:#6c757d; }
   </style>
 </head>
 <body>
@@ -110,8 +110,8 @@
 if (!initAuth()) throw new Error('not authed');
 
 const KIND = { around: 'any move near', out: 'pick-up on', in: 'return on', day: 'anything on' };
-const SOURCE = { broker: 'Broker sheet', dispatch: 'Dispatch', sweep: 'Nightly check', manual: 'Asked in TMS' };
-const STATUS = { found: '✓ Found', none: 'Nothing found', error: 'Problem', pending: 'Waiting' };
+const SOURCE = { broker: 'Broker sheet', dispatch: 'Dispatch', sweep: 'Nightly check', manual: 'Asked in TMS', trigger: 'Driver completed stop' };
+const STATUS = { found: '✓ Found', none: 'Nothing found', error: 'Problem', pending: 'Waiting', skipped: 'Not needed' };
 let poll = null;
 
 function esc(s) {
