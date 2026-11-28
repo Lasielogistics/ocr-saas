@@ -309,6 +309,30 @@ services:
       - postgres
     restart: unless-stopped
 
+  eir:
+    # Fetches equipment interchange receipts (gate tickets) for our containers from the
+    # terminals' EIR inquiry sites (APM first) and saves values + PDF/PNG proof.
+    # Code: /data/projects/tms/eir/eir.py. Page: ui/eir.html. Reuses the tms-empties image
+    # (Python + Playwright/Chromium); sleeps on Postgres LISTEN eir until there is work.
+    image: tms-empties
+    container_name: tms-eir
+    working_dir: /app
+    command: ["python", "-u", "eir.py"]
+    environment:
+      - DATABASE_URL=postgresql://tms:tms_secret_password@tms-postgres:5432/tms_main
+      - BROKER_DATABASE_URL=postgresql://tms:tms_secret_password@tms-postgres:5432/broker_sheets
+      - DOCS_DIR=/docs
+      - EIR_LOOKBACK_DAYS=30
+    volumes:
+      - /data/projects/tms/eir:/app
+      - /data/projects/tms/dispatch-docs:/docs
+    shm_size: "512m"
+    networks:
+      - tms-network
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
 networks:
   tms-network:
     driver: bridge

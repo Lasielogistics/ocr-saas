@@ -1,5 +1,8 @@
 """Invoice API endpoints with multi-tenant + RBAC."""
+import os
+import re
 from datetime import date
+from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -8,6 +11,8 @@ from pydantic import BaseModel
 
 from shared.auth import decode_token, get_db, require_permission, require_role
 from .pdf_gen import generate_invoice_pdf
+
+EIR_DOCS = Path(os.getenv("DISPATCH_DOCS_DIR", "/data/dispatch-docs"))
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
 
@@ -527,6 +532,43 @@ def get_invoice_events(invoice_id: str, user: dict = Depends(require_invoice_rea
     return events
 
 
+CONTAINER_IN_TEXT = re.compile(r"\b([A-Z]{4}\d{7})\b")
+EIR_MOVES = {"load_out": "Load out", "empty_in": "Empty in", "load_in": "Load in", "empty_out": "Empty out"}
+
+
+def _invoice_eirs(cur, tenant_id, container_id, inv) -> list[dict]:
+    """Every invoice carries its container's EIRs (gate tickets saved by tms-eir). The
+    container comes from the linked container record, else from the line items / notes."""
+    found = []
+    if container_id:
+        cur.execute("SELECT container_number FROM containers WHERE id = %s", (container_id,))
+        r = cur.fetchone()
+        if r and r[0]:
+            found.append(r[0])
+    text = " ".join([inv.get("notes") or ""] + [li.get("description") or "" for li in inv.get("line_items") or []])
+    found += CONTAINER_IN_TEXT.findall(text.upper())
+    containers = list(dict.fromkeys(c.strip().upper() for c in found if c and c.strip()))
+    if not containers:
+        return []
+    try:
+        cur.execute("""SELECT container, terminal, ticket_no, move, move_raw, arrived_at, departed_at, png_path
+                         FROM eir_tickets WHERE tenant_id = %s AND container = ANY(%s) AND png_path IS NOT NULL
+                        ORDER BY arrived_at""", (tenant_id, containers))
+        rows = cur.fetchall()
+    except Exception:
+        cur.connection.rollback()     # EIR tables missing: the invoice still prints
+        return []
+    out = []
+    for c, term, ticket, move, move_raw, arr, dep, png in rows:
+        path = EIR_DOCS / png
+        if path.is_file():
+            out.append({"container": c, "terminal": term, "ticket_no": ticket, "png": str(path),
+                        "move": EIR_MOVES.get(move, move_raw or ""),
+                        "arrived": arr.strftime("%m/%d/%Y %H:%M") if arr else "",
+                        "departed": dep.strftime("%m/%d/%Y %H:%M") if dep else ""})
+    return out
+
+
 @router.get("/{invoice_id}/pdf")
 def get_invoice_pdf(invoice_id: str, user: dict = Depends(require_invoice_read)):
     """Generate and return a PDF version of the invoice."""
@@ -546,6 +588,7 @@ def get_invoice_pdf(invoice_id: str, user: dict = Depends(require_invoice_read))
 
     inv = _invoice_row_to_dict(row, cur)
     inv["line_items"] = _get_line_items(conn, invoice_id)
+    inv["eirs"] = _invoice_eirs(cur, user["tenant_id"], row[5], inv)
     conn.close()
 
     pdf_bytes = generate_invoice_pdf(inv)

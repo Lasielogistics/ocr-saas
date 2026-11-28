@@ -1716,9 +1716,12 @@ function refreshAll() { loadBoard(); loadContainers(); }
       + '<h6 class="text-uppercase muted-small mb-2">Lifecycle <span class="fw-normal text-lowercase">— click a stage</span></h6>'
       + '<div id="cdStages">' + timelineHtml(r) + '</div>'
       + '<hr><h6 class="text-uppercase muted-small mb-2">Assignment</h6><dl class="kv">' + moveLine + '</dl>'
-      + '<hr><h6 class="text-uppercase muted-small mb-2">Details</h6><dl class="kv">' + details + '</dl>';
+      + '<hr><h6 class="text-uppercase muted-small mb-2">Details</h6><dl class="kv">' + details + '</dl>'
+      + '<hr><h6 class="text-uppercase muted-small mb-2">EIRs <a class="fw-normal text-lowercase" href="eir.html?container='
+      + encodeURIComponent(row.container) + '">all EIRs ↗</a></h6><div id="cdEir" class="muted-small">Loading…</div>';
 
     (bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('cDrawer'))).show();
+    eirLoadInto('cdEir', row.container);
 
     // Documents and gate detail arrive after the drawer is on screen; re-render on arrival.
     await Promise.all([loadDocs(row.container), loadInfo(row.container)]);
@@ -2003,6 +2006,61 @@ function refreshAll() { loadBoard(); loadContainers(); }
   else load();
   setInterval(load, 30000);
 })();
+</script>
+<script>
+// EIRs (gate tickets) saved by the tms-eir service, shown in the container drawer.
+// The picture opens in the document viewer; Download saves the PDF (searchable text).
+const EIR_MOVE = { load_out: 'Load out', empty_in: 'Empty in', load_in: 'Load in', empty_out: 'Empty out' };
+function eirEsc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+function eirTime(iso) {
+  if (!iso) return '';
+  const [d, t] = iso.split('T'), [y, m, dd] = d.split('-');
+  return `${+m}/${+dd}/${y.slice(2)} ${t.slice(0, 5)}`;
+}
+async function eirLoadInto(hostId, container) {
+  const host = document.getElementById(hostId);
+  if (!host) return;
+  try {
+    const d = await apiFetch('/eir/container/' + encodeURIComponent(container));
+    const pending = d.requests.filter(r => r.status === 'pending').length;
+    host.innerHTML = (d.tickets.length
+      ? '<ul class="list-unstyled mb-1">' + d.tickets.map(t =>
+          '<li class="d-flex align-items-center gap-2 py-1">'
+          + '<span class="chip st-yard">' + eirEsc(EIR_MOVE[t.move] || t.move_raw) + '</span>'
+          + '<span class="flex-grow-1">' + eirEsc(t.terminal) + ' · ' + eirEsc(eirTime(t.arrived_at)) + '–'
+          + eirEsc((t.departed_at || '').slice(11, 16)) + ' · ticket ' + eirEsc(t.ticket_no)
+          + (t.seals ? ' · seal ' + eirEsc(t.seals) : '') + '</span>'
+          + '<button class="btn btn-sm btn-outline-secondary py-0" onclick="eirView(' + t.id + ',' + eirEsc(JSON.stringify(container))
+          + ',' + eirEsc(JSON.stringify(EIR_MOVE[t.move] || t.move_raw || '')) + ')">View</button></li>').join('') + '</ul>'
+      : '<div class="mb-1">No EIR saved yet.</div>')
+      + (pending ? '<div>Looking it up at the terminal (' + pending + ' search' + (pending > 1 ? 'es' : '') + ' waiting)…</div>' : '')
+      + '<div>Missing one? <a href="eir.html?container=' + encodeURIComponent(container) + '">Get EIR</a></div>';
+  } catch (e) {
+    host.textContent = 'EIRs unavailable: ' + e.message;
+  }
+}
+async function eirBlob(id, kind) {
+  const r = await fetch(API_BASE + '/eir/tickets/' + id + '/file/' + kind, { headers: { Authorization: 'Bearer ' + getToken() } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const cd = r.headers.get('Content-Disposition') || '';
+  return { url: URL.createObjectURL(await r.blob()), name: (cd.match(/filename="?([^";]+)"?/) || [])[1] || ('eir.' + kind) };
+}
+async function eirView(id, container, label) {
+  try {
+    const [png, pdf] = await Promise.all([eirBlob(id, 'png'), eirBlob(id, 'pdf')]);
+    document.getElementById('doc-title').textContent = 'EIR · ' + container + ' · ' + label;
+    document.getElementById('doc-img').src = png.url;
+    const dl = document.getElementById('doc-download');
+    dl.href = pdf.url; dl.download = pdf.name; dl.textContent = 'Download PDF';
+    // The viewer is shared with the other documents: put the button back when it closes.
+    document.getElementById('doc-modal').addEventListener('hidden.bs.modal', () => { dl.textContent = 'Download'; }, { once: true });
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('doc-modal')).show();
+  } catch (e) {
+    alert('Could not open the EIR: ' + e.message);
+  }
+}
 </script>
 </body>
 </html>

@@ -31,6 +31,7 @@ from dispatch_api.driver_admin import router as driver_admin_router
 from suggestions_api.suggestions import router as suggestions_router
 from empties_api.empties import router as empties_router
 from terminal_logins_api.logins import router as terminal_logins_router
+from eir_api.eir import router as eir_router
 from dispatch_api.help_requests import router as help_requests_router
 from dispatch_api.driver_activity import router as driver_activity_router
 from dispatch_api.terminal_alerts import router as terminal_alerts_router
@@ -71,6 +72,7 @@ app.include_router(driver_admin_router)
 app.include_router(suggestions_router)
 app.include_router(empties_router)
 app.include_router(terminal_logins_router)
+app.include_router(eir_router)
 app.include_router(geofencing_router)
 app.include_router(supabase_containers_router)
 app.include_router(help_requests_router)
