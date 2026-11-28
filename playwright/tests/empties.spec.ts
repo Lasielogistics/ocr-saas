@@ -19,7 +19,8 @@ test('empty receiving page: grids, line filter, versions, evidence', async ({ pa
   await expect(page.locator('table.matrix')).toBeVisible({ timeout: 15000 });
   const heads = (await page.locator('table.matrix th.term').allInnerTexts()).map(t => t.split('\n')[0]);
   console.log('terminals:', heads.join(' | '));
-  expect(heads).toEqual(['APM', 'FMS', 'Everport', 'PCT', 'Pier A', 'TraPac', 'WBCT', 'YTI', 'TTI', 'LBCT', 'Matson', 'ITS']);
+  // Dispatch's order, with the terminals that have no data moved to the end.
+  expect(heads).toEqual(['APM', 'FMS', 'Everport', 'PCT', 'Pier A', 'TraPac', 'YTI', 'LBCT', 'ITS', 'WBCT', 'TTI', 'Matson']);
   console.log('lines:', (await page.locator('table.matrix tbody th.line').allInnerTexts()).join(', '));
   console.log('cells:', await page.locator('table.matrix .seg span[class^="s-"]').count());
   await expect(page.locator('#daySources')).toBeHidden();

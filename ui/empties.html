@@ -348,7 +348,10 @@ function render() {
   // With a line picked, terminals taking it (any open / dual / single cell in the sizes and
   // shifts on screen) move left; then "see note"/TBA, then closed, then not listed, then
   // not captured. Dispatch's order is kept within each group.
+  // By default, terminals with nothing for this day (not captured, or no rows) go to the end.
   const cols = [...terms];
+  const hasData = t => !!(t.src && t.src.rows.length);
+  cols.sort((a, b) => hasData(b) - hasData(a));
   if (line) {
     for (const [i, t] of cols.entries()) {
       const st = t.src ? t.sizes.flatMap(z => t.shifts.map(sh => (t.map[line + '|' + z] || {})[sh])).filter(Boolean).map(r => r.status) : null;
