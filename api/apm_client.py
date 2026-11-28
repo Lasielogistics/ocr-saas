@@ -81,7 +81,8 @@ class APMClient:
         if not self.ADMIRAL_KEY or not self.ADMIRAL_SECRET:
             raise APMApiError("ADMIRAL_CONSUMER_KEY / ADMIRAL_CLIENT_SECRET not configured")
 
-        url = f"{self.MAERSK_HOST}/oauth2/access_token"
+        # APM retired api.maersk.com/oauth2 for terminal APIs in October 2026
+        url = f"{self.APM_HOST}/customer-identity/oauth/v2/access_token"
         data = {
             "grant_type": "client_credentials",
             "client_id": self.ADMIRAL_KEY,
@@ -89,7 +90,7 @@ class APMClient:
         }
 
         with httpx.Client(timeout=30) as client:
-            response = client.post(url, data=data)
+            response = client.post(url, data=data, headers={"Consumer-Key": self.ADMIRAL_KEY})
 
         if response.status_code != 200:
             raise APMApiError(f"Maersk auth failed ({response.status_code}): {response.text}")
@@ -99,8 +100,7 @@ class APMClient:
             raise APMApiError("No access_token in Maersk response")
 
         self._forgerock_token = token
-        # Maersk tokens typically expire in 7200s (2h)
-        self._forgerock_expires_at = time.time() + 7200
+        self._forgerock_expires_at = time.time() + response.json().get("expires_in", 900)
         return token
 
     def _get_termpoint_jwt(self) -> str:

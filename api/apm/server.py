@@ -27,13 +27,13 @@ APIGEE_CONSUMER_KEY = "6hDTGeEAQIdlXMlpghyb4ETgUU7tp56m"
 APIGEE_CONSUMER_SECRET = "nrhk7tD18u4fTEDw"
 TERMPOINT_AUTH_KEY = "0CZ44ZVYfUFTqG2svDQuPEAIDSD5MPWksRA0MiB9BT0ZwhKKDH1eaRBGuQnoQN8A"
 
-MAERSK_HOST = "api.maersk.com"
 TERMPOINT_HOST = "api.apmterminals.com"
 
 
-# Both tokens are good for two hours. Logging in on every request meant a page load fired
-# several logins at once, and the terminal answers some of those with a 500.
-AUTH_TTL = 30 * 60
+# The IAM token lasts 15 minutes, so a login is reused for a bit less than that. Logging in on
+# every request meant a page load fired several logins at once, and the terminal answers some
+# of those with a 500.
+AUTH_TTL = 12 * 60
 _auth_lock = threading.Lock()
 _auth_cache = None  # (expires_at, tokens)
 
@@ -70,10 +70,12 @@ def invalidate_auth():
 
 def _login():
     iam_resp = requests.post(
-        f"https://{MAERSK_HOST}/oauth2/access_token",
+        # APM retired api.maersk.com/oauth2 for terminal APIs in October 2026
+        f"https://{TERMPOINT_HOST}/customer-identity/oauth/v2/access_token",
         headers={
             "Content-Type": "application/x-www-form-urlencoded",
             "Accept": "application/json",
+            "Consumer-Key": APIGEE_CONSUMER_KEY,
         },
         data={
             "grant_type": "client_credentials",
