@@ -55,12 +55,16 @@
     .seg span.miss { background:transparent; color:#dee2e6; }
     tr.dim th.line, tr.dim td { opacity:.25; }
     tr.hl th.line { color:#0d6efd; }
-    tr.hl td { background:#f3f8ff; }
     table.matrix tbody th.line { cursor:pointer; }
     table.matrix tbody th.line:hover { color:#0d6efd; text-decoration:underline; }
     table.matrix th.term.acc { background:#e8f5ee; box-shadow:inset 0 3px 0 #198754; }
     table.matrix th.term.noacc { color:#8a94a3; }
-    table.matrix tbody tr:hover td, table.matrix tbody tr:hover th.line { background:#f8f9fb; }
+    /* Alternating row colours (the sticky line-name cell too, so it matches when scrolled);
+       a picked line and the row under the mouse sit on top. Not-captured columns keep their stripes. */
+    table.matrix tbody tr:nth-child(even) td:not(.off),
+    table.matrix tbody tr:nth-child(even) th.line { background:#f1f4f8; }
+    table.matrix tbody tr.hl td:not(.off), table.matrix tbody tr.hl th.line { background:#e3edfc; }
+    table.matrix tbody tr:hover td:not(.off), table.matrix tbody tr:hover th.line { background:#e6eef9; }
     .late { background:#fff3cd; color:#664d03; border-radius:6px; padding:.35rem .6rem; font-size:.78rem; }
     .err  { background:#f8d7da; color:#842029; border-radius:6px; padding:.35rem .6rem; font-size:.78rem; }
     .quick td { padding:.3rem .5rem; vertical-align:middle; }
