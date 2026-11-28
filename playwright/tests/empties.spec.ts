@@ -66,7 +66,7 @@ test('empty receiving page: grids, line filter, versions, evidence', async ({ pa
   await page.fill('#vContainer', 'TEST1234567');
   await page.locator('button', { hasText: 'Show evidence' }).click();
   await expect(page.locator('#evidenceOut table tbody tr')).toHaveCount(3);
-  expect((await page.locator('#evidenceOut thead').innerText()).replace(/\s+/g, ' ')).toContain('APM FMS Everport TraPac YTI LBCT ITS');
+  expect((await page.locator('#evidenceOut thead').innerText()).replace(/\s+/g, ' ')).toContain('APM FMS Everport PCT Pier A TraPac YTI LBCT ITS');
   await expect(page.locator('#evidenceOut')).toContainText('PDF created by the terminal');
   console.log('EVIDENCE:\n' + (await page.locator('#evidenceOut table').innerText()));
   await page.screenshot({ path: 'empties-evidence.png', fullPage: true });

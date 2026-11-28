@@ -44,6 +44,21 @@ def etslink(page):
     except Exception as e:
         print("function menu err", e)
 
+def tideworks(page):
+    for label, name in (("EMPTY RECEIVING", "empty"), ("Hours", "hours")):
+        href = page.evaluate("(t) => ([...document.querySelectorAll('a')].find(a => a.innerText.trim().toUpperCase() === t.toUpperCase()) || {}).href", label)
+        print(label, "->", href)
+        if not href:
+            continue
+        page.goto(href, wait_until="domcontentloaded"); page.wait_for_timeout(3000)
+        dump(page, f"{site}-{name}")
+        grids = page.evaluate(capture.GRID_JS, page.locator("body").element_handle())
+        (OUT / f"{site}-{name}-tables.json").write_text(json.dumps(grids, indent=1))
+        print(name, "tables:", len(grids), [len(g["rows"]) for g in grids])
+        imgs = page.evaluate("() => [...document.querySelectorAll('img, iframe, embed, object')].map(e => (e.tagName + ' ' + (e.src || e.data || '')).slice(0, 150))")
+        print(name, "media:", imgs[:15])
+
+
 site = sys.argv[1]
 conn = psycopg2.connect(capture.DB)
 with sync_playwright() as p:
@@ -63,7 +78,7 @@ with sync_playwright() as p:
     ok, msg, page = portals.sign_in(ctx, site, *portals.get_login(conn, site))
     print("signin", ok, msg)
     if ok:
-        {"fenix": fenix, "etslink": etslink}[site](page)
+        {"fenix": fenix, "etslink": etslink, "tw_pct": tideworks, "tw_piera": tideworks}[site](page)
     (OUT / f"{site}-xhr.json").write_text(json.dumps(xhr, indent=1))
     print("xhr:", [(x["url"][:110], x["status"], x["len"]) for x in xhr])
     b.close()

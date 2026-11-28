@@ -122,6 +122,8 @@ def _tideworks(base):
     """Tideworks Forecast (PCT, Pier A): one account per terminal."""
     def sign(page, user, pw):
         page.goto(base + "default.do", wait_until="domcontentloaded", timeout=45000)
+        if "/home/" in page.url:   # session still good
+            return
         page.wait_for_selector("#j_username", timeout=30000)
         page.fill("#j_username", user)
         page.fill("#j_password", pw)

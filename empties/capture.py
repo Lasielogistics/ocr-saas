@@ -70,6 +70,15 @@ SOURCES = [
      "url": "https://www.etslink.com/"},
     {"key": "ets_gate", "terminal": "EVERPORT", "kind": "gate", "login": "etslink",
      "url": "https://www.etslink.com/"},
+    # SSA's Tideworks Forecast sites: an "EMPTY RECEIVING" article and an "Hours" page.
+    {"key": "pct_empty", "terminal": "PCT", "kind": "empty", "login": "tw_pct",
+     "url": "https://pct.tideworks.com/fc-PCT/home/default.do"},
+    {"key": "pct_gate", "terminal": "PCT", "kind": "gate", "login": "tw_pct",
+     "url": "https://pct.tideworks.com/fc-PCT/home/default.do?method=hours"},
+    {"key": "piera_empty", "terminal": "PIERA", "kind": "empty", "login": "tw_piera",
+     "url": "https://piera.tideworks.com/fc-PA/home/default.do"},
+    {"key": "piera_gate", "terminal": "PIERA", "kind": "gate", "login": "tw_piera",
+     "url": "https://piera.tideworks.com/fc-PA/home/default.do?method=hours"},
 ]
 LOGIN_LABEL = {"tw_pct": "PCT Forecast", "tw_piera": "Pier A Forecast", "fenix": "Fenix", "etslink": "ETSLink", "piertrucker": "Pier Trucker",
                "portsamerica": "Ports America", "emodal": "eModal"}
@@ -84,7 +93,7 @@ def log(*a):
 LINES = [  # (canonical, patterns matched against the upper-cased label)
     ("ONE", [r"^ONE\b", r"OCEAN NETWORK"]),
     ("YML", [r"\bYML\b", r"YANG\s*MING"]),
-    ("HMM", [r"\bHMM\b", r"HYUNDAI"]),
+    ("HMM", [r"\bHMM\b", r"HYUNDAI", r"^HDM$"]),
     ("ZIM", [r"\bZIM\b"]),
     ("WHL", [r"\bWHL\b", r"WAN\s*HAI"]),
     ("HLC", [r"\bHLC\b", r"\bHAP\b", r"HAPAG"]),
@@ -98,7 +107,7 @@ LINES = [  # (canonical, patterns matched against the upper-cased label)
     ("ANL", [r"^ANL$"]),            # listed separately at LBCT; APM's "CMA-CGM + USL+ ANL" stays CMA
     ("CUL", [r"^CUL$", r"CHINA UNITED"]),
     ("SML", [r"SM\s*LINE", r"\bSML\b"]),
-    ("MATSON", [r"MATSON"]),
+    ("MATSON", [r"MATSON", r"^MAT$"]),
 ]
 
 
@@ -122,6 +131,8 @@ def norm_size(raw):
              "SPECIALEQP": "SPECIAL", "SPECIAL": "SPECIAL", "SPECIALEQT": "SPECIAL",
              # Fenix
              "20RFR": "20RF", "40RFR": "40RF",
+             # Tideworks (PCT, Pier A)
+             "20DR": "20", "40DR": "40", "40DH": "40HC", "45DH": "45", "SPECIALTY": "SPECIAL",
              # TraPac
              "20SD86": "20", "40SD86": "40", "40SD96": "40HC", "45SD96": "45",
              "20RF&40RF": "RF", "20&40OPENTOP": "OT", "20&40FLATRACK": "FR",
@@ -507,6 +518,110 @@ def parse_everport(text, today, gate=None, days=7):
     return out
 
 
+DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
+
+
+def parse_tideworks_hours(text, tables, today, days=14):
+    """Forecast 'Hours': 'Monday through Friday 7:00am - 5:00pm' lines plus two holiday tables
+    ('Terminal Holidays (Terminal Closed)', 'ILWU Holidays (Terminal open upon request of
+    Shipping Lines)'). Expanded into gate rows for the next `days` days."""
+    def hhmm(h, m, ap):
+        h = int(h) % 12 + (12 if ap.lower() == "pm" else 0)
+        return f"{h:02d}{m}"
+    regular = {}   # shift -> (set of weekday idx, hours)
+    for m in re.finditer(r"(MONDAY|TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY|SUNDAY)\s+through\s+"
+                         r"(MONDAY|TUESDAY|WEDNESDAY|THURSDAY|FRIDAY|SATURDAY|SUNDAY)\s+(\d{1,2}):(\d{2})\s*(am|pm)\s*-\s*"
+                         r"(\d{1,2}):(\d{2})\s*(am|pm)", text, re.I):
+        a, b = DAYS.index(m[1].upper()), DAYS.index(m[2].upper())
+        start = hhmm(m[3], m[4], m[5])
+        sh = "1st" if int(start[:2]) < 15 else "2nd"
+        regular[sh] = (set(range(a, b + 1)), f"{start}-{hhmm(m[6], m[7], m[8])}")
+    holidays = {}   # date -> (status, text)
+    for t in tables:
+        kind = "closed" if "Terminal Closed" in t["before"] else "other" if "ILWU" in t["before"] else None
+        if not kind:
+            continue
+        for r in t["rows"]:
+            mm = re.match(r"^\s*([A-Za-z]+)\s+(\d{1,2})", r[0] if r else "")
+            if mm and mm[1][:3].upper() in MONTHS:
+                d = infer_year(MONTHS[mm[1][:3].upper()], int(mm[2]), today)
+                holidays[d] = (kind, " ".join(x for x in r if x).strip())
+    out = []
+    if not regular:
+        return out
+    for i in range(days):
+        day = today + dt.timedelta(days=i)
+        hol = holidays.get(day.isoformat())
+        for sh in ("1st", "2nd"):
+            wk, hours = regular.get(sh, (set(), None))
+            if hol and hol[0] == "closed":
+                x = row(day.isoformat(), sh, "CLOSED"); x["raw"] = "Terminal holiday: " + hol[1]
+            elif day.weekday() not in wk:
+                x = row(day.isoformat(), sh, "CLOSED"); x["raw"] = "Outside regular hours (see the Weekend Gate Program)"
+            elif hol:
+                x = row(day.isoformat(), sh, "OPEN"); x["status"] = "other"
+                x["raw"] = "ILWU holiday, open only if the lines ask: " + hol[1]
+            else:
+                x = row(day.isoformat(), sh, "OPEN"); x["hours"] = hours; x["raw"] = hours
+            out.append(x)
+    return out
+
+
+def split_lines(label):
+    """'CMA/ANL/APL' -> each line on its own row, when every part is a line code."""
+    parts = [p.strip() for p in re.split(r"[/,&+]", label) if p.strip()]
+    return parts if len(parts) > 1 and all(len(p) <= 4 for p in parts) else [label]
+
+
+def parse_tideworks_empty(text, tables, today, gate, days=7):
+    """Forecast 'EMPTY RECEIVING' article: one table SSL x 20DR/40DR/40DH/45DH/Specialty with
+    OPEN/CLOSED (PCT, for a dated week 'EMPTY RECEIVING 11/23 to 11/29') or YES/NO (Pier A,
+    undated standing table). Gate-closed shifts are shown closed."""
+    grid = next((t["rows"] for t in tables if t["rows"] and (t["rows"][0][0] or "").strip().upper() in ("SSL", "SS LINE")), None)
+    if not grid:
+        return [], "no empty receiving table on the page"
+    head = [(h or "").strip() for h in grid[0]]
+    m = re.search(r"EMPTY RECEIVING\s+(\d{1,2}/\d{1,2})\s+(?:to|-|through)\s+(\d{1,2}/\d{1,2})", text, re.I)
+    if m:
+        a = dt.date.fromisoformat(infer_year(*map(int, m[1].split("/")), today))
+        b = dt.date.fromisoformat(infer_year(*map(int, m[2].split("/")), today))
+        dates = [a + dt.timedelta(days=i) for i in range((b - a).days + 1)]
+        note = None
+    else:
+        dates = [today + dt.timedelta(days=i) for i in range(days)]
+        note = "The terminal posts a standing table with no dates; shown for the next 7 days. Lines not listed are closed."
+    gate = {(g["date"], g["shift"]): g for g in gate or []}
+    out = []
+    for r in grid[1:]:
+        label = (r[0] or "").strip()
+        if not label:
+            continue
+        for line_raw in split_lines(label):
+            for j, size_raw in enumerate(head[1:], 1):
+                if j >= len(r) or not norm_size(size_raw) in KNOWN_SIZES:
+                    continue
+                val = (r[j] or "").strip()
+                for day in dates:
+                    for sh in ("1st", "2nd"):
+                        g = gate.get((day.isoformat(), sh))
+                        if g and g["status"] == "closed":
+                            x = row(day.isoformat(), sh, "CLOSED", line_raw, size_raw)
+                            x["raw"] = f"{val} (gate closed: {g['raw']})"
+                            out.append(x)
+                            continue
+                        mm = re.fullmatch(r"(\d{2})\s*R[HF]\s+ONLY", val, re.I)
+                        if mm:   # 'Specialty: 40RH ONLY' = only 40' reefers
+                            x = row(day.isoformat(), sh, "OPEN", line_raw, mm[1] + "RF")
+                            x["raw"] = f"Specialty: {val}"
+                            out.append(x)
+                            x = row(day.isoformat(), sh, val, line_raw, size_raw)
+                            x["status"] = "other"
+                        else:
+                            x = row(day.isoformat(), sh, val, line_raw, size_raw)
+                        out.append(x)
+    return out, note
+
+
 def parse_apm_pdf(pdf_bytes, today):
     """APM's daily PDF: shipping-line names are rotated text down the left side, sizes in
     the next column, then YES/NO/YES-D per day and shift. Uses word positions."""
@@ -780,6 +895,33 @@ def capture_portal(page, src, today):
                                  "(except when the gate is closed); other lines only if the line has on-hired the box, "
                                  "except the lines it says it is not accepting.")
         res["document_url"] = frame.url.split("?")[0]
+
+    elif key in ("pct_empty", "pct_gate", "piera_empty", "piera_gate"):
+        base = src["url"].split("home/")[0]
+        hours_url = base + "home/default.do?method=hours"
+        page.goto(hours_url, wait_until="domcontentloaded", timeout=60000)
+        if page.locator("#j_username").count():
+            raise RuntimeError("Forecast signed us out")
+        page.wait_for_timeout(1000)
+        htext = page.evaluate("document.body.innerText")
+        gate = parse_tideworks_hours(htext, page.evaluate(GRID_JS, page.locator("body").element_handle()), today)
+        if key.endswith("_gate"):
+            res["parsed"] = gate
+            res["text"] = section(htext, "Regular Business Hours", "Site Requirements")
+            res["document_url"] = hours_url
+        else:
+            page.goto(base + "home/default.do", wait_until="domcontentloaded", timeout=60000)
+            href = page.evaluate("() => ([...document.querySelectorAll('a')].find(a => a.innerText.trim().toUpperCase() === 'EMPTY RECEIVING') || {}).href")
+            if not href:
+                raise RuntimeError("Forecast has no EMPTY RECEIVING article any more")
+            page.goto(href, wait_until="domcontentloaded", timeout=60000)
+            page.wait_for_timeout(1000)
+            text = page.evaluate("document.body.innerText")
+            res["parsed"], res["parse_note"] = parse_tideworks_empty(
+                text, page.evaluate(GRID_JS, page.locator("body").element_handle()), today, gate)
+            res["text"] = section(text, "EMPTY RECEIVING", "Other Articles")
+            res["document_url"] = href
+        res["screenshot"] = page.screenshot(full_page=True, type="jpeg", quality=70)
     return finish(page, src, res)
 
 

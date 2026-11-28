@@ -46,6 +46,10 @@ SOURCES = [
     {"key": "fms_gate",   "terminal": "FMS", "name": "Fenix Marine Services (Fenix portal)", "kind": "gate"},
     {"key": "ets_empty",  "terminal": "EVERPORT", "name": "Everport Terminal Services (ETSLink)", "kind": "empty"},
     {"key": "ets_gate",   "terminal": "EVERPORT", "name": "Everport Terminal Services (ETSLink)", "kind": "gate"},
+    {"key": "pct_empty",  "terminal": "PCT", "name": "Pacific Container Terminal (Forecast)", "kind": "empty"},
+    {"key": "pct_gate",   "terminal": "PCT", "name": "Pacific Container Terminal (Forecast)", "kind": "gate"},
+    {"key": "piera_empty", "terminal": "PIERA", "name": "SSA Pier A (Forecast)", "kind": "empty"},
+    {"key": "piera_gate", "terminal": "PIERA", "name": "SSA Pier A (Forecast)", "kind": "gate"},
 ]
 BY_KEY = {s["key"]: s for s in SOURCES}
 
@@ -56,10 +60,8 @@ TERMINALS = [
     {"code": "APM",     "label": "APM",     "name": "APM Terminals Pier 400",        "empty": "apm_empty"},
     {"code": "FMS",     "label": "FMS",     "name": "Fenix Marine Services",         "empty": "fms_empty", "gate": "fms_gate"},
     {"code": "EVERPORT", "label": "Everport", "name": "Everport Terminal Services",   "empty": "ets_empty", "gate": "ets_gate"},
-    {"code": "PCT",     "label": "PCT",     "name": "Pacific Container Terminal",    "empty": None,
-     "why": "Schedule is inside PCT's Tideworks Forecast site (add its login on Terminal Logins)."},
-    {"code": "PIERA",   "label": "Pier A",  "name": "SSA Pier A",                    "empty": None,
-     "why": "Schedule is inside Pier A's Tideworks Forecast site (add its login on Terminal Logins)."},
+    {"code": "PCT",     "label": "PCT",     "name": "Pacific Container Terminal",    "empty": "pct_empty", "gate": "pct_gate"},
+    {"code": "PIERA",   "label": "Pier A",  "name": "SSA Pier A",                    "empty": "piera_empty", "gate": "piera_gate"},
     {"code": "TRAPAC",  "label": "TraPac",  "name": "TraPac Los Angeles",            "empty": "trapac_empty"},
     {"code": "WBCT",    "label": "WBCT",    "name": "West Basin Container Terminal", "empty": None,
      "why": "Ports America TOS portal (login needed)."},
