@@ -54,7 +54,11 @@ SCAN_EVERY_S = int(os.getenv("EIR_SCAN_EVERY_MIN", "30")) * 60
 SWEEP_AT = os.getenv("EIR_SWEEP_AT", "23:30")          # local time, daily
 LOOKBACK_DAYS = int(os.getenv("EIR_LOOKBACK_DAYS", "30"))
 PAUSE_S = float(os.getenv("EIR_PAUSE_S", "2"))
-MAX_PER_BATCH = int(os.getenv("EIR_MAX_PER_BATCH", "40"))
+MAX_PER_BATCH = int(os.getenv("EIR_MAX_PER_BATCH", "3"))   # lookups a worker claims at a time
+# Searches run in parallel: each worker is its own process + browser and claims lookups with a
+# lease (next_try_at pushed 20 min ahead) so no two work the same one. APM's search is ~60 s of
+# waiting on their side, so workers mostly sleep.
+WORKERS = int(os.getenv("EIR_WORKERS", "1"))
 # Stopgap until the driver trigger (migration 027) covers every APM move; then set to 0 and remove.
 ROUTINE_CHECKS = os.getenv("EIR_ROUTINE_CHECKS", "1") != "0"
 # Our trucker code(s) on APM tickets. A ticket for anyone else is a reused container, not ours.
@@ -282,7 +286,11 @@ def apm_open(page, container, d):
     try:
         page.wait_for_selector("#fvTicket_Label3, #gvPickList", timeout=5000)
     except Exception:
-        return "blank"
+        # Only APM's own "no ticket" message counts as nothing found. Anything else (a bot-check
+        # page, an error page) is an error, so the lookup is retried instead of closed as "none".
+        if "No ticket was found" in (page.inner_text("body") or ""):
+            return "blank"
+        raise RuntimeError("APM returned an unexpected page (no ticket, list or 'no ticket' message)")
     return "list" if page.locator("#gvPickList").count() else "ticket"
 
 
@@ -404,12 +412,41 @@ def accept_and_save(page, cur, container, kind, d, sd, data, found):
 
 def due_requests(conn, limit):
     cur = conn.cursor()
-    cur.execute("""SELECT id, container, kind, event_date, attempts, source FROM eir_requests
-                    WHERE status = 'pending' AND next_try_at <= now() AND terminal = 'APM'
-                    ORDER BY (source = 'manual') DESC, next_try_at, id LIMIT %s""", (limit,))
-    rows = cur.fetchall()
-    conn.commit()   # end the transaction: otherwise now() stays frozen and retries never come due
+    # Claim (lease) so parallel workers never pick the same lookup; the outcome update
+    # overwrites next_try_at, and a crashed worker's lookups come back after 20 minutes.
+    cur.execute("""UPDATE eir_requests r SET next_try_at = now() + interval '20 minutes'
+                     FROM (SELECT id FROM eir_requests
+                            WHERE status = 'pending' AND next_try_at <= now() AND terminal = 'APM'
+                            ORDER BY (source = 'manual') DESC, event_date, id
+                            LIMIT %s FOR UPDATE SKIP LOCKED) due
+                    WHERE r.id = due.id
+                RETURNING r.id, r.container, r.kind, r.event_date, r.attempts, r.source""", (limit,))
+    rows = sorted(cur.fetchall(), key=lambda r: (r[5] != "manual", r[3], r[0]))
+    conn.commit()   # also ends the transaction: otherwise now() stays frozen and retries never come due
     return rows
+
+
+def any_due(conn):
+    cur = conn.cursor()
+    cur.execute("""SELECT count(*) FROM eir_requests WHERE status = 'pending' AND next_try_at <= now()
+                    AND terminal = 'APM'""")
+    n = cur.fetchone()[0]
+    conn.commit()
+    return n
+
+
+def run_workers(conn):
+    """Work the queue with up to WORKERS parallel processes (each: python eir.py --queue)."""
+    n = min(WORKERS, any_due(conn))
+    if n <= 1:
+        while work_queue(conn):
+            pass
+        return
+    import subprocess
+    log(f"{n} workers")
+    procs = [subprocess.Popen([sys.executable, "-u", __file__, "--queue"]) for _ in range(n)]
+    for pr in procs:
+        pr.wait()
 
 
 def work_queue(conn):
@@ -527,6 +564,15 @@ def loop():
             lconn = psycopg2.connect(DB)
             lconn.set_session(autocommit=True)
             lconn.cursor().execute("LISTEN eir")
+            # No workers are alive at start, so claims left by a restart are stale: release them.
+            # (A claim is a future next_try_at on a lookup not tried yet; retries have attempts > 0.)
+            c0 = conn.cursor()
+            c0.execute("""UPDATE eir_requests SET next_try_at = now() WHERE status = 'pending' AND attempts = 0
+                           AND next_try_at > now() AND next_try_at <= now() + interval '20 minutes'
+                           AND source <> 'trigger'""")
+            if c0.rowcount:
+                log(f"released {c0.rowcount} lookups claimed before the restart")
+            conn.commit()
             while True:
                 now = dt.datetime.now(TZ)
                 if ROUTINE_CHECKS and time.time() - last_scan >= SCAN_EVERY_S:
@@ -536,8 +582,7 @@ def loop():
                     n = nightly_sweep(conn)
                     log(f"nightly sweep: {n} containers to check at APM today")
                     last_sweep_day = now.date()
-                while work_queue(conn):
-                    pass
+                run_workers(conn)
                 # Sleep until a NOTIFY, the next scan, or a retry comes due (max 5 min).
                 if select.select([lconn], [], [], 300) != ([], [], []):
                     lconn.poll()

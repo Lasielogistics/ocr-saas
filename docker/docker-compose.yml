@@ -330,6 +330,8 @@ services:
       - EIR_ROUTINE_CHECKS=1
       # Our trucker code on APM tickets; tickets for other companies (reused containers) are ignored.
       - EIR_OUR_TRUCKERS=LLOV
+      # Parallel searches (each its own browser process; APM's search is ~60 s of waiting).
+      - EIR_WORKERS=16
     volumes:
       - /data/projects/tms/eir:/app
       - /data/projects/tms/dispatch-docs:/docs
