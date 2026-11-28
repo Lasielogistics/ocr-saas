@@ -16,7 +16,10 @@
 <div class="content">
   <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <h2 class="mb-0">Broker Sheet</h2>
-    <small class="text-muted" id="brokerSynced"></small>
+    <div class="d-flex align-items-center gap-2">
+      <small class="text-muted" id="brokerSynced"></small>
+      <button class="btn btn-sm btn-primary" id="syncBtn" type="button">Sync now</button>
+    </div>
   </div>
   <div class="card mb-3" style="border-radius:12px;">
     <div class="card-body">
@@ -38,7 +41,7 @@ if (!initAuth()) throw new Error('not authed');
 </script>
 <script>
 (function () {
-  let tabs = [], selectedGid = null;
+  let tabs = [], selectedGid = null, syncReq = null, syncPoll = null;
   function esc(v) {
     return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
       return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];
@@ -47,6 +50,17 @@ if (!initAuth()) throw new Error('not authed');
   function updateStatus() {
     const t = tabs.find(function (x) { return x.gid === selectedGid; });
     const el = document.getElementById("brokerSynced");
+    const btn = document.getElementById("syncBtn");
+    const waiting = syncReq && !syncReq.done_at;
+    btn.disabled = !!waiting;
+    btn.innerHTML = waiting ? '<span class="spinner-border spinner-border-sm me-1"></span>Syncing…' : "Sync now";
+    if (waiting) {
+      el.textContent = syncReq.started_at ? "reading the Google sheet…" : "waiting for the server (starts within a minute)…";
+      return;
+    }
+    if (syncReq && syncReq.done_at && syncReq.ok === false && Date.now() - new Date(syncReq.done_at) < 120000) {
+      el.innerHTML = '<span class="text-danger">sync failed: ' + esc(syncReq.message) + '</span>'; return;
+    }
     if (!t) { el.textContent = ""; return; }
     if (t.last_error) { el.innerHTML = '<span class="text-danger">sync error: ' + esc(t.last_error) + '</span>'; }
     else if (t.last_success) { el.textContent = "last synced " + new Date(t.last_success).toLocaleString(); }
@@ -68,6 +82,8 @@ if (!initAuth()) throw new Error('not authed');
     try {
       const data = await apiFetch("/dispatch/broker-sheets");
       tabs = data.tabs || [];
+      syncReq = data.sync_request || null;
+      watchSync();
       const bar = document.getElementById("brokerTabs");
       const thead = document.querySelector("#brokerTable thead");
       const tbody = document.querySelector("#brokerTable tbody");
@@ -93,6 +109,22 @@ if (!initAuth()) throw new Error('not authed');
       await loadRows(selectedGid);
     } catch (e) { console.error("broker tabs", e); }
   }
+  // "Sync now": the server checks for requests every minute and syncs straight away.
+  function watchSync() {
+    const waiting = syncReq && !syncReq.done_at;
+    if (waiting && !syncPoll) syncPoll = setInterval(loadBroker, 4000);
+    if (!waiting && syncPoll) { clearInterval(syncPoll); syncPoll = null; }
+  }
+  document.getElementById("syncBtn").onclick = async function () {
+    try {
+      const data = await apiFetch("/dispatch/broker-sheets/sync", { method: "POST" });
+      syncReq = data.sync_request;
+      updateStatus();
+      watchSync();
+    } catch (e) {
+      document.getElementById("brokerSynced").innerHTML = '<span class="text-danger">' + esc(e.message) + '</span>';
+    }
+  };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", loadBroker);
   else loadBroker();
   setInterval(loadBroker, 30000);

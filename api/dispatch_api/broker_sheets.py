@@ -11,7 +11,7 @@ import os
 import psycopg2
 from fastapi import APIRouter, Depends, HTTPException
 
-from dispatch_api.dispatch import require_dispatch_read
+from dispatch_api.dispatch import require_dispatch_read, require_dispatch_write
 from shared.auth import DATABASE_URL
 
 router = APIRouter(tags=["broker-sheets"])
@@ -42,9 +42,10 @@ def list_tabs(user: dict = Depends(require_dispatch_read)):
             """
         )
         rows = cur.fetchall()
+        req = _latest_request(cur)
     finally:
         conn.close()
-    return {"tabs": [
+    return {"sync_request": req, "tabs": [
         {
             "gid": r[0], "title": r[1], "sheet_index": r[2],
             "headers": r[3], "row_count": r[4],
@@ -54,6 +55,36 @@ def list_tabs(user: dict = Depends(require_dispatch_read)):
         }
         for r in rows
     ]}
+
+
+def _latest_request(cur):
+    """Most recent 'Sync now' request (table sync_requests, see broker-sync/schema.sql)."""
+    cur.execute("""SELECT id, requested_at, requested_by, started_at, done_at, ok, message
+                     FROM sync_requests ORDER BY id DESC LIMIT 1""")
+    r = cur.fetchone()
+    if not r:
+        return None
+    iso = lambda v: v.isoformat() if v else None
+    return {"id": r[0], "requested_at": iso(r[1]), "requested_by": r[2], "started_at": iso(r[3]),
+            "done_at": iso(r[4]), "ok": r[5], "message": r[6]}
+
+
+@router.post("/dispatch/broker-sheets/sync")
+def request_sync(user: dict = Depends(require_dispatch_write)):
+    """Ask for a sync now. The server's every-minute job (broker-sync/sync.py --requests)
+    picks it up; a request already waiting is reused rather than queuing another."""
+    conn = _mirror_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT id FROM sync_requests WHERE done_at IS NULL ORDER BY id DESC LIMIT 1")
+        if not cur.fetchone():
+            cur.execute("INSERT INTO sync_requests (requested_by) VALUES (%s)",
+                        (user.get("full_name") or user.get("email") or user.get("sub"),))
+            conn.commit()
+        req = _latest_request(cur)
+    finally:
+        conn.close()
+    return {"sync_request": req}
 
 
 @router.get("/dispatch/broker-sheets/{gid}/rows")
