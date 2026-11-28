@@ -34,6 +34,9 @@ LOAD_TABS = {
     "Daily report": "CONTAINER",
     "Completed": "CONTAINER",
 }
+# Header spellings accepted for the key column (letters only, upper-cased).
+KEY_ALIASES = {"CONTAINER": "CONTAINER", "CONTAINERS": "CONTAINER", "CONTAINERNO": "CONTAINER",
+               "CONTAINERNUMBER": "CONTAINER", "CNTR": "CONTAINER", "CNTRNO": "CONTAINER"}
 
 
 def load_config() -> dict:
@@ -82,6 +85,14 @@ def read_tabs(cfg: dict) -> list[dict]:
             continue
         values = ws.get_all_values()
         headers = uniquify(values[0]) if values else []
+        key = LOAD_TABS.get(ws.title)
+        if key:
+            # The broker renames headers now and then ("CONTAINER" -> "Containers"); TMS
+            # looks rows up by "CONTAINER", so map the variants back to that name.
+            idx = next((i for i, h in enumerate(headers) if KEY_ALIASES.get(re.sub(r"[^A-Z]", "", h.upper())) == key), None)
+            if idx is None:
+                raise RuntimeError(f"'{ws.title}' tab has no {key} column any more (headers: {', '.join(headers[:8])})")
+            headers[idx] = key
         rows = []
         for values_row in values[1:]:
             if not any((c or "").strip() for c in values_row):
@@ -89,7 +100,6 @@ def read_tabs(cfg: dict) -> list[dict]:
             data = {headers[j]: (values_row[j] if j < len(values_row) else "")
                     for j in range(len(headers))}
             rows.append(data)
-        key = LOAD_TABS.get(ws.title)
         if key:
             # Keep only real load rows; this excludes embedded notes/credentials.
             rows = [d for d in rows if CONTAINER_RE.match((d.get(key) or "").strip())]
