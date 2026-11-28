@@ -17,6 +17,10 @@ upstream apm_api {
     server tms-apm-api:8040;
 }
 
+upstream its_api {
+    server tms-its-api:8041;
+}
+
 server {
     listen 80;
     server_name localhost;
@@ -55,6 +59,14 @@ server {
 
     location /apm/ {
         proxy_pass http://apm_api/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_buffering off;
+        proxy_cache off;
+    }
+
+    location /its/ {
+        proxy_pass http://its_api/;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_buffering off;
