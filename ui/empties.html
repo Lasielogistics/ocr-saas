@@ -105,6 +105,7 @@
   <ul class="nav nav-tabs mb-3">
     <li class="nav-item"><a class="nav-link active" href="#" data-tab="day" onclick="showTab('day');return false;">By terminal</a></li>
     <li class="nav-item"><a class="nav-link" href="#" data-tab="evidence" onclick="showTab('evidence');return false;">Dispute evidence</a></li>
+    <li class="nav-item"><a class="nav-link" href="#" data-tab="sources" onclick="showTab('sources');return false;">Sources</a></li>
   </ul>
 
   <!-- By terminal -->
@@ -115,7 +116,11 @@
       <span class="ms-2">Dual = you must bring an empty in and take a load out in the same visit.</span>
     </div>
     <div id="dayCards"></div>
-    <h6 class="mt-4 mb-2">Sources for this day</h6>
+  </div>
+
+  <!-- Sources: where each column comes from, with proof, versions and problems -->
+  <div id="tab-sources" style="display:none;">
+    <h6 class="mb-2" id="daySourcesTitle">Sources for this day</h6>
     <div id="daySources"></div>
   </div>
 
@@ -417,8 +422,10 @@ function render() {
     + '<div class="muted-small mt-1">' + (line ? '<b>' + esc(lineLabel(line)) + ':</b> terminals taking it (green) are moved to the left; click the line again to put them back. '
         : 'Click a steamship line to move the terminals taking it to the left. ')
     + 'Each cell shows the shifts (1, 2, 3) coloured by status; hover a cell for the terminal\'s exact wording. '
-    + 'A dot means the terminal doesn\'t list that line. Striped columns are terminals we can\'t capture yet.</div>';
+    + 'A dot means the terminal doesn\'t list that line. Striped columns are terminals we can\'t capture yet. '
+    + 'Screenshots, versions and problems for each terminal are on the <a href="#" onclick="showTab(\'sources\');return false;">Sources</a> tab.</div>';
   document.getElementById('dayCards').innerHTML = h;
+  document.getElementById('daySourcesTitle').textContent = 'Sources for ' + fmtDay(day);
   renderSources(terms, day);
 }
 
@@ -589,6 +596,7 @@ function showTab(t) {
   document.querySelectorAll('.nav-tabs .nav-link').forEach(a => a.classList.toggle('active', a.dataset.tab === t));
   document.getElementById('tab-day').style.display = t === 'day' ? '' : 'none';
   document.getElementById('tab-evidence').style.display = t === 'evidence' ? '' : 'none';
+  document.getElementById('tab-sources').style.display = t === 'sources' ? '' : 'none';
 }
 
 (function () {

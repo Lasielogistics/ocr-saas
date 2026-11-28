@@ -22,7 +22,7 @@ test('empty receiving page: grids, line filter, versions, evidence', async ({ pa
   expect(heads).toEqual(['APM', 'FMS', 'Everport', 'PCT', 'Pier A', 'TraPac', 'WBCT', 'YTI', 'TTI', 'LBCT', 'Matson', 'ITS']);
   console.log('lines:', (await page.locator('table.matrix tbody th.line').allInnerTexts()).join(', '));
   console.log('cells:', await page.locator('table.matrix .seg span[class^="s-"]').count());
-  await expect(page.locator('#daySources')).toContainText('PDF created by the terminal');
+  await expect(page.locator('#daySources')).toBeHidden();
   await page.screenshot({ path: 'empties-day.png', fullPage: true });
 
   // Click a line: terminals taking it move to the left (green), click again to restore.
@@ -46,6 +46,13 @@ test('empty receiving page: grids, line filter, versions, evidence', async ({ pa
   console.log('ONE 1st:', (await page.locator('table.matrix tr.hl').innerText()).replace(/\s+/g, ' '));
   await page.screenshot({ path: 'empties-hmm.png' });
   await page.selectOption('#eShift', '');
+
+  // Sources tab: proof for each column.
+  await page.locator('[data-tab="sources"]').click();
+  await expect(page.locator('#dayCards')).toBeHidden();
+  await expect(page.locator('#daySourcesTitle')).toContainText('Sources for');
+  await expect(page.locator('#daySources')).toContainText('PDF created by the terminal');
+  await page.screenshot({ path: 'empties-sources.png', fullPage: true });
 
   // Versions modal.
   await page.locator('a', { hasText: 'All versions' }).first().click();
