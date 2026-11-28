@@ -191,6 +191,7 @@ services:
       - /data/projects/tms/chat:/chat
       - /data/logs:/logs
       - /mnt/qnap-tms/exports:/exports
+      - /data/projects/tms/dispatch-docs:/data/dispatch-docs
       - /var/run/docker.sock:/var/run/docker.sock
       - /proc:/host/proc:ro
     environment:
@@ -205,6 +206,9 @@ services:
       - APIGEE_CONSUMER_SECRET=${APIGEE_CONSUMER_SECRET}
       - MAERSK_HOST=${MAERSK_HOST}
       - APM_HOST=${APM_HOST}
+      - SUPABASE_JWT_SECRET=${SUPABASE_JWT_SECRET}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY:-}
+      - DRIVER_INVITE_REDIRECT=${DRIVER_INVITE_REDIRECT:-}
       - TERMINAL_LOGINS_KEY=${TERMINAL_LOGINS_KEY:-}
     extra_hosts:
       - "lemonade-server.ai:host-gateway"

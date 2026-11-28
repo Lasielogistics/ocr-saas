@@ -49,6 +49,9 @@ class DriverCreate(BaseModel):
     pay_rate: float = 0
     notes: Optional[str] = None
     is_active: bool = True
+    driver_code: Optional[str] = None     # short ID shown on cards + map tags
+    license_plate: Optional[str] = None
+    photo_url: Optional[str] = None
 
 class DriverUpdate(BaseModel):
     name: Optional[str] = None
@@ -58,6 +61,9 @@ class DriverUpdate(BaseModel):
     pay_rate: Optional[float] = None
     notes: Optional[str] = None
     is_active: Optional[bool] = None
+    driver_code: Optional[str] = None
+    license_plate: Optional[str] = None
+    photo_url: Optional[str] = None
 
 class LoadCreate(BaseModel):
     driver_id: str
@@ -89,11 +95,22 @@ def _audit(conn, tenant_id: str, user_id: str, action: str, resource: str, resou
 
 
 def _driver_dict(r) -> dict:
-    return {
+    d = {
         "id": str(r[0]), "name": r[1], "phone": r[2], "email": r[3],
         "pay_type": r[4], "pay_rate": float(r[5]), "is_active": r[6],
         "notes": r[7], "created_at": str(r[8]),
     }
+    # Profile columns (migration 004) — appended so older SELECTs keep working.
+    if len(r) > 9:
+        d.update({
+            "driver_code": r[9], "license_plate": r[10], "photo_url": r[11],
+            "supabase_invited_at": str(r[12]) if r[12] else None,
+        })
+    return d
+
+
+DRIVER_COLS = ("id, name, phone, email, pay_type, pay_rate, is_active, notes, created_at, "
+               "driver_code, license_plate, photo_url, supabase_invited_at")
 
 
 def compute_pay(pay_type: str, pay_rate: float, gross_amount: Optional[float]) -> float:
@@ -109,10 +126,7 @@ def list_drivers(is_active: Optional[bool] = None, q: Optional[str] = None,
                  user: dict = Depends(require_drivers_read)):
     conn = get_db()
     cur = conn.cursor()
-    query = """
-        SELECT id, name, phone, email, pay_type, pay_rate, is_active, notes, created_at
-        FROM drivers WHERE tenant_id = %s
-    """
+    query = f"SELECT {DRIVER_COLS} FROM drivers WHERE tenant_id = %s"
     params = [user["tenant_id"]]
     if is_active is not None:
         query += " AND is_active = %s"
@@ -141,12 +155,14 @@ def create_driver(data: DriverCreate, user: dict = Depends(require_drivers_write
     if cur.fetchone():
         conn.close()
         raise HTTPException(status_code=409, detail="A driver with that name already exists")
-    cur.execute("""
-        INSERT INTO drivers (tenant_id, name, phone, email, pay_type, pay_rate, notes, is_active)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
-        RETURNING id, name, phone, email, pay_type, pay_rate, is_active, notes, created_at
+    cur.execute(f"""
+        INSERT INTO drivers (tenant_id, name, phone, email, pay_type, pay_rate, notes, is_active,
+                             driver_code, license_plate, photo_url)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        RETURNING {DRIVER_COLS}
     """, (user["tenant_id"], data.name, data.phone, data.email, data.pay_type,
-          data.pay_rate, data.notes, data.is_active))
+          data.pay_rate, data.notes, data.is_active,
+          (data.driver_code or None), (data.license_plate or None), (data.photo_url or None)))
     row = cur.fetchone()
     _audit(conn, user["tenant_id"], user["sub"], "create_driver", "drivers", str(row[0]))
     conn.commit()
@@ -166,9 +182,14 @@ def update_driver(driver_id: str, data: DriverUpdate, user: dict = Depends(requi
         raise HTTPException(status_code=404, detail="Driver not found")
 
     fields, params = [], []
-    for col in ("name", "phone", "email", "pay_type", "pay_rate", "notes", "is_active"):
+    for col in ("name", "phone", "email", "pay_type", "pay_rate", "notes", "is_active",
+                "driver_code", "license_plate", "photo_url"):
         val = getattr(data, col)
         if val is not None:
+            # Blanking a profile field in the UI sends "" — store NULL so the unique
+            # index on driver_code doesn't trip over multiple empty strings.
+            if col in ("driver_code", "license_plate", "photo_url") and val == "":
+                val = None
             fields.append(f"{col} = %s"); params.append(val)
     if fields:
         params.append(driver_id)
@@ -176,10 +197,7 @@ def update_driver(driver_id: str, data: DriverUpdate, user: dict = Depends(requi
         _audit(conn, user["tenant_id"], user["sub"], "update_driver", "drivers", driver_id)
         conn.commit()
 
-    cur.execute("""
-        SELECT id, name, phone, email, pay_type, pay_rate, is_active, notes, created_at
-        FROM drivers WHERE id = %s
-    """, (driver_id,))
+    cur.execute(f"SELECT {DRIVER_COLS} FROM drivers WHERE id = %s", (driver_id,))
     result = _driver_dict(cur.fetchone())
     conn.close()
     return result
