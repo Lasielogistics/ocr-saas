@@ -1,0 +1,14 @@
+[Unit]
+Description=TMS broker-sheet sync (every 15 min + Sync now via Postgres NOTIFY)
+After=network-online.target
+
+[Service]
+WorkingDirectory=/data/projects/broker-sync
+ExecStart=/data/projects/broker-sync/.venv/bin/python -u /data/projects/broker-sync/daemon.py
+Restart=always
+RestartSec=30
+Nice=10
+MemoryMax=300M
+
+[Install]
+WantedBy=default.target
