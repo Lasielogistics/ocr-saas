@@ -10,7 +10,15 @@ upstream ocr_api {
 }
 
 upstream tms_api {
-    server tms-api:9001;
+    server tms-api:9000;
+}
+
+upstream apm_api {
+    server tms-apm-api:8040;
+}
+
+upstream its_api {
+    server tms-its-api:8041;
 }
 
 server {
@@ -21,6 +29,11 @@ server {
 
     location / {
         try_files $uri $uri/ /index.html;
+    }
+
+    location ~* \.(?:html|js)$ {
+        try_files $uri /index.html;
+        add_header Cache-Control "no-cache, must-revalidate";
     }
 
     location /api/v1/ {
@@ -39,6 +52,22 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection 'upgrade';
+        proxy_set_header Host $host;
+        proxy_buffering off;
+        proxy_cache off;
+    }
+
+    location /apm/ {
+        proxy_pass http://apm_api/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_buffering off;
+        proxy_cache off;
+    }
+
+    location /its/ {
+        proxy_pass http://its_api/;
+        proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_buffering off;
         proxy_cache off;

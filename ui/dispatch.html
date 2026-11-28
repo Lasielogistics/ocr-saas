@@ -1,0 +1,2008 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Dispatch — LASIE TMS</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <style>
+    body { margin:0; font-family:'Segoe UI',sans-serif; background:#f9f9fb; }
+    .content { padding:1.5rem 2rem; }
+    .move-card { border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,0.05); background:#fff; margin-bottom:1rem; }
+    .move-card .card-header { background:#fff; border-bottom:1px solid #eee; border-radius:12px 12px 0 0; }
+    .stop-row { display:flex; align-items:center; gap:.75rem; padding:.5rem 0; border-bottom:1px dashed #eee; }
+    .stop-row:last-child { border-bottom:none; }
+    .stop-seq { width:26px; height:26px; border-radius:50%; background:#e9ecef; color:#495057;
+                display:flex; align-items:center; justify-content:center; font-size:.8rem; font-weight:600; flex-shrink:0; }
+    .stop-done .stop-seq { background:#198754; color:#fff; }
+    .status-pending  { background:#e9ecef; color:#495057; }
+    .status-en_route { background:#cfe2ff; color:#084298; }
+    .status-arrived  { background:#fff3cd; color:#664d03; }
+    .status-done     { background:#d1e7dd; color:#0f5132; }
+    .status-skipped  { background:#212529; color:#fff; }
+    .status-chip { font-size:.75rem; padding:.25rem .6rem; border-radius:999px; font-weight:600; white-space:nowrap; }
+    .doc-badge { cursor:pointer; }
+    .driver-group h5 { margin:1.25rem 0 .5rem; color:#1e2a38; }
+    #stops-editor td { vertical-align:middle; }
+    #stops-editor input, #stops-editor select { font-size:.85rem; }
+    .muted-small { font-size:.8rem; color:#6c757d; }
+
+    /* ── Container board ─────────────────────────────────────────── */
+    .kpi-strip { display:flex; flex-wrap:wrap; gap:.5rem; }
+    .kpi { border:1px solid #e6e6ef; background:#fff; border-radius:10px; padding:.45rem .8rem;
+           cursor:pointer; min-width:104px; transition:border-color .12s, box-shadow .12s; }
+    .kpi:hover { border-color:#adb5bd; box-shadow:0 2px 6px rgba(0,0,0,.06); }
+    .kpi.active { border-color:#0d6efd; box-shadow:0 0 0 2px rgba(13,110,253,.15); }
+    .kpi .kpi-n { font-size:1.35rem; font-weight:700; line-height:1.1; color:#1e2a38; }
+    .kpi .kpi-l { font-size:.72rem; color:#6c757d; text-transform:uppercase; letter-spacing:.02em; }
+    .kpi.warn .kpi-n { color:#b02a37; }
+
+    #cTable { font-size:.875rem; }
+    #cTable thead th { font-size:.72rem; text-transform:uppercase; letter-spacing:.02em;
+                       color:#6c757d; font-weight:600; border-bottom:2px solid #e9ecef; white-space:nowrap; }
+    #cTable tbody tr { cursor:pointer; }
+    #cTable tbody tr:hover { background:#f1f5ff !important; }
+    #cTable td { vertical-align:middle; }
+    .c-num { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-weight:600; letter-spacing:.01em; }
+
+    .chip { font-size:.72rem; padding:.2rem .55rem; border-radius:999px; font-weight:600;
+            white-space:nowrap; display:inline-block; }
+    .st-vessel     { background:#e7f1ff; color:#0a58ca; }
+    .st-port       { background:#fff3cd; color:#664d03; }
+    .st-yard       { background:#e2e3ff; color:#3d2fa8; }
+    .st-loaded     { background:#d1e7dd; color:#0f5132; }
+    .st-empty      { background:#ffe5d0; color:#8a3d00; }
+    .st-returned   { background:#e9ecef; color:#495057; }
+    .st-terminated { background:#212529; color:#fff; }
+    .st-unknown    { background:#f8d7da; color:#842029; }
+
+    .lfd-over { background:#f8d7da; color:#842029; }
+    .lfd-soon { background:#fff3cd; color:#664d03; }
+    .lfd-ok   { background:#e9ecef; color:#495057; }
+    .lfd-none { background:transparent; color:#adb5bd; font-weight:500; }
+
+    .appt-set   { background:#d1e7dd; color:#0f5132; }
+    .appt-none  { background:#fff3cd; color:#664d03; }
+    .appt-na    { color:#ced4da; }
+    .hold-badge { background:#dc3545; color:#fff; }
+
+    .na-cell { white-space:nowrap; }
+    .na-text { font-size:.82rem; color:#343a40; }
+
+    /* ── Drawer ──────────────────────────────────────────────────── */
+    .tl { list-style:none; margin:0; padding:0; }
+    .tl li { display:flex; gap:.7rem; padding:.35rem 0; align-items:flex-start; }
+    .tl .dot { width:12px; height:12px; border-radius:50%; flex-shrink:0; margin-top:.28rem;
+               border:2px solid #ced4da; background:#fff; }
+    .tl li.done .dot { background:#198754; border-color:#198754; }
+    .tl li.sched .dot { border-color:#0d6efd; background:#cfe2ff; }
+    .tl .tl-l { font-size:.85rem; color:#1e2a38; }
+    .tl li.pending .tl-l { color:#adb5bd; }
+    .tl .tl-d { font-size:.78rem; color:#6c757d; }
+    .tl .stage-head { display:flex; justify-content:space-between; align-items:center; gap:.5rem;
+                      cursor:pointer; border-radius:6px; padding:.15rem .35rem; margin:-.15rem -.35rem;
+                      user-select:none; }
+    .tl .stage-head:hover { background:#f1f5ff; }
+    .tl li.open > div > .stage-head { font-weight:600; }
+    .tl .stage-caret { color:#adb5bd; font-size:.75rem; }
+    .stage-panel { margin:.5rem 0 .25rem; padding:.6rem .7rem; background:#f8f9fc;
+                   border:1px solid #e9ecef; border-radius:8px; }
+    .stage-panel hr { border-color:#e3e6ef; }
+    .stop-block { border:1px solid #e9ecef; border-radius:8px; padding:.45rem .6rem;
+                  margin-bottom:.4rem; background:#fff; }
+    .stop-head { display:flex; justify-content:space-between; align-items:center; gap:.5rem;
+                 cursor:pointer; font-size:.85rem; }
+    .stop-head:hover { color:#0d6efd; }
+    .stop-seq-sm { display:inline-flex; align-items:center; justify-content:center;
+                   width:18px; height:18px; border-radius:50%; background:#e9ecef;
+                   font-size:.7rem; font-weight:600; }
+    .stop-detail { margin-top:.5rem; padding-top:.5rem; border-top:1px dashed #e3e6ef; }
+    .kv { display:grid; grid-template-columns:auto 1fr; gap:.3rem .9rem; font-size:.85rem; }
+    .kv dt { color:#6c757d; font-weight:500; white-space:nowrap; }
+    .kv dd { margin:0; color:#1e2a38; }
+    .collapse-toggle { background:none; border:none; color:#6c757d; font-size:.85rem; padding:0; }
+    .collapse-toggle:hover { color:#0d6efd; }
+    .driver-tag { background:#1e2a38; color:#fff; border:none; border-radius:6px;
+                  padding:.3rem .5rem; font-size:.72rem; line-height:1.25; box-shadow:0 2px 6px rgba(0,0,0,.25); }
+    .driver-tag::before { border-right-color:#1e2a38 !important; }
+    .driver-tag .t-id { color:#8ecdf7; font-weight:700; }
+    .driver-tag .t-plate { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:#cbd5e1; }
+
+    /* ── Driver help requests ───────────────────────────────────── */
+    #helpBanner { position:sticky; top:0; z-index:1030; }
+    .help-alert { background:#dc3545; color:#fff; border-radius:10px; padding:.6rem .9rem;
+                  box-shadow:0 3px 12px rgba(220,53,69,.35); }
+    .help-alert a, .help-alert .btn-link { color:#fff; }
+    .help-pulse { animation:helpPulse 1.6s ease-in-out infinite; }
+    @keyframes helpPulse { 0%,100% { box-shadow:0 3px 12px rgba(220,53,69,.35); }
+                           50% { box-shadow:0 3px 22px rgba(220,53,69,.75); } }
+    .help-msg { background:#fff5f5; border-left:3px solid #dc3545; border-radius:6px;
+                padding:.6rem .75rem; color:#1e2a38; white-space:pre-wrap; }
+    .help-marker { background:#dc3545; color:#fff; border:none; border-radius:6px;
+                   padding:.3rem .5rem; font-size:.72rem; font-weight:600;
+                   box-shadow:0 2px 8px rgba(220,53,69,.5); }
+    .help-marker::before { border-right-color:#dc3545 !important; }
+    /* Driver activity feed + toasts */
+    .act-row { display:flex; gap:.5rem; align-items:baseline; padding:.2rem 0; font-size:.85rem; }
+    .act-row .act-when { color:#6c757d; font-size:.75rem; min-width:4.2rem; }
+    .act-row.act-alert { color:#b35c00; font-weight:600; }
+    .act-row.act-fresh { background:#fff8e1; border-radius:6px; }
+    #actToasts { position:fixed; right:1rem; bottom:1rem; z-index:1080; display:flex;
+                 flex-direction:column; gap:.5rem; max-width:340px; }
+    .act-toast { background:#1e2a38; color:#fff; border-radius:10px; padding:.6rem .8rem;
+                 font-size:.85rem; box-shadow:0 4px 14px rgba(0,0,0,.25); cursor:pointer;
+                 animation:actIn .2s ease-out; }
+    .act-toast.act-alert { background:#b35c00; }
+    @keyframes actIn { from { transform:translateY(10px); opacity:0; } to { transform:none; opacity:1; } }
+  </style>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+</head>
+<body>
+<div id="sidebar-container"></div>
+
+<div class="content">
+  <!-- Driver help requests: sticky so it stays on screen wherever you've scrolled. -->
+  <div id="helpBanner" class="mb-3"></div>
+
+  <!-- Where the trucks are, from geofence crossings. Hidden until a fence is placed. -->
+  <div id="dwellCard" class="mb-3" style="display:none;"></div>
+
+  <!-- What drivers are doing in the app (stop progress, PODs, pauses, fence crossings). -->
+  <div id="activityCard" class="mb-3" style="display:none;"></div>
+  <div id="actToasts"></div>
+
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0">Dispatch</h2>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <button class="btn btn-sm btn-outline-secondary" onclick="refreshAll()">Refresh</button>
+      <button class="btn btn-sm btn-primary" onclick="openMoveModal()">+ New Move</button>
+    </div>
+  </div>
+
+  <!-- KPI strip -->
+  <div class="kpi-strip mb-3" id="kpiStrip"></div>
+
+  <!-- Container board -->
+  <div class="card mb-3" style="border-radius:12px;">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2" style="background:#fff;border-radius:12px 12px 0 0;">
+      <span class="fw-semibold">Containers</span>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <input type="text" id="cSearch" class="form-control form-control-sm" placeholder="Search container, MBOL, customer…" style="width:250px;">
+        <select id="cStatus" class="form-select form-select-sm" style="width:auto;"><option value="">All statuses</option></select>
+        <select id="cTerminal" class="form-select form-select-sm" style="width:auto;"><option value="">All terminals</option></select>
+        <button class="btn btn-sm btn-outline-secondary" id="cClear" title="Clear filters">Clear</button>
+        <small class="text-muted" id="cSynced"></small>
+        <small class="text-muted ms-2" id="cSource"></small>
+      </div>
+    </div>
+    <div class="card-body">
+      <div style="overflow-x:auto;">
+        <table class="table table-sm table-hover align-middle mb-0" id="cTable">
+          <thead>
+            <tr>
+              <th>Container</th><th>Status</th><th>Terminal</th><th>Customer</th>
+              <th>LFD</th><th>Appointment</th><th>Driver</th><th>Next action</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div id="cEmpty" class="text-muted mt-2" style="display:none;">No matching containers.</div>
+    </div>
+  </div>
+
+  <!-- Driver map (collapsed) -->
+  <div class="card mb-3" style="border-radius:12px;">
+    <div class="card-header d-flex justify-content-between align-items-center" style="background:#fff;border-radius:12px 12px 0 0;">
+      <button class="collapse-toggle fw-semibold" data-bs-toggle="collapse" data-bs-target="#mapCollapse"
+              aria-expanded="false" style="color:#1e2a38;">▸ Driver locations</button>
+      <small class="text-muted" id="mapUpdated"></small>
+    </div>
+    <div class="collapse" id="mapCollapse">
+      <div class="card-body p-0">
+        <div id="driverMap" style="height:440px;border-radius:0 0 12px 12px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Active moves (collapsed) -->
+  <div class="card mb-3" style="border-radius:12px;">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2" style="background:#fff;border-radius:12px 12px 0 0;">
+      <button class="collapse-toggle fw-semibold" data-bs-toggle="collapse" data-bs-target="#movesCollapse"
+              aria-expanded="false" style="color:#1e2a38;">▸ Active moves</button>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <input type="date" id="filter-date" class="form-control form-control-sm" style="width:auto">
+        <select id="filter-driver" class="form-select form-select-sm" style="width:auto">
+          <option value="">All drivers</option>
+        </select>
+        <select id="filter-status" class="form-select form-select-sm" style="width:auto">
+          <option value="">All statuses</option>
+          <option value="assigned">Assigned</option>
+          <option value="in_progress">In progress</option>
+          <option value="completed">Completed</option>
+          <option value="canceled">Canceled</option>
+        </select>
+      </div>
+    </div>
+    <div class="collapse" id="movesCollapse">
+      <div class="card-body">
+        <div class="muted-small mb-2">Uploaded PODs/EIRs shown as ✓ badges on each stop — click to view</div>
+        <div id="board"><div class="text-muted">Loading…</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Container detail drawer -->
+<div class="offcanvas offcanvas-end" tabindex="-1" id="cDrawer" style="width:min(560px,100vw);">
+  <div class="offcanvas-header align-items-start" style="border-bottom:1px solid #eee;">
+    <div>
+      <h5 class="mb-1 c-num" id="cdTitle"></h5>
+      <div class="muted-small" id="cdSub"></div>
+      <div class="mt-2 d-flex gap-2 flex-wrap" id="cdChips"></div>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+  </div>
+  <div class="offcanvas-body" id="cdBody"></div>
+</div>
+
+<!-- New move modal -->
+<div class="modal fade" id="move-modal" tabindex="-1">
+  <div class="modal-dialog modal-xl">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">New Move</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-2 mb-3">
+          <div class="col-md-3">
+            <label class="form-label">Driver</label>
+            <select id="m-driver" class="form-select form-select-sm"></select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Date</label>
+            <input type="date" id="m-date" class="form-control form-control-sm">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Move template</label>
+            <select id="m-template" class="form-select form-select-sm" onchange="applyTemplate()">
+              <option value="custom">Custom (blank)</option>
+              <option value="pre_pull">Pre-pull: yard chassis → port out-gate (EIR) → container to yard</option>
+              <option value="delivery">Delivery: yard → drop at customer (POD)</option>
+              <option value="return_yard">Return: pick empty at customer → yard</option>
+              <option value="return_port">Return: empty/load from yard → port in-gate (EIR)</option>
+              <option value="bobtail">Bobtail back to yard</option>
+              <option value="chassis_return">Chassis return to yard</option>
+            </select>
+          </div>
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-md-3"><label class="form-label">Container #</label>
+            <input id="m-container" class="form-control form-control-sm" placeholder="MSCU1234567"></div>
+          <div class="col-md-3"><label class="form-label">Chassis #</label>
+            <input id="m-chassis" class="form-control form-control-sm"></div>
+          <div class="col-md-3"><label class="form-label">Customer</label>
+            <input id="m-customer" class="form-control form-control-sm"></div>
+          <div class="col-md-3"><label class="form-label">Reference #</label>
+            <input id="m-reference" class="form-control form-control-sm"></div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Notes for driver</label>
+          <input id="m-notes" class="form-control form-control-sm">
+        </div>
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <label class="form-label mb-0">Stops (in order)</label>
+          <button class="btn btn-sm btn-outline-secondary" onclick="addStopRow()">+ Add stop</button>
+        </div>
+        <table class="table table-sm" id="stops-editor">
+          <thead><tr>
+            <th style="width:36px">#</th><th style="width:130px">Type</th><th>Action</th>
+            <th>Location</th><th>Instructions</th><th style="width:110px">Document</th><th style="width:36px"></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+        <div id="m-error" class="text-danger small"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-primary" onclick="saveMove()">Create move</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Driver help request popup -->
+<div class="modal fade" id="help-modal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header" style="background:#dc3545;color:#fff;">
+        <h5 class="modal-title">🆘 Driver is asking for help</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="help-body"></div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+        <button class="btn btn-outline-primary" id="help-ack">Acknowledge</button>
+        <button class="btn btn-success" id="help-resolve">Mark resolved</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Document viewer modal -->
+<div class="modal fade" id="doc-modal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="doc-title">Document</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body text-center">
+        <img id="doc-img" src="" alt="document" style="max-width:100%; max-height:75vh;">
+      </div>
+      <div class="modal-footer">
+        <a id="doc-download" class="btn btn-primary" download>Download</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="auth.js?v=2"></script>
+<script src="sidebar.js"></script>
+<script>
+if (!initAuth()) throw new Error('not authed');
+
+const YARD = 'LASIE Yard';
+let drivers = [];
+let moveModal, docModal;
+
+const TEMPLATES = {
+  custom: () => [blankStop()],
+  pre_pull: (c) => [
+    stop('yard', 'Hook company chassis', YARD, 'none'),
+    stop('port', `Out-gate container ${c.cont || ''} — take EIR photo`, c.port || 'Port', 'eir'),
+    stop('yard', 'Drop container in yard', YARD, 'none'),
+  ],
+  delivery: (c) => [
+    stop('yard', `Hook container ${c.cont || ''}`, YARD, 'none'),
+    stop('customer', 'Deliver & drop container — get POD signed', c.customer || 'Customer', 'pod'),
+  ],
+  return_yard: (c) => [
+    stop('customer', `Pick up empty ${c.cont || ''}`, c.customer || 'Customer', 'none'),
+    stop('yard', 'Drop empty in yard', YARD, 'none'),
+  ],
+  return_port: (c) => [
+    stop('yard', `Hook empty/load ${c.cont || ''}`, YARD, 'none'),
+    stop('port', `In-gate return ${c.cont || ''} — take EIR photo`, c.port || 'Port', 'eir'),
+  ],
+  bobtail: () => [stop('yard', 'Bobtail back to yard', YARD, 'none')],
+  chassis_return: () => [stop('yard', 'Return company chassis to yard', YARD, 'none')],
+};
+
+function stop(type, action, location, doc) {
+  return { stop_type: type, action, location_name: location, instructions: '', doc_required: doc };
+}
+function blankStop() { return stop('yard', '', '', 'none'); }
+
+// ── Board ────────────────────────────────────────────────────────────
+
+const STATUS_LABEL = { pending: 'Pending', en_route: 'En route', arrived: 'Arrived', done: 'Done', skipped: 'Skipped' };
+const MOVE_BADGE = { assigned: 'secondary', in_progress: 'primary', completed: 'success', canceled: 'dark' };
+const TYPE_LABEL = { pre_pull: 'Pre-pull', delivery: 'Delivery', return: 'Return', chassis_return: 'Chassis return', custom: 'Move' };
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+
+// Single-quoted JS string literal, safe to embed inside a double-quoted HTML attribute.
+function jsStr(s) {
+  return `'${String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+}
+
+async function loadBoard() {
+  const date = document.getElementById('filter-date').value;
+  const driver = document.getElementById('filter-driver').value;
+  const status = document.getElementById('filter-status').value;
+  const params = new URLSearchParams();
+  if (date) { params.set('from_date', date); params.set('to_date', date); }
+  if (driver) params.set('driver_id', driver);
+  if (status) params.set('status', status);
+  let moves;
+  try {
+    ({ moves } = await apiFetch(`/dispatch/moves?${params}`));
+  } catch (e) {
+    document.getElementById('board').innerHTML = `<div class="text-danger">${esc(e.message)}</div>`;
+    return;
+  }
+  const board = document.getElementById('board');
+  if (!moves.length) {
+    board.innerHTML = '<div class="text-muted">No moves for the selected filters.</div>';
+    return;
+  }
+  const byDriver = {};
+  for (const m of moves) (byDriver[m.driver_name] ??= []).push(m);
+  board.innerHTML = Object.entries(byDriver).map(([name, ms]) => `
+    <div class="driver-group">
+      <h5>${esc(name)}</h5>
+      ${ms.map(moveCard).join('')}
+    </div>`).join('');
+}
+
+/** A driver can pause a load from the phone. It was stored and returned all along,
+ *  but nothing on this page read it, so dispatch could not tell a paused load from a
+ *  live one. Pause is deliberately separate from status -- see migration 006. */
+function pausedBadge(m) {
+  if (!m.paused_at) return '';
+  const when = new Date(m.paused_at);
+  const title = (m.pause_reason ? m.pause_reason + ' — ' : '')
+    + 'paused ' + (isNaN(when) ? '' : when.toLocaleString());
+  return `<span class="badge bg-warning text-dark me-2" title="${esc(title)}">⏸ Paused</span>`;
+}
+
+function moveCard(m) {
+  const bits = [m.container_number, m.chassis_number && `Chassis ${m.chassis_number}`,
+                m.customer_name, m.reference].filter(Boolean).map(esc).join(' · ');
+  const actions = m.status === 'assigned'
+    ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteMove('${m.id}')">Delete</button>`
+    : (m.status === 'in_progress'
+       ? `<button class="btn btn-sm btn-outline-dark" onclick="cancelMove('${m.id}')">Cancel</button>` : '');
+  return `
+  <div class="move-card card">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <span class="badge bg-${MOVE_BADGE[m.status] || 'secondary'} me-2">${esc(m.status.replace('_',' '))}</span>
+        ${pausedBadge(m)}
+        <strong>${esc(TYPE_LABEL[m.move_type] || m.move_type)}</strong>
+        <span class="text-muted ms-2">${bits}</span>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <span class="muted-small">${esc(m.move_date)}</span>${actions}
+      </div>
+    </div>
+    <div class="card-body py-2">
+      ${m.paused_at ? `<div class="muted-small mb-1 text-warning">⏸ Driver paused this load${
+          m.pause_reason ? ' — ' + esc(m.pause_reason) : ' (no reason given)'}</div>` : ''}
+      ${m.notes ? `<div class="muted-small mb-1">📝 ${esc(m.notes)}</div>` : ''}
+      ${m.stops.map(s => stopRow(s, m)).join('')}
+    </div>
+  </div>`;
+}
+
+function stopRow(s, m) {
+  const docs = s.documents.map(d =>
+    `<span class="badge bg-success doc-badge" onclick="viewDoc(${jsStr(d.id)}, ${jsStr(d.doc_type.toUpperCase())}, ${jsStr(m.move_date)}, ${jsStr(m.container_number || '')}, ${jsStr(m.move_type)})">
+       ${d.doc_type.toUpperCase()} ✓</span>`).join(' ');
+  const needsDoc = s.doc_required !== 'none' && !s.documents.length
+    ? `<span class="badge bg-light text-secondary border">${s.doc_required.toUpperCase()} needed</span>` : '';
+  return `
+  <div class="stop-row ${s.status === 'done' ? 'stop-done' : ''}">
+    <div class="stop-seq">${s.seq}</div>
+    <div class="flex-grow-1">
+      <div>${esc(s.action)} <span class="text-muted">— ${esc(s.location_name)}</span></div>
+      ${s.instructions ? `<div class="muted-small">${esc(s.instructions)}</div>` : ''}
+    </div>
+    ${docs} ${needsDoc}
+    <span class="status-chip status-${s.status}">${STATUS_LABEL[s.status] || s.status}</span>
+  </div>`;
+}
+
+async function deleteMove(id) {
+  if (!confirm('Delete this move?')) return;
+  try { await apiFetch(`/dispatch/moves/${id}`, { method: 'DELETE' }); loadBoard(); }
+  catch (e) { alert(e.message); }
+}
+
+async function cancelMove(id) {
+  if (!confirm('Cancel this move? The driver will no longer see it.')) return;
+  try { await apiFetch(`/dispatch/moves/${id}/cancel`, { method: 'POST' }); loadBoard(); }
+  catch (e) { alert(e.message); }
+}
+
+function slugify(s) {
+  return String(s ?? '').trim().replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+async function viewDoc(docId, title, moveDate, containerNumber, moveType) {
+  document.getElementById('doc-title').textContent = title;
+  const img = document.getElementById('doc-img');
+  const dl = document.getElementById('doc-download');
+  img.src = '';
+  dl.href = '';
+  try {
+    const res = await fetch(`${API_BASE}/dispatch/documents/${docId}/file`,
+                            { headers: { Authorization: `Bearer ${getToken()}` } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const contentType = res.headers.get('Content-Type') || 'image/jpeg';
+    const ext = contentType.includes('png') ? 'png' : 'jpg';
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    img.src = url;
+    dl.href = url;
+    const parts = [slugify(moveDate), slugify(containerNumber), slugify(TYPE_LABEL[moveType] || moveType), slugify(title)]
+      .filter(Boolean);
+    dl.download = `${parts.join('_')}.${ext}`;
+    docModal.show();
+  } catch (e) { alert(`Failed to load document: ${e.message}`); }
+}
+
+// ── New move modal ───────────────────────────────────────────────────
+
+/** @param {object} [prefill] optional {container, customer, terminal, template} from a container row. */
+function openMoveModal(prefill) {
+  document.getElementById('m-date').value = document.getElementById('filter-date').value || today();
+  for (const id of ['m-container', 'm-chassis', 'm-customer', 'm-reference', 'm-notes'])
+    document.getElementById(id).value = '';
+  document.getElementById('m-error').textContent = '';
+  const p = prefill || {};
+  document.getElementById('m-container').value = p.container || '';
+  document.getElementById('m-customer').value = p.customer || '';
+  const tmpl = p.template || 'custom';
+  document.getElementById('m-template').value = tmpl;
+  // Templates read the container/customer inputs, so fill them before rendering stops.
+  renderStops((TEMPLATES[tmpl] || TEMPLATES.custom)({ ...templateCtx(), port: p.terminal || '' }));
+  moveModal.show();
+}
+
+function templateCtx() {
+  return {
+    cont: document.getElementById('m-container').value.trim(),
+    customer: document.getElementById('m-customer').value.trim(),
+  };
+}
+
+function applyTemplate() {
+  const t = document.getElementById('m-template').value;
+  renderStops((TEMPLATES[t] || TEMPLATES.custom)(templateCtx()));
+}
+
+function renderStops(stops) {
+  const tbody = document.querySelector('#stops-editor tbody');
+  tbody.innerHTML = stops.map((s, i) => `
+    <tr>
+      <td class="stop-num">${i + 1}</td>
+      <td><select class="form-select form-select-sm s-type">
+        ${['yard', 'port', 'customer', 'other'].map(t =>
+          `<option value="${t}" ${s.stop_type === t ? 'selected' : ''}>${t}</option>`).join('')}
+      </select></td>
+      <td><input class="form-control form-control-sm s-action" value="${esc(s.action)}"></td>
+      <td><input class="form-control form-control-sm s-location" value="${esc(s.location_name)}"></td>
+      <td><input class="form-control form-control-sm s-instructions" value="${esc(s.instructions)}"></td>
+      <td><select class="form-select form-select-sm s-doc">
+        ${['none', 'pod', 'eir'].map(d =>
+          `<option value="${d}" ${s.doc_required === d ? 'selected' : ''}>${d === 'none' ? '—' : d.toUpperCase()}</option>`).join('')}
+      </select></td>
+      <td><button class="btn btn-sm btn-outline-danger" onclick="this.closest('tr').remove(); renumber()">×</button></td>
+    </tr>`).join('');
+}
+
+function addStopRow() {
+  renderStops([...collectStops(), blankStop()]);
+}
+
+function renumber() {
+  document.querySelectorAll('#stops-editor .stop-num').forEach((td, i) => td.textContent = i + 1);
+}
+
+function collectStops() {
+  return [...document.querySelectorAll('#stops-editor tbody tr')].map((tr, i) => ({
+    seq: i + 1,
+    stop_type: tr.querySelector('.s-type').value,
+    action: tr.querySelector('.s-action').value.trim(),
+    location_name: tr.querySelector('.s-location').value.trim(),
+    instructions: tr.querySelector('.s-instructions').value.trim() || null,
+    doc_required: tr.querySelector('.s-doc').value,
+  }));
+}
+
+async function saveMove() {
+  const err = document.getElementById('m-error');
+  err.textContent = '';
+  const stops = collectStops();
+  if (!document.getElementById('m-driver').value) { err.textContent = 'Pick a driver.'; return; }
+  if (!stops.length || stops.some(s => !s.action || !s.location_name)) {
+    err.textContent = 'Every stop needs an action and a location.'; return;
+  }
+  const tmpl = document.getElementById('m-template').value;
+  const payload = {
+    driver_id: document.getElementById('m-driver').value,
+    move_date: document.getElementById('m-date').value,
+    move_type: { return_yard: 'return', return_port: 'return', bobtail: 'return' }[tmpl] || tmpl,
+    container_number: document.getElementById('m-container').value.trim() || null,
+    chassis_number: document.getElementById('m-chassis').value.trim() || null,
+    customer_name: document.getElementById('m-customer').value.trim() || null,
+    reference: document.getElementById('m-reference').value.trim() || null,
+    notes: document.getElementById('m-notes').value.trim() || null,
+    stops,
+  };
+  try {
+    await apiFetch('/dispatch/moves', { method: 'POST', body: JSON.stringify(payload) });
+    moveModal.hide();
+    loadBoard();
+    loadContainers();
+  } catch (e) { err.textContent = e.message; }
+}
+
+// ── Init ─────────────────────────────────────────────────────────────
+
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function refreshAll() { loadBoard(); loadContainers(); }
+
+(async () => {
+  moveModal = new bootstrap.Modal(document.getElementById('move-modal'));
+  docModal = new bootstrap.Modal(document.getElementById('doc-modal'));
+  document.getElementById('filter-date').value = today();
+  document.getElementById('filter-date').addEventListener('change', loadBoard);
+  document.getElementById('filter-driver').addEventListener('change', loadBoard);
+  document.getElementById('filter-status').addEventListener('change', loadBoard);
+  try {
+    drivers = await apiFetch('/drivers?is_active=true');
+    const opts = drivers.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+    document.getElementById('filter-driver').insertAdjacentHTML('beforeend', opts);
+    document.getElementById('m-driver').innerHTML = opts;
+  } catch (e) { console.error('drivers load failed', e); }
+  loadBoard();
+  setInterval(loadBoard, 30000);
+
+  // Collapse chevrons
+  for (const [id, btn] of [['mapCollapse', 0], ['movesCollapse', 0]]) {
+    const el = document.getElementById(id);
+    const toggle = document.querySelector(`[data-bs-target="#${id}"]`);
+    el.addEventListener('show.bs.collapse', () => toggle.textContent = toggle.textContent.replace('▸', '▾'));
+    el.addEventListener('hide.bs.collapse', () => toggle.textContent = toggle.textContent.replace('▾', '▸'));
+  }
+})();
+</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  let map, fitted = false; const markers = {};
+  function initDriverMap() {
+    map = L.map("driverMap").setView([33.75, -118.19], 9);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+    // Leaflet mis-sizes tiles when initialised inside a collapsed container.
+    document.getElementById("mapCollapse").addEventListener("shown.bs.collapse", function () {
+      map.invalidateSize();
+      if (!fitted) fitStoredBounds();
+    });
+    loadDriverLocations();
+    setInterval(loadDriverLocations, 30000);
+  }
+  let lastBounds = [];
+  function fitStoredBounds() {
+    if (lastBounds.length) { map.fitBounds(lastBounds, { maxZoom: 13, padding: [40, 40] }); fitted = true; }
+  }
+  async function loadDriverLocations() {
+    try {
+      const data = await apiFetch("/dispatch/locations");
+      const locs = (data && data.locations) || [];
+      const bounds = [];
+      locs.forEach(function (loc) {
+        const pos = [loc.lat, loc.lng]; bounds.push(pos);
+        const when = new Date(loc.recorded_at).toLocaleString();
+        const label = "<b>" + esc(loc.name || "Driver") + "</b><br><small>" + esc(when) + "</small>";
+        // Always-visible tag: ID #, name, plate — same as the drivers page.
+        const tag = '<div><span class="t-id">#' + esc(loc.driver_code || "?") + '</span> '
+                  + esc(loc.name || "Driver") + '</div>'
+                  + '<div class="t-plate">' + esc(loc.license_plate || "no plate on file") + '</div>';
+        if (!markers[loc.driver_id]) markers[loc.driver_id] = L.marker(pos).addTo(map);
+        else markers[loc.driver_id].setLatLng(pos);
+        markers[loc.driver_id].bindPopup(label);
+        markers[loc.driver_id].unbindTooltip().bindTooltip(tag, {
+          permanent: true, direction: "right", offset: [10, 0], className: "driver-tag",
+        });
+      });
+      lastBounds = bounds;
+      if (bounds.length && !fitted && document.getElementById("mapCollapse").classList.contains("show")) {
+        map.fitBounds(bounds, { maxZoom: 13, padding: [40, 40] }); fitted = true;
+      }
+      const stamp = document.getElementById("mapUpdated");
+      if (stamp) stamp.textContent = "Updated " + new Date().toLocaleTimeString();
+    } catch (e) { console.error("driver map load failed", e); }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initDriverMap);
+  else initDriverMap();
+
+  // Let the help-request code drop a pin where a driver asked for help.
+  window.showHelpOnMap = function (req) {
+    if (!map || req.lat == null || req.lng == null) return false;
+    const collapse = bootstrap.Collapse.getOrCreateInstance(
+      document.getElementById("mapCollapse"), { toggle: false });
+    collapse.show();
+    setTimeout(function () {
+      map.invalidateSize();
+      if (helpMarker) map.removeLayer(helpMarker);
+      helpMarker = L.circleMarker([req.lat, req.lng], {
+        radius: 12, color: "#dc3545", fillColor: "#dc3545", fillOpacity: .55, weight: 3,
+      }).addTo(map);
+      helpMarker.bindTooltip(
+        "🆘 " + (req.driver && req.driver.name ? req.driver.name : "Driver"),
+        { permanent: true, direction: "right", offset: [12, 0], className: "help-marker" });
+      map.setView([req.lat, req.lng], 15, { animate: true });
+      document.getElementById("driverMap").scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 250);
+    return true;
+  };
+  let helpMarker = null;
+})();
+</script>
+<script>
+// ── Driver help requests ───────────────────────────────────────────────
+// Polls for anything unresolved. A new one pops a modal once; after that it stays in the
+// sticky banner so it can't be missed, but doesn't keep stealing focus.
+(function () {
+  let requests = [], seen = new Set(), current = null, helpModal = null, firstLoad = true;
+
+  function fmtWhen(iso) {
+    if (!iso) return '';
+    const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return mins + 'm ago';
+    return Math.round(mins / 60) + 'h ago';
+  }
+
+  function moveLine(m) {
+    if (!m) return '<span class="text-muted">Not tied to a move</span>';
+    return esc([TYPE_LABEL[m.move_type] || m.move_type, m.container_number,
+                m.customer_name, m.move_date].filter(Boolean).join(' · '))
+      + ' <span class="badge bg-secondary">' + esc(String(m.status).replace('_', ' ')) + '</span>';
+  }
+
+  function renderBanner() {
+    const host = document.getElementById('helpBanner');
+    if (!requests.length) { host.innerHTML = ''; return; }
+    host.innerHTML = requests.map(function (r) {
+      const isNew = r.status === 'open';
+      return '<div class="help-alert mb-2 ' + (isNew ? 'help-pulse' : '') + '">'
+        + '<div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">'
+        + '<div><strong>🆘 ' + esc(r.driver.name || 'Driver') + '</strong>'
+        + (r.driver.driver_code ? ' <span class="badge bg-light text-dark">#' + esc(r.driver.driver_code) + '</span>' : '')
+        + ' needs help <span class="opacity-75">· ' + esc(fmtWhen(r.created_at)) + '</span>'
+        + (r.status === 'acknowledged' ? ' <span class="badge bg-dark">acknowledged</span>' : '')
+        + '<div class="mt-1" style="font-size:.9rem;">' + esc(r.message) + '</div></div>'
+        + '<div class="d-flex gap-2">'
+        + '<button class="btn btn-sm btn-light" onclick="hrOpen(' + jsStr(r.id) + ')">Details</button>'
+        + '<button class="btn btn-sm btn-outline-light" onclick="hrResolve(' + jsStr(r.id) + ')">Resolve</button>'
+        + '</div></div></div>';
+    }).join('');
+  }
+
+  function openModal(r) {
+    current = r;
+    const d = r.driver;
+    document.getElementById('help-body').innerHTML =
+      '<div class="help-msg mb-3">' + esc(r.message) + '</div>'
+      + '<dl class="row mb-0" style="font-size:.9rem;">'
+      + '<dt class="col-sm-3">Driver</dt><dd class="col-sm-9">' + esc(d.name || '—')
+      + (d.driver_code ? ' <span class="badge bg-primary">#' + esc(d.driver_code) + '</span>' : '')
+      + (d.license_plate ? ' <span class="text-muted">' + esc(d.license_plate) + '</span>' : '')
+      + (d.phone ? ' · <a href="tel:' + esc(d.phone) + '">' + esc(d.phone) + '</a>' : '')
+      + '</dd>'
+      + '<dt class="col-sm-3">Move</dt><dd class="col-sm-9">' + moveLine(r.move) + '</dd>'
+      + '<dt class="col-sm-3">Asked</dt><dd class="col-sm-9">'
+      + esc(new Date(r.created_at).toLocaleString()) + ' (' + esc(fmtWhen(r.created_at)) + ')</dd>'
+      + '<dt class="col-sm-3">Location</dt><dd class="col-sm-9">'
+      + (r.lat != null
+          ? esc(r.lat.toFixed(5)) + ', ' + esc(r.lng.toFixed(5))
+            + ' <button class="btn btn-sm btn-outline-primary py-0 ms-2" onclick="hrMap(' + jsStr(r.id) + ')">Show on map</button>'
+          : '<span class="text-muted">No position was available</span>')
+      + '</dd></dl>';
+    helpModal.show();
+  }
+
+  async function load() {
+    try {
+      const data = await apiFetch('/dispatch/help-requests');
+      requests = data.help_requests || [];
+    } catch (e) {
+      console.error('help requests failed', e);
+      return;
+    }
+    renderBanner();
+    // Pop the newest unseen one — but not on first paint, or a day-old request would
+    // ambush whoever opens the page.
+    const fresh = requests.filter(r => r.status === 'open' && !seen.has(r.id));
+    fresh.forEach(r => seen.add(r.id));
+    if (!firstLoad && fresh.length) {
+      openModal(fresh[0]);
+      if (window.Notification && Notification.permission === 'granted') {
+        new Notification('Driver needs help', {
+          body: (fresh[0].driver.name || 'Driver') + ': ' + fresh[0].message,
+        });
+      }
+    }
+    firstLoad = false;
+  }
+
+  window.hrOpen = function (id) {
+    const r = requests.find(x => x.id === id);
+    if (r) openModal(r);
+  };
+  window.hrMap = function (id) {
+    const r = requests.find(x => x.id === id) || current;
+    if (!r) return;
+    helpModal.hide();
+    if (window.showHelpOnMap) window.showHelpOnMap(r);
+  };
+  window.hrResolve = async function (id) {
+    try {
+      await apiFetch('/dispatch/help-requests/' + id + '/resolve', { method: 'POST' });
+      await load();
+    } catch (e) { alert('Could not resolve: ' + e.message); }
+  };
+
+  function init() {
+    helpModal = new bootstrap.Modal(document.getElementById('help-modal'));
+    document.getElementById('help-ack').addEventListener('click', async function () {
+      if (!current) return;
+      try {
+        await apiFetch('/dispatch/help-requests/' + current.id + '/acknowledge', { method: 'POST' });
+        helpModal.hide();
+        await load();
+      } catch (e) { alert('Could not acknowledge: ' + e.message); }
+    });
+    document.getElementById('help-resolve').addEventListener('click', async function () {
+      if (!current) return;
+      helpModal.hide();
+      await window.hrResolve(current.id);
+    });
+    // Desktop notifications are a bonus; the banner works regardless.
+    if (window.Notification && Notification.permission === 'default') {
+      Notification.requestPermission().catch(function () {});
+    }
+    load();
+    setInterval(load, 20000);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+<script>
+// ── Where the trucks are ───────────────────────────────────────────────
+// Geofence crossings, paired into visits. A driver still inside a fence is the
+// interesting one -- that is detention accruing while nobody is watching.
+(function () {
+  const LONG_STAY_MINUTES = 90;   // past this, a visit is worth someone's attention
+
+  function ago(iso) {
+    const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return mins + 'm ago';
+    const h = Math.floor(mins / 60);
+    return h + 'h' + (mins % 60 ? ' ' + (mins % 60) + 'm' : '') + ' ago';
+  }
+  function dur(mins) {
+    if (mins == null) return '';
+    if (mins < 60) return mins + 'm';
+    return Math.floor(mins / 60) + 'h' + (mins % 60 ? ' ' + (mins % 60) + 'm' : '');
+  }
+
+  function row(v) {
+    const open = v.open;
+    const mins = open ? Math.round((Date.now() - new Date(v.entered_at).getTime()) / 60000) : v.minutes;
+    const longStay = mins >= LONG_STAY_MINUTES;
+    return '<li class="d-flex align-items-center gap-2 py-1 flex-wrap">'
+      + '<span class="chip ' + (open ? (longStay ? 'hold-badge' : 'appt-set') : 'st-yard') + '">'
+      + (open ? (longStay ? '⚠ ' : '') + 'at ' + esc(v.geofence) : 'left ' + esc(v.geofence)) + '</span>'
+      + '<strong class="muted-small">' + esc(v.driver_name || '—') + '</strong>'
+      + '<span class="muted-small">' + (open
+          ? dur(mins) + ' on the ground · arrived ' + ago(v.entered_at)
+          : 'stayed ' + dur(v.minutes) + ' · left ' + ago(v.left_at)) + '</span>'
+      + '</li>';
+  }
+
+  async function load() {
+    const host = document.getElementById('dwellCard');
+    if (!host) return;
+    let visits;
+    try {
+      visits = (await apiFetch('/dispatch/dwell?limit=12')).visits || [];
+    } catch (e) {
+      host.style.display = 'none';       // never let this break the rest of the board
+      return;
+    }
+    if (!visits.length) { host.style.display = 'none'; return; }
+    const open = visits.filter(v => v.open);
+    host.style.display = '';
+    host.innerHTML =
+      '<div class="card" style="border-radius:12px;">'
+      + '<div class="card-body py-2">'
+      + '<div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">'
+      + '<strong class="muted-small text-uppercase">Where the trucks are</strong>'
+      + '<span class="muted-small">' + (open.length ? open.length + ' on the ground now' : 'none on the ground')
+      + ' · <a href="geofences.html">fences</a></span>'
+      + '</div>'
+      + '<ul class="list-unstyled mb-0">' + visits.slice(0, 8).map(row).join('') + '</ul>'
+      + '</div></div>';
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load);
+  else load();
+  setInterval(load, 30000);
+})();
+</script>
+<script>
+// ── Driver activity ────────────────────────────────────────────────────
+// Suggestion 9579bc78. Everything a driver does in the app, from /dispatch/driver-activity.
+// First paint just fills the feed; after that each new event toasts, and pauses (or every
+// event, if the dispatcher opts in) also raise a desktop notification. Help requests are
+// left to the help poller above, which already pops a modal for them.
+(function () {
+  const SHOW = 8, STORE_KEY = 'dispatch.activity.desktopAll';
+  let events = [], cursor = null, loaded = false, fresh = new Set(), expanded = false;
+
+  function ago(iso) {
+    const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return mins + 'm ago';
+    if (mins < 1440) return Math.floor(mins / 60) + 'h ago';
+    return new Date(iso).toLocaleDateString();
+  }
+  function who(e) { return e.driver.name || 'A driver'; }
+  function ctx(e) {
+    if (!e.move) return '';
+    return [e.move.container_number, e.move.customer_name].filter(Boolean).join(' · ');
+  }
+  function desktopAll() { return localStorage.getItem(STORE_KEY) === '1'; }
+
+  function render() {
+    const host = document.getElementById('activityCard');
+    if (!events.length) { host.style.display = 'none'; return; }
+    host.style.display = '';
+    const list = expanded ? events : events.slice(0, SHOW);
+    host.innerHTML =
+      '<div class="card" style="border-radius:12px;"><div class="card-body py-2">'
+      + '<div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">'
+      + '<strong class="muted-small text-uppercase">Driver activity · last 24h</strong>'
+      + '<label class="muted-small d-flex align-items-center gap-1 mb-0" title="Off: desktop alerts only for paused loads. On: for every driver action.">'
+      + '<input type="checkbox" id="actDesktopAll"' + (desktopAll() ? ' checked' : '') + '> desktop alert for every action</label>'
+      + '</div>'
+      + list.map(function (e) {
+          const c = ctx(e);
+          return '<div class="act-row' + (e.severity === 'alert' ? ' act-alert' : '')
+            + (fresh.has(e.id) ? ' act-fresh' : '') + '">'
+            + '<span class="act-when">' + esc(ago(e.at)) + '</span>'
+            + '<span><strong>' + esc(who(e)) + '</strong> ' + esc(e.text)
+            + (c ? ' <span class="muted-small">· ' + esc(c) + '</span>' : '') + '</span></div>';
+        }).join('')
+      + (events.length > SHOW
+          ? '<button class="btn btn-link btn-sm p-0 mt-1" id="actMore">'
+            + (expanded ? 'Show less' : 'Show all ' + events.length) + '</button>' : '')
+      + '</div></div>';
+    document.getElementById('actDesktopAll').onchange = function (ev) {
+      localStorage.setItem(STORE_KEY, ev.target.checked ? '1' : '0');
+      if (ev.target.checked && window.Notification && Notification.permission === 'default') {
+        Notification.requestPermission().catch(function () {});
+      }
+    };
+    const more = document.getElementById('actMore');
+    if (more) more.onclick = function () { expanded = !expanded; render(); };
+  }
+
+  function toast(e) {
+    const host = document.getElementById('actToasts');
+    const el = document.createElement('div');
+    el.className = 'act-toast' + (e.severity === 'alert' ? ' act-alert' : '');
+    const c = ctx(e);
+    el.innerHTML = '<strong>' + esc(who(e)) + '</strong> ' + esc(e.text)
+      + (c ? '<div style="opacity:.75;font-size:.78rem;">' + esc(c) + '</div>' : '');
+    el.title = 'Click to dismiss';
+    el.onclick = function () { el.remove(); };
+    host.appendChild(el);
+    while (host.children.length > 4) host.firstChild.remove();
+    // Pauses stay until clicked away; routine progress fades on its own.
+    if (e.severity !== 'alert') setTimeout(function () { el.remove(); }, 12000);
+  }
+
+  function notify(e) {
+    if (!(window.Notification && Notification.permission === 'granted')) return;
+    if (e.severity !== 'alert' && !desktopAll()) return;
+    const c = ctx(e);
+    new Notification(who(e) + ' ' + e.text, { body: c || undefined, tag: 'drv-act-' + e.id });
+  }
+
+  async function load() {
+    let data;
+    try {
+      data = await apiFetch('/dispatch/driver-activity' + (cursor ? '?since=' + encodeURIComponent(cursor) : ''));
+    } catch (e) {
+      console.error('driver activity failed', e);   // never break the rest of the board
+      return;
+    }
+    const incoming = data.events || [];
+    // Cursor is the server's own newest timestamp, never the browser clock, so a PC whose
+    // clock runs fast can't skip events. Until one arrives, keep asking for the whole day.
+    if (incoming.length) cursor = incoming[0].at;
+    if (loaded) {
+      // Oldest first, so toasts stack in the order things happened.
+      incoming.slice().reverse().forEach(function (e) {
+        if (events.some(x => x.id === e.id)) return;
+        fresh.add(e.id);
+        if (e.kind !== 'driver_request_help') { toast(e); notify(e); }
+      });
+    }
+    const dayAgo = Date.now() - 86400000;
+    const known = new Set(incoming.map(e => e.id));
+    events = incoming.concat(events.filter(e => !known.has(e.id)))
+      .filter(e => new Date(e.at).getTime() > dayAgo).slice(0, 100);
+    loaded = true;
+    render();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load);
+  else load();
+  setInterval(load, 20000);
+})();
+</script>
+<script>
+// ── Container board ────────────────────────────────────────────────────
+// Derives the container lifecycle from the mirrored broker sheet. The mirror is
+// rebuilt every 5 minutes by broker-sync/sync.py, so nothing here is persisted —
+// every value on screen is computed from the sheet or from /dispatch/moves.
+(function () {
+
+  // Booking portals per terminal. Fill these in — several of these terminals book
+  // through eModal rather than their own site, so the URLs are left blank rather
+  // than guessed. A blank entry renders the button disabled.
+  const TERMINAL_PORTALS = {
+    APM: '', ITS: '', TTI: '', YUSEN: '', PCT: '', WBCT: '',
+    TRAPAC: '', LBCT: '', EVERPORT: '', ETS: '', FMS: '', 'PRICE TRANSFER': '',
+  };
+
+  // Pricing stays out of the dispatcher's view — broker.html shows the full sheet.
+  const HIDDEN_COLS = new Set(['LANE FEES', 'EXTRA FEES', 'Fee per Container', 'Billed']);
+
+  const ST = {
+    vessel:     { key: 'vessel',     label: 'On vessel',            cls: 'st-vessel',     rank: 0 },
+    port:       { key: 'port',       label: 'At port — discharged', cls: 'st-port',       rank: 1 },
+    yard:       { key: 'yard',       label: 'In yard',              cls: 'st-yard',       rank: 2 },
+    loaded:     { key: 'loaded',     label: 'At customer — loaded', cls: 'st-loaded',     rank: 3 },
+    empty:      { key: 'empty',      label: 'At customer — empty',  cls: 'st-empty',      rank: 4 },
+    returned:   { key: 'returned',   label: 'Returned',             cls: 'st-returned',   rank: 5 },
+    terminated: { key: 'terminated', label: 'Terminated',           cls: 'st-terminated', rank: 6 },
+    unknown:    { key: 'unknown',    label: 'Unknown',              cls: 'st-unknown',    rank: 0 },
+  };
+
+  let rowsRaw = [], rows = [], movesByContainer = {}, gid = null;
+
+  // ── date helpers ────────────────────────────────────────────────────
+  // Sheet dates are MM/DD/YY, sometimes with a time: "08/03/26 6:00 AM".
+  function parseSheetDate(v) {
+    const s = String(v == null ? '' : v).trim();
+    if (!s) return null;
+    const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(\d{1,2}):(\d{2})\s*([AaPp])[Mm]?)?/);
+    if (!m) return null;
+    let yr = Number(m[3]); if (yr < 100) yr += 2000;
+    let hour = m[4] ? Number(m[4]) : 0;
+    const min = m[5] ? Number(m[5]) : 0;
+    if (m[6]) {
+      const pm = /p/i.test(m[6]);
+      if (pm && hour < 12) hour += 12;
+      if (!pm && hour === 12) hour = 0;
+    }
+    const d = new Date(yr, Number(m[1]) - 1, Number(m[2]), hour, min);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  function endOfToday() { const d = new Date(); d.setHours(23, 59, 59, 999); return d; }
+  function startOfDay(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
+  function hasTime(d) { return d.getHours() !== 0 || d.getMinutes() !== 0; }
+
+  /** A date at or before today = the step actually happened. */
+  function doneDate(r, col) { const d = parseSheetDate(r[col]); return d && d <= endOfToday() ? d : null; }
+  /** A date after today in an "actual" column is the broker recording a plan. */
+  function schedDate(r, col) { const d = parseSheetDate(r[col]); return d && d > endOfToday() ? d : null; }
+
+  function fmtD(d) {
+    return d ? String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0') : '';
+  }
+  function fmtDT(d) {
+    if (!d) return '';
+    let s = fmtD(d);
+    if (hasTime(d)) {
+      let h = d.getHours(); const ap = h >= 12 ? 'PM' : 'AM';
+      h = h % 12 || 12;
+      s += ' ' + h + ':' + String(d.getMinutes()).padStart(2, '0') + ' ' + ap;
+    }
+    return s;
+  }
+
+  // ── derivation ──────────────────────────────────────────────────────
+  function deriveStatus(r) {
+    if (doneDate(r, 'In-gate date')) return ST.returned;
+    if (doneDate(r, 'Empty Report Date')) return ST.empty;
+    if (doneDate(r, 'Actual Delivery Date')) return ST.loaded;
+    if (doneDate(r, 'Actual Out-gate Date (In Yard)')) return ST.yard;
+    const c8 = String(r['Column 8'] == null ? '' : r['Column 8']).toLowerCase();
+    if (c8.indexOf('discharged') !== -1) return ST.port;
+    if (c8.indexOf('on vessel') !== -1) return ST.vessel;
+    if (c8.indexOf('terminated') !== -1) return ST.terminated;
+    return ST.unknown;
+  }
+
+  /** Returns the hold description, or null when the container is clear. */
+  function parseHolds(r) {
+    const raw = String(r['Column 8'] == null ? '' : r['Column 8']);
+    if (/no active holds/i.test(raw)) return null;
+    const m = raw.match(/holds?\s*:\s*([^|;]*)/i);
+    if (!m) return null;
+    const v = m[1].trim();
+    if (!v || v === '0' || /^none$/i.test(v)) return null;
+    return v;
+  }
+
+  /** LFD is moot once the container is out-gated, so it's suppressed from In yard on. */
+  function lfdInfo(r, status) {
+    const raw = String(r['LFD'] == null ? '' : r['LFD']).trim();
+    if (!raw) return null;
+    if (/^ov$/i.test(raw)) return { text: 'OV', cls: 'lfd-none', title: 'On vessel — no last free day yet' };
+    if (status.rank >= ST.yard.rank) return null;
+    const d = parseSheetDate(raw);
+    if (!d) return { text: raw, cls: 'lfd-none' };
+    const days = Math.round((startOfDay(d) - startOfDay(new Date())) / 86400000);
+    if (days < 0)  return { text: fmtD(d) + ' · ' + (-days) + 'd over', cls: 'lfd-over', over: true, title: 'Last free day passed — demurrage may be accruing' };
+    if (days === 0) return { text: fmtD(d) + ' · today', cls: 'lfd-over', over: true, title: 'Last free day is today' };
+    if (days <= 2) return { text: fmtD(d) + ' · ' + days + 'd', cls: 'lfd-soon', title: 'Last free day approaching' };
+    return { text: fmtD(d) + ' · ' + days + 'd', cls: 'lfd-ok' };
+  }
+
+  function outgateAppt(r) {
+    const d = parseSheetDate(r['Out-gate Date']);
+    if (!d) return null;
+    const w = String(r['Out-gate Time'] == null ? '' : r['Out-gate Time']).trim();
+    return { date: d, window: w, label: 'Out-gate ' + fmtD(d) + (w ? ' ' + w : '') };
+  }
+  function deliveryAppt(r) {
+    const a = parseSheetDate(r['Delivery appt']);
+    if (a) return { date: a, label: 'Delivery ' + fmtDT(a) };
+    const s = schedDate(r, 'Actual Delivery Date');
+    if (s) return { date: s, label: 'Delivery ' + fmtDT(s), sched: true };
+    return null;
+  }
+  function ingateAppt(r) {
+    const d = parseSheetDate(r['In-gate Appt']);
+    return d ? { date: d, label: 'Return ' + fmtDT(d) } : null;
+  }
+
+  /** Which appointment matters right now, and whether it's booked. */
+  function apptFor(r, status) {
+    switch (status.key) {
+      case 'vessel': case 'port': case 'unknown':
+        return { kind: 'outgate', appt: outgateAppt(r), needed: status.key === 'port' };
+      case 'yard':
+        return { kind: 'delivery', appt: deliveryAppt(r), needed: true };
+      case 'empty':
+        return { kind: 'ingate', appt: ingateAppt(r), needed: true };
+      default:
+        return { kind: null, appt: null, needed: false };
+    }
+  }
+
+  function terminalKey(t) { return String(t == null ? '' : t).trim().toUpperCase(); }
+  function portalUrl(t) { return TERMINAL_PORTALS[terminalKey(t)] || ''; }
+
+  /** Customer name only — the sheet stores "Twin Med - 11333 GREENSTONE AVE …". */
+  function customerOf(r) {
+    const loc = String(r['Delivery  Location'] || r['Delivery Location'] || '').trim();
+    if (!loc) return '';
+    const dash = loc.indexOf(' - ');
+    return dash > 0 ? loc.slice(0, dash).trim() : loc;
+  }
+
+  /** Is this particular leg already on a driver? Asking about the container as a whole
+   *  would hide "+ Move" on a delivery just because the pre-pull exists. */
+  function needsMove(row, type) {
+    return !(row.moves || []).some(function (m) {
+      return m.move_type === type && m.status !== 'canceled';
+    });
+  }
+
+  function nextAction(row) {
+    const r = row.data, s = row.status, a = row.appt;
+    switch (s.key) {
+      case 'vessel': {
+        const eta = parseSheetDate(r['ETA']);
+        return { text: eta ? 'Wait — ETA ' + fmtD(eta) : 'Wait — on vessel' };
+      }
+      case 'port':
+        return a.appt
+          ? { text: 'Out-gate ' + fmtD(a.appt.date) + (a.appt.window ? ' ' + a.appt.window : ''),
+              move: needsMove(row, 'pre_pull') }
+          : { text: 'Book out-gate appt', book: true };
+      case 'yard':
+        return a.appt
+          ? { text: 'Deliver ' + fmtDT(a.appt.date), move: needsMove(row, 'delivery') }
+          : { text: 'Schedule delivery' };
+      case 'loaded':
+        return { text: 'Awaiting empty' };
+      case 'empty':
+        return a.appt
+          ? { text: 'Return ' + fmtDT(a.appt.date), move: needsMove(row, 'return') }
+          : { text: 'Book return appt', book: true };
+      case 'returned':
+        return { text: 'Done', muted: true };
+      case 'terminated':
+        return { text: 'Terminated', muted: true };
+      default:
+        return { text: 'Check terminal status', muted: true };
+    }
+  }
+
+  function decorate(raw) {
+    const r = raw.data;
+    const status = deriveStatus(r);
+    const row = {
+      data: r,
+      rowIndex: raw.row_index,
+      source: raw._source || 'sheet',
+      container: String(r['CONTAINER'] == null ? '' : r['CONTAINER']).trim(),
+      terminal: String(r['TERMINAL'] == null ? '' : r['TERMINAL']).trim(),
+      customer: customerOf(r),
+      status,
+      holds: parseHolds(r),
+      lfd: lfdInfo(r, status),
+    };
+    row.appt = apptFor(r, status);
+    row.moves = movesByContainer[row.container.toUpperCase()] || [];
+    row.move = row.moves[0] || null;   // representative, for single-value cells
+    row.next = nextAction(row);
+    row.needsAttention = !!row.holds || !!(row.lfd && row.lfd.over) || (row.appt.needed && !row.appt.appt);
+    return row;
+  }
+
+  // ── rendering ───────────────────────────────────────────────────────
+  function statusChip(s) { return '<span class="chip ' + s.cls + '">' + esc(s.label) + '</span>'; }
+
+  function apptCell(row) {
+    const a = row.appt;
+    if (!a.kind) return '<span class="appt-na">—</span>';
+    if (a.appt) return '<span class="chip appt-set">' + esc(a.appt.label) + (a.appt.sched ? ' *' : '') + '</span>';
+    if (a.needed) return '<span class="chip appt-none">Needs appt</span>';
+    return '<span class="appt-na">—</span>';
+  }
+
+  function nextCell(row) {
+    const n = row.next;
+    const bits = ['<span class="na-text' + (n.muted ? ' text-muted' : '') + '">' + esc(n.text) + '</span>'];
+    if (n.book) {
+      const tk = terminalKey(row.terminal), url = portalUrl(row.terminal);
+      bits.push(url
+        ? '<a class="btn btn-sm btn-outline-primary ms-2 py-0" href="' + esc(url) + '" target="_blank" rel="noopener"'
+          + ' onclick="event.stopPropagation()">↗ ' + esc(tk || 'portal') + '</a>'
+        : '<button class="btn btn-sm btn-outline-secondary ms-2 py-0" disabled'
+          + ' title="No portal URL configured for ' + esc(tk || 'this terminal') + '"'
+          + ' onclick="event.stopPropagation()">↗ ' + esc(tk || 'portal') + '</button>');
+    }
+    if (n.move) {
+      bits.push('<button class="btn btn-sm btn-outline-secondary ms-2 py-0"'
+        + ' onclick="event.stopPropagation(); cbMoveFor(' + row.rowIndex + ')">+ Move</button>');
+    }
+    return '<div class="na-cell">' + bits.join('') + '</div>';
+  }
+
+  function driverCell(row) {
+    const live = row.moves.filter(function (m) { return m.status !== 'canceled'; });
+    if (!live.length) return '<span class="text-muted">—</span>';
+    const names = [];
+    live.forEach(function (m) {
+      const n = m.driver_name || '—';
+      if (names.indexOf(n) === -1) names.push(n);
+    });
+    // One row per leg in the tooltip -- the cell only has space for the names.
+    const title = live.map(function (m) {
+      return (TYPE_LABEL[m.move_type] || m.move_type) + ': ' + (m.driver_name || '—')
+           + ' (' + m.status.replace('_', ' ') + (m.paused_at ? ', paused' : '') + ')';
+    }).join('\n');
+    const paused = live.some(function (m) { return m.paused_at; });
+    return '<span title="' + esc(title) + '">'
+      + (paused ? '<span class="text-warning" title="A driver has paused this load">⏸ </span>' : '')
+      + esc(names.join(', '))
+      + (live.length > 1 ? ' <span class="muted-small">·' + live.length + ' legs</span>' : '')
+      + '</span>';
+  }
+
+  function visibleRows() {
+    const q = (document.getElementById('cSearch').value || '').toLowerCase().trim();
+    const st = document.getElementById('cStatus').value;
+    const tm = document.getElementById('cTerminal').value;
+    return rows.filter(function (row) {
+      if (st === '__attention' ? !row.needsAttention : (st && row.status.key !== st)) return false;
+      if (tm && terminalKey(row.terminal) !== tm) return false;
+      if (q) {
+        const hay = [row.container, row.data['MBOL'], row.customer, row.terminal,
+                     row.data['SSL'], row.data['Pick up#'], row.status.label]
+          .join(' ').toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+  }
+
+  function render() {
+    const list = visibleRows();
+    document.querySelector('#cTable tbody').innerHTML = list.map(function (row) {
+      const hold = row.holds ? ' <span class="chip hold-badge" title="Terminal hold">HOLD: ' + esc(row.holds) + '</span>' : '';
+      const lfd = row.lfd
+        ? '<span class="chip ' + row.lfd.cls + '"' + (row.lfd.title ? ' title="' + esc(row.lfd.title) + '"' : '') + '>'
+          + esc(row.lfd.text) + '</span>'
+        : '<span class="appt-na">—</span>';
+      // Which list a container came from changes who you chase about it, so say so.
+      const src = row.source === 'supabase'
+        ? ' <span class="chip st-yard" title="From our own list, not the broker sheet">ours</span>' : '';
+      return '<tr onclick="cbOpen(' + row.rowIndex + ')">'
+        + '<td class="c-num">' + esc(row.container) + hold + src + '</td>'
+        + '<td>' + statusChip(row.status) + '</td>'
+        + '<td>' + esc(terminalKey(row.terminal)) + '</td>'
+        + '<td>' + esc(row.customer || '—') + '</td>'
+        + '<td>' + lfd + '</td>'
+        + '<td>' + apptCell(row) + '</td>'
+        + '<td>' + driverCell(row) + '</td>'
+        + '<td>' + nextCell(row) + '</td>'
+        + '</tr>';
+    }).join('');
+    document.getElementById('cEmpty').style.display = list.length ? 'none' : '';
+    renderKpis();
+  }
+
+  function renderKpis() {
+    const counts = {};
+    let attention = 0, overdue = 0, holds = 0, needAppt = 0;
+    rows.forEach(function (row) {
+      counts[row.status.key] = (counts[row.status.key] || 0) + 1;
+      if (row.needsAttention) attention++;
+      if (row.lfd && row.lfd.over) overdue++;
+      if (row.holds) holds++;
+      if (row.appt.needed && !row.appt.appt) needAppt++;
+    });
+    const cur = document.getElementById('cStatus').value;
+    const cells = [
+      { key: '', label: 'All', n: rows.length },
+      { key: 'vessel', label: 'On vessel', n: counts.vessel || 0 },
+      { key: 'port', label: 'At port', n: counts.port || 0 },
+      { key: 'yard', label: 'In yard', n: counts.yard || 0 },
+      { key: 'loaded', label: 'At cust · loaded', n: counts.loaded || 0 },
+      { key: 'empty', label: 'At cust · empty', n: counts.empty || 0 },
+      { key: 'returned', label: 'Returned', n: counts.returned || 0 },
+      { key: '__attention', label: 'Needs attention', n: attention, warn: true },
+    ];
+    document.getElementById('kpiStrip').innerHTML = cells.map(function (c) {
+      return '<div class="kpi' + (c.warn && c.n ? ' warn' : '') + (cur === c.key ? ' active' : '') + '"'
+        + ' onclick="cbFilterStatus(' + JSON.stringify(c.key).replace(/"/g, '&quot;') + ')">'
+        + '<div class="kpi-n">' + c.n + '</div><div class="kpi-l">' + esc(c.label) + '</div></div>';
+    }).join('')
+      + '<div class="kpi" style="cursor:default;"><div class="kpi-n">' + needAppt
+      + '</div><div class="kpi-l">Missing appt</div></div>'
+      + '<div class="kpi' + (overdue ? ' warn' : '') + '" style="cursor:default;"><div class="kpi-n">' + overdue
+      + '</div><div class="kpi-l">LFD overdue</div></div>'
+      + '<div class="kpi' + (holds ? ' warn' : '') + '" style="cursor:default;"><div class="kpi-n">' + holds
+      + '</div><div class="kpi-l">Holds</div></div>';
+  }
+
+  function fillFilters() {
+    const sSel = document.getElementById('cStatus'), sCur = sSel.value;
+    const present = [];
+    ['vessel', 'port', 'yard', 'loaded', 'empty', 'returned', 'terminated', 'unknown'].forEach(function (k) {
+      if (rows.some(function (r) { return r.status.key === k; })) present.push(ST[k]);
+    });
+    sSel.innerHTML = '<option value="">All statuses</option>'
+      + '<option value="__attention">⚠ Needs attention</option>'
+      + present.map(function (s) { return '<option value="' + s.key + '">' + esc(s.label) + '</option>'; }).join('');
+    sSel.value = sCur;
+
+    const tSel = document.getElementById('cTerminal'), tCur = tSel.value;
+    const terms = Array.from(new Set(rows.map(function (r) { return terminalKey(r.terminal); }).filter(Boolean))).sort();
+    tSel.innerHTML = '<option value="">All terminals</option>'
+      + terms.map(function (t) { return '<option value="' + esc(t) + '">' + esc(t) + '</option>'; }).join('');
+    tSel.value = tCur;
+  }
+
+  // ── drawer ──────────────────────────────────────────────────────────
+  // Each stage expands to whatever it can actually do: book an appointment, put a
+  // driver on it, or hold the paperwork (driver's photo + a dispatcher's scan).
+  const TIMELINE = [
+    { id: 'discharged', label: 'Discharged at port',
+      test: function (r) { return /discharged/i.test(String(r['Column 8'] || '')); } },
+    { id: 'outgate_appt', label: 'Out-gate appointment', col: 'Out-gate Date',
+      time: 'Out-gate Time', appt: true, book: 'terminal' },
+    { id: 'outgate', label: 'Out-gated — in yard', col: 'Actual Out-gate Date (In Yard)',
+      docStage: 'outgate', docType: 'eir', assign: 'pre_pull' },
+    { id: 'delivery_appt', label: 'Delivery appointment', col: 'Delivery appt',
+      appt: true, book: 'customer' },
+    { id: 'delivered', label: 'Delivered to customer', col: 'Actual Delivery Date',
+      docStage: 'delivery', docType: 'pod', assign: 'delivery' },
+    { id: 'empty', label: 'Empty reported', col: 'Empty Report Date' },
+    { id: 'ingate_appt', label: 'Return appointment', col: 'In-gate Appt',
+      appt: true, book: 'terminal' },
+    { id: 'ingate', label: 'Returned — in-gate', col: 'In-gate date',
+      docStage: 'ingate', docType: 'eir', assign: 'return_port' },
+  ];
+  const STAGE_BY_ID = {};
+  TIMELINE.forEach(function (s) { STAGE_BY_ID[s.id] = s; });
+
+  let cdRow = null, cdDocs = [], cdOpenStage = null, cdBusy = false;
+  let cdInfo = null, cdOpenStop = null;
+
+  function stageState(step, r) {
+    if (step.test) return { cls: step.test(r) ? 'done' : 'pending', detail: '' };
+    const d = parseSheetDate(r[step.col]);
+    if (!d) return { cls: 'pending', detail: '' };
+    const future = d > endOfToday();
+    let detail = fmtDT(d);
+    if (step.time && r[step.time]) detail += ' ' + String(r[step.time]).trim();
+    if (future) detail += step.appt ? ' (booked)' : ' (scheduled)';
+    return { cls: future ? 'sched' : 'done', detail: detail };
+  }
+
+  function docsFor(stageId) {
+    const st = STAGE_BY_ID[stageId];
+    if (!st || !st.docStage) return [];
+    return cdDocs.filter(function (d) { return d.stage === st.docStage; });
+  }
+
+  function bookButton(step) {
+    if (step.book === 'terminal') {
+      const tk = terminalKey(cdRow.terminal), url = portalUrl(cdRow.terminal);
+      return url
+        ? '<a class="btn btn-sm btn-primary" href="' + esc(url) + '" target="_blank" rel="noopener">'
+          + '↗ Book at ' + esc(tk) + '</a>'
+        : '<button class="btn btn-sm btn-outline-secondary" disabled title="No portal URL configured for '
+          + esc(tk || 'this terminal') + '">↗ Book at ' + esc(tk || 'terminal') + '</button>';
+    }
+    // Customer-side appointments have no portal to deep-link into yet.
+    return '<button class="btn btn-sm btn-outline-secondary" disabled'
+      + ' title="Not wired up yet — placeholder">+ Create appointment</button>';
+  }
+
+  /** Which leg a stop belongs to — mirrors the driver app's stopKind(). */
+  function stopKind(s) {
+    const action = String(s.action || '').toLowerCase();
+    if (s.stop_type === 'port' && (action.includes('in-gate') || action.includes('return'))) return 'ingate';
+    if (s.stop_type === 'port') return 'outgate';
+    if (s.stop_type === 'customer') return 'customer';
+    if (s.stop_type === 'yard') return 'yard';
+    return 'other';
+  }
+
+  /** The per-stop detail the driver sees, plus an editable note so dispatch can add
+   *  a gate code — which is the whole reason a dispatcher opens this. */
+  function stopDetail(s) {
+    const ci = cdInfo || {};
+    const where = s.address || s.location_name || '';
+    const rows = [];
+    const add = (label, value) => {
+      if (value) rows.push('<dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd>');
+    };
+    switch (stopKind(s)) {
+      case 'yard':
+        add('Yard', where);
+        break;
+      case 'outgate':
+        add('Container', cdRow.container);
+        add('PIN', ci.pin);
+        add('Appointment', ci.pickup_appt);
+        add('Appt ID / gate', ci.appt_id);
+        add('Size', ci.size);
+        add('Terminal', where);
+        break;
+      case 'ingate':
+        add('Container', cdRow.container);
+        add('Appointment', ci.return_appt);
+        add('Appt ID / gate', ci.appt_id);
+        add('Size', ci.size);
+        add('Return to', where);
+        break;
+      case 'customer':
+        add('Appointment', ci.delivery_appt);
+        add('Address', where);
+        break;
+      default:
+        add('Location', where);
+    }
+    return '<div class="stop-detail">'
+      + (rows.length ? '<dl class="kv mb-2">' + rows.join('') + '</dl>' : '')
+      + '<label class="form-label muted-small mb-1">Note for the driver'
+      + ' <span class="text-muted">(gate code, door number, who to ask for)</span></label>'
+      + '<div class="d-flex gap-2">'
+      + '<input class="form-control form-control-sm" id="note_' + esc(s.id) + '"'
+      + ' value="' + esc(s.instructions || '') + '" placeholder="Shows on the driver\'s phone">'
+      + '<button class="btn btn-sm btn-primary" onclick="cbSaveNote(' + jsStr(s.id) + ')">Save</button>'
+      + '</div><div class="muted-small mt-1" id="noteMsg_' + esc(s.id) + '"></div></div>';
+  }
+
+  function stopsPanel(m) {
+    const stops = (m.stops || []).slice().sort((a, b) => a.seq - b.seq);
+    if (!stops.length) return '';
+    return '<div class="mt-2">' + stops.map(function (s) {
+      return '<div class="stop-block">'
+        + '<div class="stop-head" onclick="cbStopToggle(' + jsStr(s.id) + ')">'
+        + '<span><span class="stop-seq-sm">' + s.seq + '</span> ' + esc(s.action)
+        + ' <span class="text-muted">— ' + esc(s.location_name) + '</span>'
+        + (s.instructions ? ' <span class="chip appt-set">note</span>' : '') + '</span>'
+        + '<span class="stage-caret">' + (cdOpenStop === s.id ? '▾' : '▸') + '</span></div>'
+        + '<span class="status-chip status-' + esc(s.status) + '">'
+        + esc(STATUS_LABEL[s.status] || s.status) + '</span>'
+        + (cdOpenStop === s.id ? stopDetail(s) : '')
+        + '</div>';
+    }).join('') + '</div>';
+  }
+
+  /** Stage template -> move_type, the same mapping assignDriver() posts with. */
+  function moveTypeFor(tmpl) {
+    return ({ return_yard: 'return', return_port: 'return', bobtail: 'return' })[tmpl] || tmpl;
+  }
+
+  /** The moves belonging to THIS stage, not merely the container's liveliest one.
+   *  Plural because a leg legitimately gets run twice -- a delivery that was reassigned,
+   *  or a second attempt after a failed one. */
+  function movesForStage(step) {
+    if (!step.assign || !cdRow) return [];
+    const want = moveTypeFor(step.assign);
+    return (cdRow.moves || []).filter(function (m) {
+      return m.move_type === want && m.status !== 'canceled';
+    });
+  }
+
+  /** One assigned leg: who has it, a driver picker to move it, and its stops. */
+  function movePanel(step, m) {
+    const opts = drivers.map(function (d) {
+      return '<option value="' + esc(d.id) + '"' + (d.id === m.driver_id ? ' selected' : '')
+        + '>' + esc(d.name) + '</option>';
+    }).join('');
+    const reassign = opts
+      ? '<div class="d-flex gap-2 align-items-center flex-wrap mb-2">'
+        + '<select class="form-select form-select-sm" id="cdReassign_' + esc(m.id) + '" style="width:auto;">'
+        + opts + '</select>'
+        + '<button class="btn btn-sm btn-outline-primary" onclick="cbReassign('
+        + jsStr(m.id) + ')">Reassign</button></div>'
+      : '';
+    return '<div class="mb-2">'
+      + '<div class="muted-small mb-1">Assigned to <strong>' + esc(m.driver_name || '—') + '</strong> · '
+      + esc(m.status.replace('_', ' ')) + ' · ' + esc(m.move_date) + '</div>'
+      + (m.paused_at
+          ? '<div class="muted-small mb-1 text-warning">⏸ Driver paused this load'
+            + (m.pause_reason ? ' — ' + esc(m.pause_reason) : ' (no reason given)') + '</div>'
+          : '')
+      + reassign + stopsPanel(m) + '</div>';
+  }
+
+  function assignPanel(step) {
+    const mine = movesForStage(step);
+    if (mine.length) {
+      return (mine.length > 1
+          ? '<div class="muted-small mb-1 text-warning">' + mine.length
+            + ' moves on this leg — check whether one should be canceled.</div>'
+          : '')
+        + mine.map(function (m) { return movePanel(step, m); }).join('');
+    }
+    const opts = drivers.map(function (d) {
+      return '<option value="' + esc(d.id) + '">' + esc(d.name) + '</option>';
+    }).join('');
+    if (!opts) return '<div class="muted-small text-danger">No active drivers to assign.</div>';
+    return '<div class="d-flex gap-2 align-items-center flex-wrap">'
+      + '<select class="form-select form-select-sm" id="cdDriver_' + step.id + '" style="width:auto;">'
+      + '<option value="">Choose driver…</option>' + opts + '</select>'
+      + '<button class="btn btn-sm btn-primary" onclick="cbAssign(' + jsStr(step.id) + ')">Assign driver</button>'
+      + '<button class="btn btn-sm btn-outline-secondary" onclick="cbMoveFor(' + cdRow.rowIndex + ')">More options…</button>'
+      + '</div>';
+  }
+
+  function docPanel(step) {
+    const docs = docsFor(step.id);
+    const kind = step.docType.toUpperCase();
+    const list = docs.length
+      ? '<ul class="list-unstyled mb-2">' + docs.map(function (d) {
+          const when = d.created_at ? new Date(d.created_at).toLocaleString() : '';
+          return '<li class="d-flex align-items-center gap-2 py-1">'
+            + '<span class="chip ' + (d.source === 'driver' ? 'appt-set' : 'st-yard') + '">' + esc(d.label) + '</span>'
+            + '<span class="muted-small flex-grow-1">' + esc(d.uploader) + ' · ' + esc(when) + '</span>'
+            + '<button class="btn btn-sm btn-outline-secondary py-0" onclick="cbViewDoc('
+            + jsStr(d.id) + ',' + jsStr(d.label) + ',' + jsStr(d.content_type) + ')">View</button>'
+            + '</li>';
+        }).join('') + '</ul>'
+      : '<div class="muted-small mb-2">No ' + esc(kind) + ' on file yet.</div>';
+    return list
+      + '<label class="btn btn-sm btn-outline-primary mb-0">Upload scanned ' + esc(kind)
+      + '<input type="file" accept="image/jpeg,image/png,application/pdf" hidden'
+      + ' onchange="cbUpload(' + jsStr(step.id) + ', this)"></label>'
+      + '<div class="muted-small mt-1">JPEG, PNG or PDF · max 15 MB · filed under your name</div>';
+  }
+
+  function stagePanel(step) {
+    const bits = [];
+    if (step.book) bits.push(bookButton(step));
+    if (step.assign) bits.push(assignPanel(step));
+    if (step.docStage) bits.push(docPanel(step));
+    if (!bits.length) bits.push('<div class="muted-small">Nothing to do at this stage — it updates from the broker sheet.</div>');
+    return '<div class="stage-panel">' + bits.join('<hr class="my-2">') + '</div>';
+  }
+
+  function timelineHtml(r) {
+    return '<ul class="tl">' + TIMELINE.map(function (step) {
+      const st = stageState(step, r);
+      const open = cdOpenStage === step.id;
+      const docs = docsFor(step.id);
+      const badge = step.docStage && docs.length
+        ? ' <span class="chip appt-set">' + docs.length + ' doc' + (docs.length > 1 ? 's' : '') + '</span>' : '';
+      return '<li class="' + st.cls + (open ? ' open' : '') + '">'
+        + '<span class="dot"></span>'
+        + '<div class="flex-grow-1">'
+        + '<div class="tl-l stage-head" onclick="cbStage(' + jsStr(step.id) + ')">'
+        + '<span>' + esc(step.label) + badge + '</span>'
+        + '<span class="stage-caret">' + (open ? '▾' : '▸') + '</span></div>'
+        + (st.detail ? '<div class="tl-d">' + esc(st.detail) + '</div>' : '')
+        + (open ? stagePanel(step) : '')
+        + '</div></li>';
+    }).join('') + '</ul>';
+  }
+
+  function renderStages() {
+    const host = document.getElementById('cdStages');
+    if (host && cdRow) host.innerHTML = timelineHtml(cdRow.data);
+  }
+
+  async function loadDocs(container) {
+    try {
+      const d = await apiFetch('/dispatch/containers/' + encodeURIComponent(container) + '/documents');
+      cdDocs = d.documents || [];
+    } catch (e) {
+      cdDocs = [];
+      console.error('container documents failed', e);
+    }
+  }
+
+  /** PIN and appointment windows, derived server-side so this page can't drift from it. */
+  async function loadInfo(container) {
+    try {
+      const d = await apiFetch('/dispatch/containers/' + encodeURIComponent(container) + '/info');
+      cdInfo = d.info || null;
+    } catch (e) {
+      cdInfo = null;
+      console.error('container info failed', e);
+    }
+  }
+
+  async function openDrawer(rowIndex) {
+    const row = rows.find(function (r) { return r.rowIndex === rowIndex; });
+    if (!row) return;
+    cdRow = row; cdOpenStage = null; cdDocs = []; cdInfo = null; cdOpenStop = null;
+    const r = row.data;
+    document.getElementById('cdTitle').textContent = row.container;
+    document.getElementById('cdSub').textContent =
+      [terminalKey(row.terminal), r['SSL'], r['Status'], row.customer].filter(Boolean).join(' · ');
+
+    const chips = [statusChip(row.status)];
+    if (row.holds) chips.push('<span class="chip hold-badge">HOLD: ' + esc(row.holds) + '</span>');
+    if (row.lfd) chips.push('<span class="chip ' + row.lfd.cls + '">LFD ' + esc(row.lfd.text) + '</span>');
+    document.getElementById('cdChips').innerHTML = chips.join(' ');
+
+    const tk = terminalKey(row.terminal), url = portalUrl(row.terminal);
+    const bookBtn = url
+      ? '<a class="btn btn-sm btn-primary" href="' + esc(url) + '" target="_blank" rel="noopener">↗ Book at ' + esc(tk) + '</a>'
+      : '<button class="btn btn-sm btn-outline-secondary" disabled title="No portal URL configured for '
+        + esc(tk || 'this terminal') + '">↗ Book at ' + esc(tk || 'terminal') + '</button>';
+
+    // One line per leg -- a container commonly has a pre-pull, a delivery and a return,
+    // and they are frequently not the same driver.
+    const BADGE = { assigned: 'secondary', in_progress: 'primary', completed: 'success', canceled: 'dark' };
+    const moveLine = row.moves.length
+      ? row.moves.map(function (m) {
+          return '<dt>' + esc(TYPE_LABEL[m.move_type] || m.move_type) + '</dt><dd>'
+            + esc(m.driver_name || '—') + ' <span class="badge bg-' + (BADGE[m.status] || 'secondary')
+            + '">' + esc(m.status.replace('_', ' ')) + '</span> <span class="muted-small">'
+            + esc(m.move_date) + '</span></dd>';
+        }).join('')
+      : '<dt>Driver</dt><dd class="text-muted">No move assigned</dd>';
+
+    const detailKeys = ['MBOL', 'SSL', 'TERMINAL', 'Status', 'ETA', 'LFD', 'Pick up#',
+                        'Delivery  Location', 'Return Location', 'Chassis Days', 'Column 8', 'Column 9'];
+    const NICE = { 'Status': 'Size / type', 'Column 8': 'Terminal status', 'Column 9': 'Move type',
+                   'Delivery  Location': 'Delivery location' };
+    const details = detailKeys.filter(function (k) { return !HIDDEN_COLS.has(k) && String(r[k] || '').trim(); })
+      .map(function (k) { return '<dt>' + esc(NICE[k] || k) + '</dt><dd>' + esc(r[k]) + '</dd>'; }).join('');
+
+    document.getElementById('cdBody').innerHTML =
+      '<div class="d-flex gap-2 flex-wrap mb-3">' + bookBtn
+      + '<button class="btn btn-sm btn-outline-primary" onclick="cbMoveFor(' + row.rowIndex + ')">+ Move</button>'
+      + '<button class="btn btn-sm btn-outline-secondary" onclick="cbCopy(' + jsStr(row.container) + ')">Copy #</button>'
+      + '</div>'
+      + '<h6 class="text-uppercase muted-small mb-2">Lifecycle <span class="fw-normal text-lowercase">— click a stage</span></h6>'
+      + '<div id="cdStages">' + timelineHtml(r) + '</div>'
+      + '<hr><h6 class="text-uppercase muted-small mb-2">Assignment</h6><dl class="kv">' + moveLine + '</dl>'
+      + '<hr><h6 class="text-uppercase muted-small mb-2">Details</h6><dl class="kv">' + details + '</dl>';
+
+    (bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('cDrawer'))).show();
+
+    // Documents and gate detail arrive after the drawer is on screen; re-render on arrival.
+    await Promise.all([loadDocs(row.container), loadInfo(row.container)]);
+    if (cdRow === row) renderStages();
+  }
+
+  /** Put a different driver on a move that already exists. The endpoint has always
+   *  accepted this (PUT /dispatch/moves/{id}); only drivers.html ever called it. */
+  async function reassignDriver(moveId) {
+    if (cdBusy || !cdRow) return;
+    const sel = document.getElementById('cdReassign_' + moveId);
+    const driverId = sel && sel.value;
+    if (!driverId) return;
+    const m = (cdRow.moves || []).find(function (x) { return x.id === moveId; });
+    if (m && m.driver_id === driverId) { alert('That driver already has this move.'); return; }
+    const name = (drivers.find(function (d) { return d.id === driverId; }) || {}).name || 'this driver';
+    if (!confirm('Move this leg to ' + name + '?')) return;
+    cdBusy = true;
+    try {
+      await apiFetch('/dispatch/moves/' + moveId, {
+        method: 'PUT', body: JSON.stringify({ driver_id: driverId }),
+      });
+      await refreshAfterMoveChange();
+    } catch (e) {
+      alert('Could not reassign: ' + e.message);
+    } finally {
+      cdBusy = false;
+    }
+  }
+
+  /** Re-pull moves and repaint the board and the open drawer. */
+  async function refreshAfterMoveChange() {
+    await loadMoves();
+    rows = rowsRaw.map(decorate);
+    render();
+    if (cdRow) {
+      const again = rows.find(function (x) { return x.rowIndex === cdRow.rowIndex; });
+      if (again) { cdRow = again; renderStages(); }
+    }
+    loadBoard();
+  }
+
+  /** Toggle a lifecycle stage open/closed. */
+  function toggleStage(stageId) {
+    cdOpenStage = cdOpenStage === stageId ? null : stageId;
+    renderStages();
+  }
+
+  async function assignDriver(stageId) {
+    if (cdBusy || !cdRow) return;
+    const step = STAGE_BY_ID[stageId];
+    const sel = document.getElementById('cdDriver_' + stageId);
+    const driverId = sel && sel.value;
+    if (!driverId) { alert('Choose a driver first.'); return; }
+    cdBusy = true;
+    try {
+      const tmpl = step.assign;
+      const stops = (TEMPLATES[tmpl] || TEMPLATES.custom)({
+        cont: cdRow.container, customer: cdRow.customer, port: terminalKey(cdRow.terminal),
+      }).map(function (s, i) {
+        return { seq: i + 1, stop_type: s.stop_type, action: s.action,
+                 location_name: s.location_name, instructions: s.instructions || null,
+                 doc_required: s.doc_required };
+      });
+      await apiFetch('/dispatch/moves', { method: 'POST', body: JSON.stringify({
+        driver_id: driverId,
+        move_date: today(),
+        move_type: ({ return_yard: 'return', return_port: 'return', bobtail: 'return' })[tmpl] || tmpl,
+        container_number: cdRow.container,
+        chassis_number: null,
+        customer_name: cdRow.customer || null,
+        reference: null,
+        notes: null,
+        stops: stops,
+      }) });
+      await refreshAfterMoveChange();
+    } catch (e) {
+      alert('Could not assign: ' + e.message);
+    } finally {
+      cdBusy = false;
+    }
+  }
+
+  async function uploadStageDoc(stageId, input) {
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file || !cdRow || cdBusy) return;
+    const step = STAGE_BY_ID[stageId];
+    cdBusy = true;
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('doc_type', step.docType);
+      fd.append('stage', step.docStage);
+      // Raw fetch, not apiFetch — the browser must set the multipart boundary itself.
+      const res = await fetch(API_BASE + '/dispatch/containers/'
+                              + encodeURIComponent(cdRow.container) + '/documents',
+                              { method: 'POST', headers: { Authorization: 'Bearer ' + getToken() }, body: fd });
+      if (!res.ok) {
+        let msg = 'HTTP ' + res.status;
+        try { const j = await res.json(); if (j.detail) msg = j.detail; } catch (_) {}
+        throw new Error(msg);
+      }
+      await loadDocs(cdRow.container);
+      renderStages();
+    } catch (e) {
+      alert('Upload failed: ' + e.message);
+    } finally {
+      cdBusy = false;
+    }
+  }
+
+  async function viewStageDoc(docId, label, contentType) {
+    try {
+      const res = await fetch(API_BASE + '/dispatch/documents/' + docId + '/file',
+                              { headers: { Authorization: 'Bearer ' + getToken() } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      if ((contentType || '').indexOf('pdf') !== -1) {
+        window.open(url, '_blank', 'noopener');   // the image modal can't render a PDF
+        return;
+      }
+      document.getElementById('doc-title').textContent = label;
+      document.getElementById('doc-img').src = url;
+      const dl = document.getElementById('doc-download');
+      dl.href = url;
+      dl.download = label + (contentType === 'image/png' ? '.png' : '.jpg');
+      docModal.show();
+    } catch (e) {
+      alert('Could not open document: ' + e.message);
+    }
+  }
+
+  // ── loading ─────────────────────────────────────────────────────────
+  async function loadMoves() {
+    try {
+      const data = await apiFetch('/dispatch/moves');
+      // Keep every move. A container is routinely a pre-pull, a delivery and an empty
+      // return, often on different drivers -- collapsing them to one hid the other two
+      // and made the second one impossible to assign.
+      const idx = {};
+      (data.moves || []).forEach(function (m) {
+        if (!m.container_number) return;
+        const k = String(m.container_number).trim().toUpperCase();
+        (idx[k] || (idx[k] = [])).push(m);
+      });
+      // Liveliest first, then newest, so [0] is the one worth showing where only one fits.
+      const rank = { in_progress: 3, assigned: 2, completed: 1, canceled: 0 };
+      Object.keys(idx).forEach(function (k) {
+        idx[k].sort(function (a, b) {
+          return (rank[b.status] || 0) - (rank[a.status] || 0)
+              || String(b.move_date).localeCompare(String(a.move_date));
+        });
+      });
+      movesByContainer = idx;
+    } catch (e) {
+      console.error('moves index failed', e);   // board still renders without driver names
+    }
+  }
+
+  async function load() {
+    try {
+      const meta = await apiFetch('/dispatch/broker-sheets');
+      const tabs = meta.tabs || [];
+      const t = tabs.find(function (x) { return x.sheet_index === 0; })
+             || tabs.find(function (x) { return x.title === 'Daily report'; }) || tabs[0];
+      gid = t ? t.gid : null;
+
+      const synced = document.getElementById('cSynced');
+      if (t && t.last_error) synced.innerHTML = '<span class="text-danger">sync error</span>';
+      else if (t && t.last_success) synced.textContent = 'synced ' + new Date(t.last_success).toLocaleTimeString();
+      else synced.textContent = '';
+
+      if (gid === null || gid === undefined) { rows = []; render(); return; }
+
+      const data = await apiFetch('/dispatch/broker-sheets/' + gid + '/rows');
+      const sheetRows = data.rows || [];
+
+      // Talha's own list, from Supabase, mapped server-side into the sheet's own column
+      // names so everything below treats both alike. The two sources are disjoint -- none
+      // of the sheet's containers appear in Supabase -- so this is a union, not a merge,
+      // and no row can mask another. Failing to reach it must not cost us the sheet.
+      let mineRows = [];
+      try {
+        const mine = await apiFetch('/dispatch/supabase-containers');
+        mineRows = mine.rows || [];
+      } catch (e) {
+        console.error('supabase containers unavailable', e);
+      }
+      rowsRaw = sheetRows.concat(mineRows);
+
+      const srcNote = document.getElementById('cSource');
+      if (srcNote) {
+        srcNote.textContent = mineRows.length
+          ? sheetRows.length + ' from the broker sheet · ' + mineRows.length + ' from our list'
+          : sheetRows.length + ' from the broker sheet';
+      }
+
+      await loadMoves();
+      rows = rowsRaw.map(decorate);
+      fillFilters();
+      render();
+      // Keep an open drawer pointed at the freshly decorated row, or its actions
+      // would operate on a stale copy after the 30s refresh.
+      if (cdRow) {
+        const again = rows.find(function (x) { return x.rowIndex === cdRow.rowIndex; });
+        if (again) { cdRow = again; renderStages(); }
+      }
+    } catch (e) {
+      console.error('containers load failed', e);
+    }
+  }
+
+  // ── wiring ──────────────────────────────────────────────────────────
+  document.getElementById('cSearch').addEventListener('input', render);
+  document.getElementById('cStatus').addEventListener('change', render);
+  document.getElementById('cTerminal').addEventListener('change', render);
+  document.getElementById('cClear').addEventListener('click', function () {
+    document.getElementById('cSearch').value = '';
+    document.getElementById('cStatus').value = '';
+    document.getElementById('cTerminal').value = '';
+    render();
+  });
+
+  // Exposed for inline handlers in generated rows.
+  window.cbOpen = openDrawer;
+  window.cbStage = toggleStage;
+  window.cbAssign = assignDriver;
+  window.cbReassign = reassignDriver;
+  window.cbUpload = uploadStageDoc;
+  window.cbViewDoc = viewStageDoc;
+  window.cbStopToggle = function (stopId) {
+    cdOpenStop = cdOpenStop === stopId ? null : stopId;
+    renderStages();
+  };
+  window.cbSaveNote = async function (stopId) {
+    const input = document.getElementById('note_' + stopId);
+    const msg = document.getElementById('noteMsg_' + stopId);
+    if (!input) return;
+    const value = input.value;
+    if (msg) { msg.textContent = 'Saving…'; msg.className = 'muted-small mt-1'; }
+    try {
+      await apiFetch('/dispatch/stops/' + stopId, {
+        method: 'PATCH', body: JSON.stringify({ instructions: value }),
+      });
+      // Keep the in-memory move in step so the badge updates without a refetch.
+      // Search every leg -- the stop may belong to a move that isn't the representative.
+      if (cdRow) {
+        (cdRow.moves || []).forEach(function (m) {
+          const s = (m.stops || []).find(function (x) { return x.id === stopId; });
+          if (s) s.instructions = value.trim() || null;
+        });
+      }
+      if (msg) { msg.textContent = 'Saved — the driver sees this on that stop.';
+                 msg.className = 'text-success small mt-1'; }
+    } catch (e) {
+      if (msg) { msg.textContent = e.message; msg.className = 'text-danger small mt-1'; }
+    }
+  };
+  window.cbFilterStatus = function (key) {
+    const sel = document.getElementById('cStatus');
+    sel.value = sel.value === key ? '' : key;
+    render();
+  };
+  window.cbMoveFor = function (rowIndex) {
+    const row = rows.find(function (r) { return r.rowIndex === rowIndex; });
+    if (!row) return;
+    bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('cDrawer')).hide();
+    const tmpl = row.status.rank <= ST.port.rank ? 'pre_pull'
+               : row.status.key === 'yard' ? 'delivery'
+               : row.status.key === 'empty' ? 'return_yard' : 'custom';
+    openMoveModal({ container: row.container, customer: row.customer,
+                    terminal: terminalKey(row.terminal), template: tmpl });
+  };
+  window.cbCopy = function (text) {
+    navigator.clipboard.writeText(text).catch(function (e) { console.error('copy failed', e); });
+  };
+  window.loadContainers = load;
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load);
+  else load();
+  setInterval(load, 30000);
+})();
+</script>
+</body>
+</html>

@@ -3,6 +3,7 @@
 This module provides a database client that can replace Supabase client
 for local PostgreSQL connections.
 """
+import json
 import os
 from contextlib import contextmanager
 from typing import Any, Optional
@@ -156,6 +157,11 @@ class TableQuery:
                     row_values.append(f"'{v}'")
                 elif isinstance(v, bool):
                     row_values.append(str(v).lower())
+                elif isinstance(v, (dict, list)):
+                    # jsonb columns (ocr_extracted_fields.bbox). Without this a dict falls
+                    # through to str() and Python's repr - single quotes and all - is spliced
+                    # straight into the SQL, which is a syntax error.
+                    row_values.append("'" + json.dumps(v).replace("'", "''") + "'::jsonb")
                 else:
                     row_values.append(str(v))
             values.append(f"({','.join(row_values)})")

@@ -12,7 +12,12 @@
     .header h1 { font-size: 1.4rem; }
     .header .user { font-size: 0.9rem; opacity: 0.8; }
 
-    .container { max-width: 1100px; margin: 2rem auto; padding: 0 1rem; }
+    /* Fluid: the content takes whatever width the window has left beside the sidebar,
+       and follows the sidebar as it opens (220px) or collapses (60px). */
+    .container { margin: 2rem 0; padding: 0 1.5rem; transition: margin-left 0.3s ease; }
+    .header { transition: margin-left 0.3s ease; }
+    body.sidebar-open .container, body.sidebar-open .header { margin-left: 220px; }
+    body.sidebar-collapsed .container, body.sidebar-collapsed .header { margin-left: 60px; }
 
     .card { background: #fff; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); margin-bottom: 1.5rem; overflow: hidden; }
     .card-header { background: #2c3e50; color: #fff; padding: 0.75rem 1.25rem; font-weight: 600; font-size: 0.95rem; display: flex; justify-content: space-between; align-items: center; }
@@ -20,6 +25,13 @@
     .card-header .badge.error { background: #e74c3c; }
     .card-header .badge.warning { background: #f39c12; }
     .card-body { padding: 1.25rem; }
+    /* Tabs in the card's title bar */
+    .main-tabs-header { padding: 0 1.25rem 0 0; align-items: stretch; flex-wrap: wrap; }
+    .main-tabs { display: flex; }
+    .main-tab { padding: 0.8rem 1.25rem; cursor: pointer; opacity: 0.6; border-bottom: 3px solid transparent; white-space: nowrap; user-select: none; }
+    .main-tab:hover { opacity: 0.85; }
+    .main-tab.active { opacity: 1; border-bottom-color: #3498db; background: rgba(255,255,255,0.07); }
+    .main-tab .tab-count { background: rgba(255,255,255,0.18); border-radius: 10px; padding: 0.05rem 0.5rem; font-size: 0.72rem; margin-left: 0.4rem; }
 
     .auth-section { text-align: center; padding: 3rem; }
     .auth-section p { color: #666; margin-bottom: 1rem; }
@@ -56,6 +68,13 @@
     table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
     th { background: #f8f9fa; text-align: left; padding: 0.6rem 0.75rem; font-weight: 600; color: #555; border-bottom: 2px solid #e0e0e0; }
     td { padding: 0.6rem 0.75rem; border-bottom: 1px solid #f0f0f0; }
+    /* Cells keep to one line and the table scrolls sideways when the window is too narrow.
+       Longer notes inside a cell (reasons, terminal warnings) are blocks and may still wrap. */
+    th, td { white-space: nowrap; }
+    td div { white-space: normal; }
+    /* A list too wide or too long for its panel scrolls inside it, with the column headers staying put */
+    #appointmentsTable, #watchTable, #emptySlotsGrid { overflow: auto; max-height: 70vh; }
+    th { position: sticky; top: 0; z-index: 1; }
     tr:hover td { background: #f8f9fa; }
     .status-chip { padding: 0.2rem 0.5rem; border-radius: 10px; font-size: 0.7rem; font-weight: 600; }
     .status-C { background: #d4edda; color: #155724; }
@@ -394,6 +413,11 @@
           <option value="MD">Empty Drop Off</option>
         </select>
       </div>
+      <div style="color:#888;font-size:0.72rem;margin-bottom:0.5rem">Enter real calendar dates and times. The terminal files slots before 7 AM under the previous day; the search accounts for that.</div>
+      <div class="ab-section">
+        <label>Driver / Truck Plate</label>
+        <select id="abTruckPlate" onchange="plateSelectChanged(this)"><option value="">No plate</option></select>
+      </div>
       <div class="ab-mode-tabs">
         <div class="ab-mode-tab active" id="abTabFirst" onclick="setAbMode('first')">First Available</div>
         <div class="ab-mode-tab" id="abTabSlot" onclick="setAbMode('slot')">Specific Slot</div>
@@ -453,10 +477,16 @@
             <input type="time" id="abToTime" value="17:00">
           </div>
         </div>
+        <div style="color:#888;font-size:0.72rem;margin-top:0.4rem">Only slots between the From and To times are booked, on every day in the range.</div>
         <div class="ab-check-row" style="margin-top:0.5rem">
           <input type="checkbox" id="abCheckEarlier">
           <label for="abCheckEarlier" style="margin:0;text-transform:none;font-weight:400">Also check earlier days before "From"</label>
         </div>
+      </div>
+
+      <div class="ab-check-row" style="margin-top:0.75rem">
+        <input type="checkbox" id="abReschedule" checked>
+        <label for="abReschedule" style="margin:0;text-transform:none;font-weight:400">If the container already has an appointment, move it to the slot found</label>
       </div>
 
       <!-- Retry settings -->
@@ -472,6 +502,19 @@
       <div class="ab-check-row">
         <input type="checkbox" id="abExpBackoff">
         <label for="abExpBackoff" style="margin:0;text-transform:none;font-weight:400">Exponential backoff (2x after each retry, max 10min)</label>
+      </div>
+
+      <div class="ab-section" style="margin-top:0.75rem">
+        <label>Keep Searching</label>
+        <select id="abRunUntil" onchange="document.getElementById('abRunHoursRow').style.display = this.value === 'hours' ? 'block' : 'none'">
+          <option value="until_booked" selected>Until an appointment is booked</option>
+          <option value="day">Until the end of today</option>
+          <option value="hours">For a number of hours</option>
+        </select>
+      </div>
+      <div class="ab-section" id="abRunHoursRow" style="display:none">
+        <label>Hours</label>
+        <input type="number" id="abRunHours" min="1" max="720" step="1" value="4">
       </div>
 
       <div class="ab-section" style="margin-top:1rem">
@@ -501,32 +544,43 @@
     <div class="status-item"><span class="label">Termpoint JWT</span><span class="value" id="jwtStatus" style="color:#888">—</span></div>
   </div>
 
-  <div class="card" id="containerCard" style="display:none">
-    <div class="card-header">Container Availability</div>
+
+  <!-- Watchlist and appointments share one card; the tabs switch between them -->
+  <div class="card" id="mainCard">
+    <div class="card-header main-tabs-header">
+      <div class="main-tabs">
+        <div class="main-tab active" id="tabBtnWatch" onclick="showMainTab('watch')">Watchlist <span id="watchCount" class="tab-count">0</span></div>
+        <div class="main-tab" id="tabBtnAppts" onclick="showMainTab('appts')">My Appointments <span id="apptCount" class="tab-count">0</span></div>
+      </div>
+      <div style="display:flex; align-items:center; gap:0.75rem;">
+        <span id="watchUnseen" class="badge error" style="display:none" title="Unread updates">0</span>
+        <span id="watchMeta" style="font-weight:400;font-size:0.75rem;opacity:0.8"></span>
+        <div id="apptActions" style="display:none; gap:0.5rem;">
+          <button class="btn btn-primary" onclick="showCreateAppointment()" style="padding:0.3rem 0.8rem; font-size:0.75rem">+ Create Appointment</button>
+          <button class="btn btn-outline" onclick="loadAppointments()" style="padding:0.3rem 0.8rem; font-size:0.75rem">Refresh</button>
+        </div>
+      </div>
+    </div>
     <div class="card-body">
+      <!-- Updates concern both tabs, so they sit above them -->
+      <div id="watchAlerts"></div>
+
+      <div id="watchCard">
       <div style="display:flex; gap:1rem; margin-bottom:1rem; flex-wrap:wrap;">
         <div class="field" style="margin:0; flex:1;">
-          <label>Container Numbers (comma separated)</label>
-          <input type="text" id="containerInput" placeholder="FSCU6954495, TEMU8802667" style="text-transform:uppercase">
+          <label>Check or watch containers (separate with spaces, commas or new lines)</label>
+          <input type="text" id="watchInput" placeholder="FSCU6954495 TEMU8802667" style="text-transform:uppercase" onkeydown="if (event.key === 'Enter') watchAdd()">
         </div>
-        <div class="field" style="margin:0; display:flex; align-items:flex-end;">
-          <button class="btn btn-primary" onclick="checkContainerAvailability()" style="height:38px">Check</button>
+        <div class="field" style="margin:0; display:flex; align-items:flex-end; gap:0.5rem">
+          <button class="btn btn-primary" onclick="watchAdd()" style="height:38px">Watch</button>
+          <button class="btn btn-outline" onclick="toggleWatchSettings()" style="height:38px">Notification settings</button>
         </div>
       </div>
-      <div id="containerResult"></div>
-    </div>
-  </div>
+      <div id="watchSettings" style="display:none; background:#f8f9fa; border:1px solid #e0e0e0; border-radius:6px; padding:0.9rem; margin-bottom:1rem; font-size:0.85rem"></div>
+      <div id="watchTable"></div>
+      </div>
 
-  <!-- Appointments -->
-  <div class="card" id="apptsCard" style="display:none">
-    <div class="card-header">
-      My Appointments
-      <div style="display:flex; gap:0.5rem;">
-        <button class="btn btn-primary" onclick="showCreateAppointment()" style="padding:0.3rem 0.8rem; font-size:0.75rem">+ Create Appointment</button>
-        <button class="btn btn-outline" onclick="loadAppointments()" style="padding:0.3rem 0.8rem; font-size:0.75rem">Refresh</button>
-      </div>
-    </div>
-    <div class="card-body">
+      <div id="apptsCard" style="display:none">
       <div style="display:flex; gap:1rem; margin-bottom:1rem; flex-wrap:wrap; align-items:flex-end;">
           <div class="field" style="margin:0">
             <label>From Date</label>
@@ -570,6 +624,7 @@
         <div id="rescheduleForm" style="display:none; margin-top:1rem; padding-top:1rem; border-top:2px solid #e0e0e0">
           <div id="rescheduleSlotsResults" style="margin-top:0.5rem"></div>
         </div>
+      </div>
     </div>
   </div>
 
@@ -577,8 +632,9 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="auth.js?v=2"></script>
 <script>
-const API = 'http://192.168.50.100:8040';
+const API = '/apm';
 
 const STATUS_LABELS = { C: 'Confirmed', W: 'Tentative', P: 'Pending', R: 'Rejected', D: 'Dispatched', X: 'Cancelled' };
 const TYPE_LABELS = { IP: 'Import Pickup', ID: 'Import Drop Off', XP: 'Export Pickup', XD: 'Export Drop Off', MP: 'Empty Pickup', MD: 'Empty Drop Off' };
@@ -602,7 +658,8 @@ let state = {
 // ─── Date Defaults ───────────────────────────────────────────────────────────────
 
 function fmtDate(d) {
-  return d.toISOString().split('T')[0];
+  // Local calendar date; toISOString() is UTC and rolls to tomorrow in the evening
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
 const today = new Date();
@@ -677,7 +734,8 @@ function formatDateDisplay(d) {
 }
 
 function formatDateISO(d) {
-  return d.toISOString().split('T')[0];
+  // Local calendar date; toISOString() is UTC and rolls to tomorrow in the evening
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
 function getDatesAhead(days) {
@@ -789,59 +847,6 @@ async function loadEmptyAvailability() {
 
 // ─── Container Availability ───────────────────────────────────────────────────
 
-async function checkContainerAvailability() {
-  const input = document.getElementById('containerInput').value.trim();
-  const resultDiv = document.getElementById('containerResult');
-
-  if (!input) return showToast('Please enter container numbers', 'error');
-
-  const containers = input.split(',').map(c => c.trim()).filter(c => c);
-  resultDiv.innerHTML = '<div class="loading">Checking containers</div>';
-
-  try {
-    const res = await fetch(API + '/container-availability', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ containerNums: containers }),
-    });
-    const data = await res.json();
-    if (data.error) throw new Error(data.error);
-
-    const containers_list = data.containers || [];
-
-    if (containers_list.length === 0) {
-      resultDiv.innerHTML = '<div class="empty">No container data found</div>';
-      return;
-    }
-
-    resultDiv.innerHTML = `
-      <table>
-        <thead><tr><th>Container #</th><th>Status</th><th>Shipping Line</th><th>Notes</th></tr></thead>
-        <tbody>
-          ${containers_list.map(c => `
-            <tr>
-              <td>${c.Container_Num || '—'}</td>
-              <td><span class="status-chip status-${c.Available_Flg === 'Y' ? 'C' : 'R'}">${c.Available_Flg === 'Y' ? 'Available' : 'Not Available'}</span></td>
-              <td>${c.Line_Id || '—'}</td>
-              <td>${c.Remarks || '—'}</td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-    `;
-
-    // Show messages
-    const msgs = data.messages || [];
-    if (msgs.length > 0) {
-      resultDiv.innerHTML += '<div style="margin-top:0.5rem; font-size:0.8rem; color:#e74c3c">' +
-        msgs.map(m => m.desc).join('; ') + '</div>';
-    }
-
-  } catch (e) {
-    resultDiv.innerHTML = '<div class="empty" style="color:#e74c3c">Error: ' + e.message + '</div>';
-  }
-}
-
 // ─── Appointments ─────────────────────────────────────────────────────────────
 
 async function loadAppointments() {
@@ -861,6 +866,7 @@ async function loadAppointments() {
     if (data.error) throw new Error(data.error);
 
     state.appointments = data.appointments || [];
+    document.getElementById('apptCount').textContent = state.appointments.filter(a => CANCELLABLE.includes(a.apptStatus_Cd)).length;
 
     if (state.appointments.length === 0) {
       table.innerHTML = '<div class="empty">No appointments found</div>';
@@ -870,7 +876,7 @@ async function loadAppointments() {
     table.innerHTML = `
       <table>
         <thead><tr>
-          <th>Appt #</th><th>Date</th><th>Slot</th><th>Container</th>
+          <th>Appt #</th><th>Date</th><th>Slot</th><th>Container</th><th title="Last free day, from the dispatch list">LFD</th>
           <th>Move Type</th><th>Type</th><th>Status</th><th>Driver</th><th>Truck</th><th></th>
         </tr></thead>
         <tbody>
@@ -878,14 +884,18 @@ async function loadAppointments() {
             <tr class="appt-row" data-id="${a.gateAppt_Id}">
               <td>${a.gateAppt_Id || '—'}</td>
               <td>${a.gateAppt_Dt || '—'}</td>
-              <td>${a.gateApptStart_Tm || '—'}</td>
-              <td>${a.container_Num || '—'}</td>
+              <td>${a.gateApptStart_Tm || '—'}${overnightNote(a.gateAppt_Dt, a.gateApptStart_Tm)}</td>
+              <td>${containerLink(a.container_Num)}</td>
+              <td>${lfdCell(a.container_Num, CANCELLABLE.includes(a.apptStatus_Cd) ? a.gateAppt_Dt : '', a.gateApptStart_Tm)}${CANCELLABLE.includes(a.apptStatus_Cd) ? lfdEditLink(a.container_Num) : ''}</td>
               <td>${typeLabel(a.apptType_Cd)}</td>
               <td>${a.apptType_Cd || '—'}</td>
               <td><span class="status-chip status-${a.apptStatus_Cd || ''}">${statusLabel(a.apptStatus_Cd)}</span></td>
-              <td>${a.driverId_Num || '—'}</td>
-              <td>${a.truckPlate_Nbr || '—'}</td>
+              <td>${a.driverId_Num || (driverForPlate(a.truckPlate_Nbr) ? `<span style="color:#888">${driverForPlate(a.truckPlate_Nbr).name}</span>` : '—')}</td>
+              <td>${RESCHEDULABLE.includes(a.apptStatus_Cd)
+                ? `<select title="Driver and truck plate for this appointment" style="font-size:0.78rem;padding:0.2rem;max-width:190px;${a.truckPlate_Nbr ? '' : 'border-color:#e67e22;color:#e67e22'}" onchange="driverPicked(this, ${a.gateAppt_Id})">${plateOptions(a.truckPlate_Nbr, 'Select driver')}</select>`
+                : (a.truckPlate_Nbr || '—')}</td>
               <td>
+                <button class="btn btn-outline" style="padding:0.25rem 0.6rem; font-size:0.75rem;" onclick="showContainerInfo('${String(a.container_Num || '').replace(/[^A-Za-z0-9]/g, '')}')">Info</button>
                 ${RESCHEDULABLE.includes(a.apptStatus_Cd) ? `<button class="btn btn-outline" style="padding:0.25rem 0.6rem; font-size:0.75rem;" onclick="rescheduleAppointment(${a.gateAppt_Id})">Reschedule</button>` : ''}
                 ${CANCELLABLE.includes(a.apptStatus_Cd) ? `<button class="btn btn-danger" style="padding:0.25rem 0.6rem; font-size:0.75rem;" onclick="cancelAppointment(${a.gateAppt_Id})">Cancel</button>` : ''}
               </td>
@@ -958,7 +968,7 @@ async function loadCreateSlots() {
         <div style="margin-bottom:1.5rem">
           <div style="font-weight:600;font-size:0.85rem;color:#555;margin-bottom:0.5rem">${date}</div>
           <div class="grid">${slots.length === 0 ? '<div class="empty" style="padding:0.5rem">No slots</div>' : slots.map(s => `
-            <div class="slot" onclick="selectCreateSlot(this, '${s.time}', '${date}', '${iso}', '${type}', ${s.available})">${s.time}${s.available !== undefined ? ' <span style="color:#27ae60">(' + s.available + ' avail)</span>' : ''}</div>
+            <div class="slot" onclick="selectCreateSlot(this, '${s.time}', '${date}', '${iso}', '${type}', ${s.available})">${s.time}${s.available != null ? ' <span style="color:#27ae60">(' + s.available + ' avail)</span>' : ''}${overnightNote(iso, s.time)}</div>
           `).join('')}</div>
         </div>
       `;
@@ -973,7 +983,9 @@ function selectCreateSlot(el, time, date, iso, type, available) {
   document.querySelectorAll('#createSlotsResults .slot').forEach(s => s.classList.remove('selected'));
   el.classList.add('selected');
   const container = document.getElementById('createContainer').value.trim();
-  if (confirm(`Create appointment for ${container} on ${date} at ${time}?`)) {
+  const overnight = overnightDay(iso, time);
+  const when = overnight ? `${overnight} at ${time} (the terminal files it under ${date})` : `${date} at ${time}`;
+  if (confirm(`Create appointment for ${container} on ${when}?`)) {
     document.getElementById('createSlot').value = time;
     document.getElementById('createDate').value = iso;
     document.getElementById('createType').value = type;
@@ -993,9 +1005,13 @@ async function rescheduleAppointment(id) {
 
   document.getElementById('rescheduleForm').style.display = 'block';
   document.getElementById('rescheduleSlotsResults').innerHTML = '';
-  document.getElementById('apptsCard').scrollIntoView({ behavior: 'smooth' });
+  showMainTab('appts');
+  document.getElementById('mainCard').scrollIntoView({ behavior: 'smooth' });
   loadRescheduleSlots();
 }
+
+// Slots from an hour ago through five days ahead, in real calendar time
+const RESCHEDULE_DAYS_AHEAD = 5;
 
 async function loadRescheduleSlots() {
   if (!rescheduleApptId) return;
@@ -1004,42 +1020,103 @@ async function loadRescheduleSlots() {
   const type = appt.apptType_Cd || 'IP';
   const container = appt.container_Num || '';
   if (!container) return showToast('Container number is required', 'error');
-  const resultsDiv = document.getElementById('rescheduleSlotsResults');
-  resultsDiv.innerHTML = '<div class="loading">Finding available slots</div>';
 
-  const dates = getDatesAhead(4);
+  const current = dayLabel(realSlotDate(appt.gateAppt_Dt, appt.gateApptStart_Tm)) + ' ' + (appt.gateApptStart_Tm || '');
+  const resultsDiv = document.getElementById('rescheduleSlotsResults');
+  const header = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.75rem">
+      <div><b>Reschedule ${container}</b> <span style="color:#888">#${appt.gateAppt_Id} · currently ${current}</span></div>
+      <div style="display:flex;gap:0.5rem">
+        <button class="btn btn-primary" onclick="autoScheduleFromReschedule()" title="Let auto-book watch for a better slot and move this appointment to it">Auto Schedule</button>
+        <button class="btn btn-outline" onclick="cancelReschedule()">Close</button>
+      </div>
+    </div>`;
+  resultsDiv.innerHTML = header + '<div class="loading">Finding available slots for the next ' + RESCHEDULE_DAYS_AHEAD + ' days</div>';
+
+  const from = new Date(Date.now() - 3600000);
+  const to = new Date(Date.now() + RESCHEDULE_DAYS_AHEAD * 86400000);
+
+  // The terminal files slots before 7 AM under the previous day, so start one terminal date early when needed
+  const gateDates = [];
+  const d = new Date(from);
+  if (d.getHours() < 7) d.setDate(d.getDate() - 1);
+  d.setHours(12, 0, 0, 0);
+  while (fmtDate(d) <= fmtDate(to)) { gateDates.push(fmtDate(d)); d.setDate(d.getDate() + 1); }
+
   try {
     const results = await Promise.all(
-      dates.map(({ display, iso }) =>
+      gateDates.map(iso =>
         fetch(API + '/slots', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ date: iso, type, container }),
-        }).then(r => r.json()).then(d => ({ date: display, iso, slots: d.slots || [], error: d.error }))
+        }).then(r => r.json()).then(d => ({ iso, slots: d.slots || [], error: d.error }))
+          .catch(e => ({ iso, slots: [], error: e.message }))
       )
     );
+    if (rescheduleApptId !== appt.gateAppt_Id) return;  // closed or switched while loading
 
-    resultsDiv.innerHTML = results.map(({ date, iso, slots, error }) => {
-      if (error) return `<div class="empty" style="color:#e74c3c">${date}: ${error}</div>`;
-      return `
-        <div style="margin-bottom:1.5rem">
-          <div style="font-weight:600;font-size:0.85rem;color:#555;margin-bottom:0.5rem">${date}</div>
-          <div class="grid">${slots.length === 0 ? '<div class="empty" style="padding:0.5rem">No slots</div>' : slots.map(s => `
-            <div class="slot" onclick="selectRescheduleSlot(this, '${s.time}', '${date}', '${iso}', '${type}', ${s.available})">${s.time}${s.available !== undefined ? ' <span style="color:#27ae60">(' + s.available + ' avail)</span>' : ''}</div>
-          `).join('')}</div>
-        </div>
-      `;
-    }).join('');
+    // One block per working day, read the way the gate runs it: 7 AM through the night, with the
+    // after-midnight slots following 11:30 PM. That is also how the terminal dates them.
+    const days = {};
+    results.forEach(({ iso, slots }) => slots.forEach(sl => {
+      const start = slotStart(sl.time);
+      if (!start) return;
+      const realIso = realSlotDate(iso, start);
+      const when = new Date(realIso + 'T' + start + ':00');
+      if (when < from || when > to) return;
+      (days[iso] = days[iso] || []).push({ time: sl.time, start, gateIso: iso, when, overnight: realIso !== iso ? realIso : '' });
+    }));
+    const errors = results.filter(r => r.error);
+    const dayKeys = Object.keys(days).sort();
 
+    resultsDiv.innerHTML = header
+      + errors.map(r => `<div class="empty" style="color:#e74c3c;padding:0.25rem 0">${dayLabel(r.iso)}: ${r.error}</div>`).join('')
+      + (dayKeys.length === 0
+        ? '<div class="empty">No slots available from now through the next ' + RESCHEDULE_DAYS_AHEAD + ' days. Use Auto Schedule to keep watching for one.</div>'
+        : dayKeys.map(gateIso => {
+          const slots = days[gateIso].sort((x, y) => x.when - y.when);
+          const chip = sl => `<div class="slot" onclick="selectRescheduleSlot(this, '${sl.time}', '${dayLabel(sl.gateIso)}', '${sl.gateIso}', '${type}')">${sl.time}</div>`;
+          return `
+          <div style="margin-bottom:1.25rem">
+            <div style="font-weight:600;font-size:0.85rem;color:#555;margin-bottom:0.5rem">${dayLabel(gateIso)} <span style="color:#aaa;font-weight:400">${gateIso}</span></div>
+            <div class="grid">${slots.map(chip).join('')}</div>
+          </div>`;
+        }).join(''));
   } catch (e) {
-    resultsDiv.innerHTML = `<div class="empty" style="color:#e74c3c">Error: ${e.message}</div>`;
+    resultsDiv.innerHTML = header + `<div class="empty" style="color:#e74c3c">Error: ${e.message}</div>`;
   }
+}
+
+// Hand the appointment to the auto-book panel so a search can move it to a better slot
+function autoScheduleFromReschedule() {
+  const appt = state.appointments.find(a => a.gateAppt_Id === rescheduleApptId);
+  if (!appt) return showToast('Appointment not found', 'error');
+  const from = new Date();
+  const to = new Date(Date.now() + RESCHEDULE_DAYS_AHEAD * 86400000);
+
+  document.getElementById('abContainer').value = appt.container_Num || '';
+  document.getElementById('abMoveType').value = appt.apptType_Cd || 'IP';
+  document.getElementById('abReschedule').checked = true;
+  fillPlateSelect('abTruckPlate', appt.truckPlate_Nbr || lastTruckPlate());
+  setAbMode('range');
+  document.getElementById('abFromDate').value = fmtDate(from);
+  document.getElementById('abToDate').value = fmtDate(to);
+  document.getElementById('abTargetDate').value = fmtDate(from);
+
+  cancelReschedule();
+  document.getElementById('abPanel').classList.add('open');
+  showAbPane('cfg');
+  updateAbToggle();
+  showToast('Set the days and hours you want, then Add Search. Appointment #' + appt.gateAppt_Id + ' will be moved when one opens.');
 }
 
 function selectRescheduleSlot(el, time, date, iso, type, available) {
   document.querySelectorAll('#rescheduleSlotsResults .slot').forEach(s => s.classList.remove('selected'));
   el.classList.add('selected');
-  if (confirm(`Reschedule to ${date} at ${time}?`)) {
+  const overnight = overnightDay(iso, time);
+  const when = overnight ? `${overnight} at ${time} (the terminal files it under ${date})` : `${date} at ${time}`;
+  if (confirm(`Reschedule to ${when}?`)) {
     confirmReschedule(time, iso, type);
   }
 }
@@ -1064,6 +1141,8 @@ async function confirmReschedule(slot, date, type) {
         gateApptStart_Tm: time,
         gateAppt_Dt: date,
         apptType_Cd: type,
+        // Sent back so a move never drops the plate
+        truckPlate_Nbr: (state.appointments.find(a => a.gateAppt_Id === rescheduleApptId) || {}).truckPlate_Nbr || '',
       }),
     });
     const data = await res.json();
@@ -1104,7 +1183,6 @@ async function createAppointment() {
     if (data.error) throw new Error(data.error);
 
     showToast('Appointment created! ID: ' + (data.appointmentId || 'OK'));
-    showTab('list');
     loadAppointments();
 
     document.getElementById('createSlot').value = '';
@@ -1115,29 +1193,11 @@ async function createAppointment() {
   }
 }
 
-// ─── Tabs ────────────────────────────────────────────────────────────────────────────
-
-function showTab(tab) {
-  document.getElementById('tabList').style.display = tab === 'list' ? 'block' : 'none';
-  document.getElementById('tabCreate').style.display = tab === 'create' ? 'block' : 'none';
-  document.getElementById('tabManage').style.display = tab === 'manage' ? 'block' : 'none';
-  document.getElementById('tabCancel').style.display = tab === 'cancel' ? 'block' : 'none';
-
-  document.querySelectorAll('.tab').forEach((t, i) => {
-    const tabs = ['list', 'create', 'manage', 'cancel'];
-    t.classList.toggle('active', tabs[i] === tab);
-  });
-
-  // Show/hide cards
-  const showSlots = ['create'].includes(tab);
-  document.getElementById('slotsCard').style.display = showSlots ? 'block' : 'none';
-  document.getElementById('containerCard').style.display = tab === 'create' ? 'block' : 'none';
-}
-
-// ─── Auto-Book Panel — Multi-Search Engine ────────────────────────────────
+// ─── Auto-Book Panel ──────────────────────────────────────────────────────
+// Searches run on the server (api/apm/autobook.py). This panel adds, stops and shows them.
 
 let searches = [];
-let searchCounter = 0;
+let searchesLoaded = false;
 
 function showAbPane(pane) {
   document.getElementById('abCfgPane').style.display = pane === 'cfg' ? 'block' : 'none';
@@ -1177,11 +1237,38 @@ function abLog(msg, type = 'info') {
   log.scrollTop = log.scrollHeight;
 }
 
-function getRetryDelay(attempt, baseInterval, useExpBackoff) {
-  if (!useExpBackoff) return baseInterval * 1000;
-  const maxDelay = 600;
-  const delay = Math.min(baseInterval * Math.pow(2, attempt - 1), maxDelay);
-  return delay * 1000;
+async function autobookCall(action, body) {
+  const res = await fetch(API + '/autobook/' + action, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {}),
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+
+function applySearches(list) {
+  // A search that booked since the last poll gets announced once
+  if (searchesLoaded) {
+    list.forEach(s => {
+      const before = searches.find(x => x.id === s.id);
+      if (s.status === 'booked' && before && before.status !== 'booked') {
+        showToast('Appt #' + s.appointmentId + ' created for ' + s.container);
+        loadAppointments();
+      }
+    });
+  }
+  searches = list;
+  searchesLoaded = true;
+  renderPendingSearches();
+  updatePendingCount();
+}
+
+async function loadSearches() {
+  try {
+    applySearches((await autobookCall('list')).searches || []);
+  } catch (e) { /* keep showing the last known state */ }
 }
 
 async function startAutoBook() {
@@ -1193,344 +1280,86 @@ async function startAutoBook() {
   const retryBase = parseInt(document.getElementById('abRetryInterval').value) || 60;
   const useExpBackoff = document.getElementById('abExpBackoff').checked;
 
-  const search = {
-    id: ++searchCounter,
-    container, type, mode,
-    retryBase, useExpBackoff,
-    attemptCount: 0,
-    intervalId: null,
-    status: 'searching',
-    logs: [],
-    // Mode-specific config
-    config: {},
-  };
-
+  let config, summary;
   if (mode === 'first') {
     const useToday = document.getElementById('abFirstToday').checked;
     const fromDate = useToday ? fmtDate(new Date()) : document.getElementById('abFirstFromDate').value;
     const matchExact = document.getElementById('abFirstExact').checked;
-    search.config = { fromDate, matchExact };
-    abLog('Queued: ' + container + ' (' + type + ') First Available from ' + fromDate + ' (7-day scan)', 'info');
+    config = { fromDate, matchExact };
+    summary = 'First Available from ' + fromDate + ' (7-day scan)';
   } else if (mode === 'slot') {
     const targetDate = document.getElementById('abTargetDate').value;
     const targetTime = document.getElementById('abTargetTime').value;
     const acceptEarlier = document.getElementById('abAcceptEarlier').checked;
-    search.config = { targetDate, targetTime, acceptEarlier };
-    abLog('Queued: ' + container + ' (' + type + ') Slot ' + targetDate + ' ' + targetTime + (acceptEarlier ? ' [accept earlier]' : ''), 'info');
+    config = { targetDate, targetTime, acceptEarlier };
+    summary = 'Slot ' + targetDate + ' ' + targetTime + (acceptEarlier ? ' [accept earlier]' : '');
   } else {
     const fromDate = document.getElementById('abFromDate').value;
     const fromTime = document.getElementById('abFromTime').value;
     const toDate = document.getElementById('abToDate').value;
     const toTime = document.getElementById('abToTime').value;
     const checkEarlier = document.getElementById('abCheckEarlier').checked;
-    search.config = { fromDate, fromTime, toDate, toTime, checkEarlier };
-    abLog('Queued: ' + container + ' (' + type + ') Range ' + fromDate + ' ' + fromTime + ' → ' + toDate + ' ' + toTime, 'info');
+    config = { fromDate, fromTime, toDate, toTime, checkEarlier };
+    summary = 'Range ' + fromDate + ' → ' + toDate + ', ' + fromTime + '-' + toTime + ' each day';
   }
 
-  searches.push(search);
-  renderPendingSearches();
-  updatePendingCount();
+  config.reschedule = document.getElementById('abReschedule').checked;
+  config.truckPlate = normPlate(document.getElementById('abTruckPlate').value);
+  rememberTruckPlate(config.truckPlate);
 
-  // Start the first cycle immediately
-  runSearchCycle(search);
-}
-
-async function runSearchCycle(search) {
-  if (search.status !== 'searching') return;
-
-  search.attemptCount++;
-  const attempt = search.attemptCount;
-  let slot = null;
-
-  addSearchLog(search, '[' + attempt + '] Checking slots...', 'running');
-
-  if (search.mode === 'first') {
-    slot = await findSlot_FirstAvailable(search, attempt);
-  } else if (search.mode === 'slot') {
-    slot = await findSlot_Specific(search, attempt);
-  } else {
-    slot = await findSlot_Range(search, attempt);
-  }
-
-  if (search.status !== 'searching') return;
-
-  if (slot) {
-    addSearchLog(search, 'Found slot: ' + slot.date + ' ' + slot.time + ' — booking...', 'info');
-    const booked = await bookSlotForSearch(search, slot);
-    if (booked) {
-      search.status = 'booked';
-      addSearchLog(search, 'APPT CREATED: ' + booked, 'success');
-      showToast('Appt #' + booked + ' created for ' + search.container);
-      loadAppointments();
-      renderPendingSearches();
-      updatePendingCount();
-      updateAbToggle();
-      return;
-    }
-  }
-
-  if (search.status !== 'searching') return;
-
-  const delay = getRetryDelay(search.attemptCount, search.retryBase, search.useExpBackoff);
-  const delaySec = (delay / 1000).toFixed(0);
-  addSearchLog(search, 'No slot this cycle. Retry in ' + delaySec + 's (attempt ' + attempt + ')', 'retry');
-  search.intervalId = setTimeout(() => runSearchCycle(search), delay);
-}
-
-async function findSlot_FirstAvailable(search, attempt) {
-  const { fromDate, matchExact } = search.config;
-  addSearchLog(search, 'Scanning from ' + fromDate + '...', 'info');
-
-  const today = new Date();
-  const startDate = new Date(fromDate + 'T00:00:00');
-  const totalDays = 7; // scan max 7 days ahead
-
-  try {
-    const dateSlots = [];
-    for (let i = 0; i <= totalDays; i++) {
-      if (search.status !== 'searching') return null;
-      const d = new Date(startDate);
-      d.setDate(startDate.getDate() + i);
-      const dateStr = d.toISOString().split('T')[0];
-      try {
-        const res = await fetch(API + '/slots', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ date: dateStr, type: search.type, container: search.container }),
-        });
-        if (!res.ok) continue;
-        const data = await res.json();
-        const avail = (data.slots || []).filter(s => s.available > 0);
-        if (avail.length > 0) {
-          avail.forEach(s => dateSlots.push({ date: dateStr, time: s.time, sortKey: i * 10000 + timeToMin(s.time) }));
-        }
-      } catch (e) { /* skip */ }
-    }
-
-    if (dateSlots.length === 0) {
-      addSearchLog(search, 'No slots found in 30 days', 'info');
-      return null;
-    }
-
-    dateSlots.sort((a, b) => a.sortKey - b.sortKey);
-    const pick = dateSlots[0];
-    addSearchLog(search, 'Best slot: ' + pick.date + ' ' + pick.time, 'info');
-    return { date: pick.date, time: pick.time };
-
-  } catch (e) {
-    addSearchLog(search, 'Error: ' + e.message, 'error');
-    return null;
-  }
-}
-
-async function findSlot_Specific(search, attempt) {
-  const { targetDate, targetTime, acceptEarlier } = search.config;
-  const targetMin = timeToMin(targetTime);
-
-  try {
-    const res = await fetch(API + '/slots', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date: targetDate, type: search.type, container: search.container }),
-    });
-    if (res.status === 401 || res.status === 403) {
-      addSearchLog(search, 'Auth expired — reconnecting...', 'error');
-      await connect();
-      return null;
-    }
-    const data = await res.json();
-    if (data.error) { addSearchLog(search, 'API error: ' + data.error, 'error'); return null; }
-
-    const slots = data.slots || [];
-    const exactSlot = slots.find(s => s.time === targetTime && s.available > 0);
-
-    if (exactSlot) {
-      addSearchLog(search, 'Exact slot ' + targetTime + ' available!', 'info');
-      return { date: targetDate, time: targetTime };
-    }
-
-    if (!acceptEarlier) {
-      addSearchLog(search, 'Target slot ' + targetTime + ' unavailable, not accepting earlier', 'info');
-      return null;
-    }
-
-    const earlier = slots
-      .filter(s => timeToMin(s.time) < targetMin && s.available > 0)
-      .sort((a, b) => timeToMin(b.time) - timeToMin(a.time));
-
-    if (earlier.length > 0) {
-      addSearchLog(search, 'Accepting earlier: ' + earlier[0].time, 'info');
-      return { date: targetDate, time: earlier[0].time };
-    }
-
-    addSearchLog(search, 'No earlier slots today, scanning previous days...', 'info');
-    const base = new Date(targetDate + 'T00:00:00');
-
-    for (let d = 1; d <= 7; d++) {
-      if (search.status !== 'searching') return null;
-      const prevDate = new Date(base);
-      prevDate.setDate(base.getDate() - d);
-      const dateStr = prevDate.toISOString().split('T')[0];
-      addSearchLog(search, '  Checking ' + dateStr + '...', 'info');
-      try {
-        const r = await fetch(API + '/slots', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ date: dateStr, type: search.type, container: search.container }),
-        });
-        const d2 = await r.json();
-        const avail = (d2.slots || []).filter(s => s.available > 0);
-        if (avail.length > 0) {
-          const best = avail.sort((a, b) => timeToMin(b.time) - timeToMin(a.time))[0];
-          addSearchLog(search, 'Found earlier slot: ' + dateStr + ' ' + best.time, 'info');
-          return { date: dateStr, time: best.time };
-        }
-      } catch (e) { }
-    }
-
-    addSearchLog(search, 'No earlier slots in 7 days', 'info');
-    return null;
-
-  } catch (e) {
-    addSearchLog(search, 'Error: ' + e.message, 'error');
-    return null;
-  }
-}
-
-async function findSlot_Range(search, attempt) {
-  const { fromDate, fromTime, toDate, toTime, checkEarlier } = search.config;
-  const fromMin = timeToMin(fromTime);
-  const toMin = timeToMin(toTime);
-
-  const dates = [];
-  const cur = new Date(fromDate + 'T00:00:00');
-  const end = new Date(toDate + 'T00:00:00');
-  while (cur <= end) {
-    dates.push(cur.toISOString().split('T')[0]);
-    cur.setDate(cur.getDate() + 1);
+  // The deadline is worked out here so "end of today" means this computer's today
+  const runUntil = document.getElementById('abRunUntil').value;
+  let expiresAt = null;
+  if (runUntil === 'day') {
+    const end = new Date();
+    end.setHours(23, 59, 59, 0);
+    expiresAt = end.toISOString();
+  } else if (runUntil === 'hours') {
+    const hours = parseFloat(document.getElementById('abRunHours').value);
+    if (!(hours > 0)) { showToast('Enter how many hours to keep searching', 'error'); return; }
+    expiresAt = new Date(Date.now() + hours * 3600000).toISOString();
   }
 
   try {
-    const results = await Promise.all(
-      dates.map(d =>
-        fetch(API + '/slots', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ date: d, type: search.type, container: search.container }),
-        }).then(r => r.json()).catch(() => ({ slots: [] }))
-      )
-    );
-
-    const targetSlots = [];
-    results.forEach((data, i) => {
-      const date = dates[i];
-      (data.slots || []).forEach(s => {
-        if (s.available > 0) {
-          const sMin = timeToMin(s.time);
-          if (date === fromDate && sMin < fromMin) return;
-          if (date === toDate && sMin > toMin) return;
-          targetSlots.push({ date, time: s.time, sortKey: i * 10000 + sMin });
-        }
-      });
-    });
-
-    if (targetSlots.length > 0) {
-      targetSlots.sort((a, b) => a.sortKey - b.sortKey);
-      const pick = targetSlots[0];
-      addSearchLog(search, 'Best slot: ' + pick.date + ' ' + pick.time, 'info');
-      return { date: pick.date, time: pick.time };
-    }
-
-    addSearchLog(search, 'No slots in window', 'info');
-
-    if (checkEarlier) {
-      addSearchLog(search, 'Checking earlier days...', 'info');
-      const baseFrom = new Date(fromDate + 'T00:00:00');
-      for (let d = 1; d <= 3; d++) {
-        if (search.status !== 'searching') return null;
-        const prevDate = new Date(baseFrom);
-        prevDate.setDate(baseFrom.getDate() - d);
-        const dateStr = prevDate.toISOString().split('T')[0];
-        try {
-          const r = await fetch(API + '/slots', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ date: dateStr, type: search.type, container: search.container }),
-          });
-          const d2 = await r.json();
-          const avail = (d2.slots || []).filter(s => s.available > 0);
-          if (avail.length > 0) {
-            const best = avail.sort((a, b) => timeToMin(b.time) - timeToMin(a.time))[0];
-            addSearchLog(search, 'Found earlier slot: ' + dateStr + ' ' + best.time, 'info');
-            return { date: dateStr, time: best.time };
-          }
-        } catch (e) { }
-      }
-    }
-
-    return null;
-
+    await autobookCall('add', { container, type, mode, config, retryBase, useExpBackoff, runUntil, expiresAt });
+    abLog('Queued: ' + container + ' (' + type + ') ' + summary, 'info');
+    showAbPane('searches');
+    await loadSearches();
   } catch (e) {
-    addSearchLog(search, 'Error: ' + e.message, 'error');
-    return null;
+    showToast('Could not add search: ' + e.message, 'error');
+    abLog('Not queued: ' + e.message, 'error');
   }
 }
 
-async function bookSlotForSearch(search, slot) {
-  addSearchLog(search, 'Booking ' + slot.date + ' ' + slot.time + '...', 'info');
+async function stopSearch(id) {
   try {
-    const res = await fetch(API + '/create', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date: slot.date, time: slot.time, type: search.type, container: search.container }),
-    });
-    const data = await res.json();
-    if (data.error) {
-      addSearchLog(search, 'Booking failed: ' + data.error, 'error');
-      return null;
-    }
-    return data.appointmentId || 'OK';
-  } catch (e) {
-    addSearchLog(search, 'Booking error: ' + e.message, 'error');
-    return null;
-  }
+    applySearches((await autobookCall('stop', { id })).searches || []);
+  } catch (e) { showToast('Could not stop search: ' + e.message, 'error'); }
 }
 
-function stopSearch(id) {
-  const s = searches.find(x => x.id === id);
-  if (!s) return;
-  if (s.intervalId) clearTimeout(s.intervalId);
-  s.status = 'stopped';
-  addSearchLog(s, 'Stopped by user', 'retry');
-  renderPendingSearches();
-  updatePendingCount();
-  updateAbToggle();
+async function removeSearch(id) {
+  try {
+    applySearches((await autobookCall('remove', { id })).searches || []);
+  } catch (e) { showToast('Could not remove search: ' + e.message, 'error'); }
 }
 
-function removeSearch(id) {
-  const idx = searches.findIndex(x => x.id === id);
-  if (idx !== -1) {
-    if (searches[idx].intervalId) clearTimeout(searches[idx].intervalId);
-    searches.splice(idx, 1);
-  }
-  renderPendingSearches();
-  updatePendingCount();
-  updateAbToggle();
+function fmtLogTime(iso) {
+  const d = new Date(iso);
+  return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
 }
 
-function addSearchLog(search, msg, type) {
-  const now = new Date();
-  const ts = [now.getHours(), now.getMinutes(), now.getSeconds()]
-    .map(n => String(n).padStart(2, '0')).join(':');
-  search.logs.push({ ts, msg, type });
-  // Keep last 50 entries
-  if (search.logs.length > 50) search.logs.splice(0, search.logs.length - 50);
+function describeRunUntil(s) {
+  if (s.status === 'booked') return 'Booked ' + (s.bookedDate ? dayLabel(s.bookedDate) : '') + ' ' + (s.bookedTime || '') + ' (#' + s.appointmentId + ')';
+  if (!s.expiresAt) return 'Until booked';
+  const d = new Date(s.expiresAt);
+  const pad = n => String(n).padStart(2, '0');
+  return 'Until ' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 }
 
 function renderPendingSearches() {
   const list = document.getElementById('abPendingList');
-  const active = searches.filter(s => s.status === 'searching' || s.status === 'retrying');
-  const done = searches.filter(s => s.status !== 'searching' && s.status !== 'retrying');
+  const active = searches.filter(s => s.status === 'searching');
+  const done = searches.filter(s => s.status !== 'searching');
 
   if (searches.length === 0) {
     list.innerHTML = '<div class="ab-pending-empty">No active searches.<br>Add one from Configure.</div>';
@@ -1538,33 +1367,35 @@ function renderPendingSearches() {
   }
 
   const modeLabel = { first: 'First Available', slot: 'Specific Slot', range: 'Range' };
+  const statusLabel = { searching: 'SEARCHING', booked: 'BOOKED ✓', failed: 'FAILED ✗', stopped: 'STOPPED', expired: 'EXPIRED' };
 
   list.innerHTML = [...active, ...done].map(s => {
-    const badgeClass = s.status === 'searching' ? 'searching' : s.status === 'retrying' ? 'retrying' : s.status === 'booked' ? 'booked' : s.status === 'failed' ? 'failed' : 'stopped';
-    const statusText = s.status === 'searching' ? 'SEARCHING' : s.status === 'retrying' ? 'RETRYING' : s.status === 'booked' ? 'BOOKED ✓' : s.status === 'failed' ? 'FAILED ✗' : 'STOPPED';
+    const badgeClass = s.status === 'expired' ? 'stopped' : s.status;
     const lastLog = s.logs[s.logs.length - 1];
-    const logPreview = lastLog ? '[' + lastLog.ts + '] ' + lastLog.msg : 'No logs yet';
+    const logPreview = lastLog ? '[' + fmtLogTime(lastLog.ts) + '] ' + lastLog.msg : 'No logs yet';
 
     let configDesc = '';
     if (s.mode === 'first') configDesc = 'From: ' + s.config.fromDate + ' (7-day scan)';
     else if (s.mode === 'slot') configDesc = s.config.targetDate + ' ' + s.config.targetTime + (s.config.acceptEarlier ? ' (accept earlier)' : '');
-    else configDesc = s.config.fromDate + ' → ' + s.config.toDate;
+    else configDesc = s.config.fromDate + ' → ' + s.config.toDate + ', ' + s.config.fromTime + '-' + s.config.toTime + ' each day';
 
     return `
       <div class="ab-search-card">
         <div class="ab-search-card-header">
-          <span class="cont">${s.container}</span>
-          <span class="badge-sc ${badgeClass}">${statusText}</span>
+          <span class="cont" style="cursor:pointer;text-decoration:underline dotted" title="${s.status === 'searching' ? 'Slot history and edit search' : 'Show slot availability history'}" onclick="showSlotHistory('${s.container.replace(/[^A-Z0-9]/g, '')}', '${s.id}')">${s.container}</span>
+          <span class="badge-sc ${badgeClass}">${statusLabel[s.status] || s.status}</span>
         </div>
         <div class="ab-search-card-body">
           <div class="row"><span class="lbl">Type</span><span class="val">${s.type} / ${modeLabel[s.mode]}</span></div>
           <div class="row"><span class="lbl">Params</span><span class="val" style="font-size:0.7rem">${configDesc}</span></div>
+          ${s.config.reschedule ? '<div class="row"><span class="lbl">Existing</span><span class="val" style="font-size:0.7rem">Moved to the slot found</span></div>' : ''}
+          <div class="row"><span class="lbl">Runs</span><span class="val" style="font-size:0.7rem">${describeRunUntil(s)}</span></div>
           <div class="row"><span class="lbl">Cycle</span><span class="val">#${s.attemptCount}</span></div>
           <div class="sub">${logPreview}</div>
         </div>
         <div class="ab-search-card-actions">
-          ${s.status === 'searching' || s.status === 'retrying' ? '<button class="btn-sc-stop" onclick="stopSearch(' + s.id + ')">Stop</button>' : ''}
-          <button class="btn-sc-remove" onclick="removeSearch(' + s.id + ')">Remove</button>
+          ${s.status === 'searching' ? `<button class="btn-sc-stop" onclick="stopSearch('${s.id}')">Stop</button>` : ''}
+          <button class="btn-sc-remove" onclick="removeSearch('${s.id}')">Remove</button>
         </div>
       </div>
     `;
@@ -1602,8 +1433,809 @@ function updatePendingCount() {
   updateAbToggle();
 }
 
+// ─── Slot availability history ────────────────────────────────────────────
+
+function fmtSeen(iso) {
+  const d = new Date(iso);
+  const pad = n => String(n).padStart(2, '0');
+  return pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+
+function closeSlotHistory() {
+  const m = document.getElementById('slotHistoryModal');
+  if (m) m.remove();
+}
+
+async function showSlotHistory(container, searchId) {
+  closeSlotHistory();
+  slotHistorySearchId = searchId || null;
+  const modal = document.createElement('div');
+  modal.id = 'slotHistoryModal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:3000;display:flex;align-items:center;justify-content:center';
+  modal.onclick = e => { if (e.target === modal) closeSlotHistory(); };
+  modal.innerHTML = `
+    <div style="background:#fff;border-radius:8px;width:min(760px,92vw);max-height:85vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,0.3)">
+      <div style="background:#2c3e50;color:#fff;padding:0.8rem 1rem;border-radius:8px 8px 0 0;display:flex;justify-content:space-between;align-items:center">
+        <b>Slot history: ${container}</b>
+        <button onclick="closeSlotHistory()" style="background:#34495e;color:#fff;border:none;border-radius:4px;padding:0.3rem 0.6rem;cursor:pointer">✕</button>
+      </div>
+      <div id="slotHistoryBody" style="padding:1rem;overflow-y:auto;font-size:0.82rem"><div class="loading">Loading history</div></div>
+    </div>`;
+  document.body.appendChild(modal);
+  const body = document.getElementById('slotHistoryBody');
+
+  try {
+    const res = await fetch(API + '/slot-history', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ container }),
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    slotHistoryData = data;
+    showSlotHistoryTab((data.runs || []).length > 0 ? 'runs' : 'dates');
+  } catch (e) {
+    body.innerHTML = '<div class="empty" style="color:#e74c3c">Error: ' + e.message + '</div>';
+  }
+}
+
+let slotHistoryData = null;
+let slotHistorySearchId = null;
+
+function slotChips(slots, terminalDate) {
+  if (!slots || slots.length === 0) return '<span style="color:#e74c3c">No slots</span>';
+  return slots.map(s => {
+    // Each-run rows are already by calendar day and carry the terminal's date; by-terminal-date rows are the reverse
+    const note = s.terminalDate ? 'Terminal files this under ' + dayLabel(s.terminalDate)
+      : terminalDate && overnightDay(terminalDate, s.start) ? 'Actually ' + overnightDay(terminalDate, s.start) : '';
+    const overnight = note ? 'border-style:dashed;' : '';
+    return `<span title="${note}" style="display:inline-block;background:#eafaf1;border:1px solid #27ae60;${overnight}color:#1e8449;border-radius:4px;padding:0.1rem 0.4rem;margin:0.1rem 0.2rem 0.1rem 0">${s.start}${s.available != null ? ' (' + s.available + ')' : ''}</span>`;
+  }).join('');
+}
+
+function showSlotHistoryTab(tab) {
+  const body = document.getElementById('slotHistoryBody');
+  if (!body || !slotHistoryData) return;
+  const tabStyle = on => 'padding:0.35rem 0.8rem;cursor:pointer;border-bottom:3px solid ' + (on ? '#3498db;color:#3498db;font-weight:600' : 'transparent;color:#888');
+  const tabs = `
+    <div style="display:flex;border-bottom:1px solid #e0e0e0;margin-bottom:0.75rem">
+      <div style="${tabStyle(tab === 'runs')}" onclick="showSlotHistoryTab('runs')">Each run (${(slotHistoryData.runs || []).length})</div>
+      <div style="${tabStyle(tab === 'dates')}" onclick="showSlotHistoryTab('dates')">By terminal date</div>
+      ${editableSearch() ? `<div style="${tabStyle(tab === 'edit')}" onclick="showSlotHistoryTab('edit')">Edit search</div>` : ''}
+    </div>`;
+  body.innerHTML = tabs + (tab === 'edit' && editableSearch() ? renderSearchEdit(editableSearch())
+    : tab === 'runs' ? renderSlotRuns(slotHistoryData.runs || []) : renderSlotDates(slotHistoryData.checks || []));
+  if (tab === 'edit' && editableSearch()) setEditMode(editableSearch().mode);
+}
+
+// ─── Edit a running search ────────────────────────────────────────────────────
+
+// Only a search that is still running can be changed
+function editableSearch() {
+  const s = searches.find(x => x.id === slotHistorySearchId);
+  return s && s.status === 'searching' ? s : null;
+}
+
+function setEditMode(mode) {
+  ['first', 'slot', 'range'].forEach(m => {
+    document.getElementById('edFields_' + m).style.display = m === mode ? 'block' : 'none';
+  });
+}
+
+function renderSearchEdit(s) {
+  const c = s.config || {};
+  const today = fmtDate(new Date());
+  const opt = (value, label, current) => `<option value="${value}"${String(value) === String(current) ? ' selected' : ''}>${label}</option>`;
+  const check = (id, label, on) => `<div class="ab-check-row"><input type="checkbox" id="${id}"${on ? ' checked' : ''}><label for="${id}" style="margin:0;text-transform:none;font-weight:400">${label}</label></div>`;
+  const types = { IP: 'Import Pickup', ID: 'Import Drop Off', XP: 'Export Pickup', XD: 'Export Drop Off', MP: 'Empty Pickup', MD: 'Empty Drop Off' };
+  const intervals = { 30: '30 seconds', 60: '1 minute', 120: '2 minutes', 300: '5 minutes' };
+  if (!intervals[s.retryBase]) intervals[s.retryBase] = s.retryBase + ' seconds';
+  return `
+    <div style="max-width:420px">
+      <div class="ab-section"><label>Move Type</label>
+        <select id="edType">${Object.keys(types).map(k => opt(k, types[k], s.type)).join('')}</select></div>
+      <div class="ab-section"><label>Driver / Truck Plate</label>
+        <select id="edTruckPlate" onchange="plateSelectChanged(this)">${plateOptions(c.truckPlate, 'No plate')}</select></div>
+      <div class="ab-section"><label>Search For</label>
+        <select id="edMode" onchange="setEditMode(this.value)">
+          ${opt('first', 'First Available', s.mode)}${opt('slot', 'Specific Slot', s.mode)}${opt('range', 'Time Range', s.mode)}
+        </select></div>
+
+      <div id="edFields_first">
+        <div class="ab-section"><label>Start Scanning From</label><input type="date" id="edFirstFromDate" value="${s.mode === 'first' ? c.fromDate : today}"></div>
+      </div>
+      <div id="edFields_slot">
+        <div class="ab-section"><label>Target Date</label><input type="date" id="edTargetDate" value="${c.targetDate || c.fromDate || today}"></div>
+        <div class="ab-section"><label>Target Time</label><input type="time" id="edTargetTime" value="${c.targetTime || c.fromTime || '08:00'}"></div>
+        ${check('edAcceptEarlier', 'Accept earlier slot if exact not available', s.mode === 'slot' ? c.acceptEarlier : true)}
+      </div>
+      <div id="edFields_range">
+        <div class="ab-time-row">
+          <div class="ab-section"><label>From Date</label><input type="date" id="edFromDate" value="${c.fromDate || c.targetDate || today}"></div>
+          <div class="ab-section"><label>From Time</label><input type="time" id="edFromTime" value="${c.fromTime || '08:00'}"></div>
+        </div>
+        <div class="ab-time-row" style="margin-top:0.75rem">
+          <div class="ab-section"><label>To Date</label><input type="date" id="edToDate" value="${c.toDate || c.targetDate || c.fromDate || today}"></div>
+          <div class="ab-section"><label>To Time</label><input type="time" id="edToTime" value="${c.toTime || '17:00'}"></div>
+        </div>
+        <div style="color:#888;font-size:0.72rem;margin-top:0.4rem">Only slots between the From and To times are booked, on every day in the range.</div>
+        ${check('edCheckEarlier', 'Also check earlier days before "From"', c.checkEarlier)}
+      </div>
+
+      <div style="margin-top:0.75rem">${check('edReschedule', 'If the container already has an appointment, move it to the slot found', c.reschedule)}</div>
+      <div class="ab-section" style="margin-top:0.75rem"><label>Retry Interval</label>
+        <select id="edRetryInterval">${Object.keys(intervals).map(k => opt(k, intervals[k], s.retryBase)).join('')}</select></div>
+      ${check('edExpBackoff', 'Exponential backoff (2x after each retry, max 10min)', s.useExpBackoff)}
+
+      <div class="ab-section" style="margin-top:0.75rem"><label>Keep Searching</label>
+        <select id="edRunUntil" onchange="document.getElementById('edRunHoursRow').style.display = this.value === 'hours' ? 'block' : 'none'">
+          ${s.expiresAt ? '<option value="keep" selected>No change (' + describeRunUntil(s) + ')</option>' : ''}
+          <option value="until_booked"${s.expiresAt ? '' : ' selected'}>Until an appointment is booked</option>
+          <option value="day">Until the end of today</option>
+          <option value="hours">For a number of hours from now</option>
+        </select></div>
+      <div class="ab-section" id="edRunHoursRow" style="display:none"><label>Hours</label>
+        <input type="number" id="edRunHours" min="1" max="720" step="1" value="4"></div>
+
+      <div class="ab-section" style="margin-top:1rem">
+        <button class="ab-btn ab-btn-start" onclick="saveSearchEdit()">Save changes</button>
+      </div>
+      <div style="color:#888;font-size:0.75rem;margin-top:0.5rem">The search keeps running and checks again right away with the new settings.</div>
+    </div>`;
+}
+
+async function saveSearchEdit() {
+  const s = editableSearch();
+  if (!s) { showToast('This search is no longer running', 'error'); return; }
+  const val = id => document.getElementById(id).value;
+  const on = id => document.getElementById(id).checked;
+  const mode = val('edMode');
+
+  let config;
+  if (mode === 'first') config = { fromDate: val('edFirstFromDate'), matchExact: true };
+  else if (mode === 'slot') config = { targetDate: val('edTargetDate'), targetTime: val('edTargetTime'), acceptEarlier: on('edAcceptEarlier') };
+  else config = { fromDate: val('edFromDate'), fromTime: val('edFromTime'), toDate: val('edToDate'), toTime: val('edToTime'), checkEarlier: on('edCheckEarlier') };
+
+  config.reschedule = on('edReschedule');
+  config.truckPlate = normPlate(val('edTruckPlate'));
+
+  let runUntil = val('edRunUntil');
+  let expiresAt = null;
+  if (runUntil === 'keep') {
+    runUntil = s.runUntil;
+    expiresAt = s.expiresAt;
+  } else if (runUntil === 'day') {
+    const end = new Date();
+    end.setHours(23, 59, 59, 0);
+    expiresAt = end.toISOString();
+  } else if (runUntil === 'hours') {
+    const hours = parseFloat(val('edRunHours'));
+    if (!(hours > 0)) { showToast('Enter how many hours to keep searching', 'error'); return; }
+    expiresAt = new Date(Date.now() + hours * 3600000).toISOString();
+  }
+
+  try {
+    const data = await autobookCall('update', {
+      id: s.id, type: val('edType'), mode, config,
+      retryBase: parseInt(val('edRetryInterval')) || 60, useExpBackoff: on('edExpBackoff'),
+      runUntil, expiresAt,
+    });
+    applySearches(data.searches || []);
+    showToast('Search updated for ' + s.container);
+    closeSlotHistory();
+  } catch (e) {
+    showToast('Could not update search: ' + e.message, 'error');
+  }
+}
+
+// One row per auto-book cycle: when it ran and what the terminal offered on each date it asked about
+function renderSlotRuns(runs) {
+  if (runs.length === 0) return '<div class="empty">No auto-book runs recorded for this container yet.</div>';
+  const outcome = r => {
+    const picked = r.pickedDate ? ' ' + dayLabel(r.pickedDate) + ' ' + r.pickedTime : '';
+    if (r.outcome === 'booked') return '<b style="color:#27ae60">Booked' + picked + '</b>';
+    if (r.outcome === 'booking_failed') return '<b style="color:#e74c3c">Booking failed' + picked + '</b>';
+    if (r.outcome === 'error') return '<b style="color:#e74c3c">Lookup error</b>';
+    return '<span style="color:#888">' + (r.slotCount > 0 ? 'Nothing in the requested window' : 'No slots') + '</span>';
+  };
+  return runs.map(r => `
+    <div style="display:flex;gap:0.75rem;padding:0.4rem 0;border-bottom:1px solid #f0f0f0">
+      <div style="flex:0 0 170px;color:#555">
+        <b>${fmtSeen(r.ranAt)}:${String(new Date(r.ranAt).getSeconds()).padStart(2, '0')}</b><br>
+        <span style="color:#999;font-size:0.72rem">Run #${r.attempt} · ${r.type}</span><br>
+        <span style="font-size:0.75rem">${outcome(r)}</span>
+      </div>
+      <div style="flex:1">
+        ${(r.results || []).length === 0 ? '<span style="color:#999">Nothing was checked</span>' : workingDays(r.results).map(day => `
+          <div style="display:flex;gap:0.5rem;margin-bottom:0.15rem">
+            <div style="flex:0 0 82px;color:#2c3e50;font-weight:600">${dayLabel(day.date)}</div>
+            <div style="flex:1">${slotChips(day.slots)}</div>
+          </div>`).join('')}
+      </div>
+    </div>`).join('');
+}
+
+// Run results arrive by calendar day. Show them by working day instead: 7 AM onward, with the
+// after-midnight slots following the late-night ones, as the gate runs them.
+function workingDays(results) {
+  const days = {};
+  results.forEach(day => {
+    days[day.date] = days[day.date] || [];
+    (day.slots || []).forEach(s => {
+      const key = s.terminalDate || day.date;
+      (days[key] = days[key] || []).push(s);
+    });
+  });
+  const order = s => (s.terminalDate ? 1 : 0) + s.start;
+  return Object.keys(days).sort().map(date => ({ date, slots: days[date].sort((a, b) => order(a) < order(b) ? -1 : 1) }));
+}
+
+function renderSlotDates(checks) {
+  if (checks.length === 0) return '<div class="empty">No slot checks recorded for this container yet.</div>';
+
+  // One section per appointment date and move type, newest answer first
+  const groups = [];
+  checks.forEach(c => {
+    const key = c.date + ' ' + c.type;
+    let g = groups.find(x => x.key === key);
+    if (!g) { g = { key, date: c.date, type: c.type, checks: [] }; groups.push(g); }
+    g.checks.push(c);
+  });
+
+  return groups.map(g => `
+    <div style="margin-bottom:1.25rem">
+      <div style="font-weight:600;color:#2c3e50;border-bottom:2px solid #e0e0e0;padding-bottom:0.3rem;margin-bottom:0.4rem">
+        Terminal date ${g.date} <span style="color:#888;font-weight:400">(${g.type}) · dashed slots are before 7 AM, so really the next morning</span>
+      </div>
+      ${g.checks.map(c => {
+        const seen = c.checkCount > 1
+          ? fmtSeen(c.firstSeen) + ' → ' + fmtSeen(c.lastSeen) + ' · ' + c.checkCount + ' checks'
+          : fmtSeen(c.firstSeen) + ' · 1 check';
+        return `
+          <div style="display:flex;gap:0.75rem;padding:0.35rem 0;border-bottom:1px solid #f0f0f0">
+            <div style="flex:0 0 230px;color:#555">${seen}<br><span style="color:#999;font-size:0.72rem">${c.source}${c.totalAvailable != null ? ' · ' + c.totalAvailable + ' open' : ''}</span></div>
+            <div style="flex:1">${slotChips(c.slots, c.date)}</div>
+          </div>`;
+      }).join('')}
+    </div>`).join('');
+}
+
+// ─── Watchlist ────────────────────────────────────────────────────────────────
+// Containers the server keeps asking the terminal about (api/apm/watchlist.py). Changes show
+// here as notifications; email, text and the driver app are extra channels per container.
+
+let watchData = null;
+let watchKnownEvents = null;
+
+async function watchCall(action, body) {
+  const res = await fetch(API + '/watchlist/' + action, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {}),
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+
+function applyWatch(data) {
+  // Anything that arrived while the page was open also pops up
+  if (watchKnownEvents) {
+    const fresh = data.events.filter(e => !e.seen && !watchKnownEvents.has(e.id));
+    if (fresh.length) showToast(fresh.length === 1 ? fresh[0].message : fresh.length + ' watchlist updates', fresh.some(e => e.level === 'attention') ? 'error' : 'success');
+  }
+  const lfdChanged = !watchData || JSON.stringify(watchData.lfds) !== JSON.stringify(data.lfds);
+  watchKnownEvents = new Set(data.events.map(e => e.id));
+  watchData = data;
+  renderWatchlist();
+  // The LFD column elsewhere on the page uses dates typed in here
+  if (lfdChanged && state.appointments && state.appointments.length) loadAppointments();
+}
+
+async function loadWatchlist() {
+  try { applyWatch(await watchCall('list')); } catch (e) { /* keep the last known state */ }
+}
+
+async function watchDo(action, body, okMessage) {
+  try {
+    applyWatch(await watchCall(action, body));
+    if (okMessage) showToast(okMessage);
+  } catch (e) {
+    showToast(e.message, 'error');
+  }
+}
+
+function watchAdd(container) {
+  const input = document.getElementById('watchInput');
+  const containers = container || input.value;
+  if (!String(containers).trim()) return showToast('Enter a container number', 'error');
+  watchDo('add', { containers }, 'Watching ' + String(containers).toUpperCase());
+  if (!container) input.value = '';
+}
+
+function watchRemove(id, container) {
+  if (confirm('Stop watching ' + container + '?')) watchDo('remove', { id });
+}
+
+function watchSetLfd(container) {
+  const current = (watchData && watchData.lfds && watchData.lfds[container]) || '';
+  const entered = prompt('Last free day for ' + container + ' (YYYY-MM-DD). Leave empty to clear.', current);
+  if (entered === null) return;
+  const value = entered.trim();
+  if (value && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return showToast('Use the format YYYY-MM-DD, for example 2026-10-13', 'error');
+  watchDo('lfd', { container, lfd: value || null });
+}
+
+// Small "set" / "edit" link beside a last free day
+function lfdEditLink(container) {
+  const c = String(container || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  if (!c) return '';
+  const has = watchData && watchData.lfds && watchData.lfds[c];
+  return ` <a href="#" title="Type in the last free day" style="font-size:0.72rem;color:#3498db" onclick="watchSetLfd('${c}'); return false">${has ? 'edit' : 'set'}</a>`;
+}
+
+function watchAutoBook(container) {
+  document.getElementById('abContainer').value = container;
+  document.getElementById('abReschedule').checked = true;
+  document.getElementById('abPanel').classList.add('open');
+  showAbPane('cfg');
+  updateAbToggle();
+}
+
+function timeAgo(iso) {
+  if (!iso) return 'not yet';
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return mins + ' min ago';
+  if (mins < 1440) return Math.round(mins / 60) + ' h ago';
+  return Math.round(mins / 1440) + ' d ago';
+}
+
+function toggleWatchSettings() {
+  const box = document.getElementById('watchSettings');
+  box.style.display = box.style.display === 'none' ? 'block' : 'none';
+  renderWatchSettings();
+}
+
+function renderWatchSettings() {
+  const box = document.getElementById('watchSettings');
+  if (!watchData || box.style.display === 'none') return;
+  const c = watchData.channels;
+  box.innerHTML = `
+    <div style="margin-bottom:0.6rem"><b>On this page</b> · always on. Every change shows in the Watchlist box until you dismiss it.</div>
+    <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;margin-bottom:0.6rem">
+      <b style="flex:0 0 60px">Email</b>
+      <input type="email" id="watchEmailTo" value="${watchData.settings.emailTo}" placeholder="where to send updates" style="flex:1;min-width:220px;padding:0.4rem;border:1px solid #ddd;border-radius:4px" ${c.email ? '' : 'disabled'}>
+      <button class="btn btn-primary" onclick="watchSaveSettings()" ${c.email ? '' : 'disabled'}>Save</button>
+      <button class="btn btn-outline" onclick="watchTestEmail()" ${c.email ? '' : 'disabled'}>Send test</button>
+      ${c.email ? '' : '<div style="color:#e67e22;flex-basis:100%">' + (c.emailNote || 'Email is not set up on the server yet.') + '</div>'}
+    </div>
+    <div style="margin-bottom:0.6rem;color:#888"><b style="color:#555;display:inline-block;width:60px">Text</b> Not available yet. It needs a texting service connected to the TMS.</div>
+    <div style="color:#888"><b style="color:#555;display:inline-block;width:60px">App</b> Coming with the LASIE Dispatch Android app.</div>
+    <div style="margin-top:0.6rem;color:#888">Tick Email on a container's row to have its updates sent there too.</div>
+    <div id="winNotify" style="margin-top:0.9rem;padding-top:0.8rem;border-top:1px solid #e0e0e0"></div>`;
+  renderWinNotify();
+}
+
+// Windows (desktop) notifications -- ui/notify.js, loaded on every TMS page by sidebar.js,
+// does the alerting for APM + ITS watchlist events. These settings are per computer/browser.
+function renderWinNotify() {
+  const box = document.getElementById('winNotify');
+  if (!box) return;
+  const n = window.tmsNotify;
+  if (!n) { box.innerHTML = '<b>Windows notifications</b> · still loading…'; setTimeout(renderWinNotify, 500); return; }
+  const perm = n.permission();
+  const p = n.prefs();
+  const status = {
+    granted: '<span style="color:#27ae60">on for this computer</span>',
+    denied: '<span style="color:#c0392b">blocked in this browser. Click the padlock in the address bar → Notifications → Allow, then reload.</span>',
+    default: '<span style="color:#e67e22">not allowed yet</span> <button class="btn btn-primary" style="padding:0.15rem 0.6rem" onclick="winNotifyAllow()">Allow</button>',
+    unsupported: '<span style="color:#888">this browser cannot show them</span>',
+  }[perm] || perm;
+  const opt = (v, label, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${label}</option>`;
+  box.innerHTML = `
+    <div style="margin-bottom:0.5rem"><b>Windows notifications</b> · ${status}</div>
+    <div style="color:#888;margin-bottom:0.5rem">Pop up on this computer while any TMS page is open, even in a background tab. Each change alerts once, however many tabs are open.</div>
+    <div style="display:grid;grid-template-columns:auto auto;gap:0.3rem 0.8rem;align-items:center;max-width:430px">
+      ${n.categories.map(c => {
+        const cur = p[c.key] === true ? 'all' : p[c.key] === false ? 'off' : p[c.key];
+        return `<label for="wn-${c.key}">${c.label}</label>
+          <select id="wn-${c.key}" onchange="winNotifySet('${c.key}', this.value)" style="padding:0.2rem;border:1px solid #ddd;border-radius:4px">
+            ${opt('all', 'All', cur)}${opt('problems', 'Problems only', cur)}${opt('off', 'Off', cur)}
+          </select>`;
+      }).join('')}
+    </div>
+    <button class="btn btn-outline" style="margin-top:0.6rem" onclick="tmsNotify.test()">Send a test notification</button>`;
+}
+function winNotifySet(cat, mode) { window.tmsNotify.setPref(cat, mode); showToast('Saved for this computer'); }
+async function winNotifyAllow() { await window.tmsNotify.requestPermission(); renderWinNotify(); }
+
+async function watchSaveSettings() {
+  await watchDo('settings', { emailTo: document.getElementById('watchEmailTo').value, smsTo: watchData.settings.smsTo }, 'Notification settings saved');
+  renderWatchSettings();
+}
+
+async function watchTestEmail() {
+  try {
+    const r = await watchCall('test-email');
+    showToast('Test email sent to ' + r.to);
+  } catch (e) {
+    showToast('Test email failed: ' + e.message, 'error');
+  }
+}
+
+function renderWatchlist() {
+  if (!watchData) return;
+  const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const colour = { good: '#27ae60', info: '#3498db', attention: '#e67e22' };
+
+  // Unseen changes
+  const unseen = watchData.events.filter(e => !e.seen);
+  document.getElementById('watchCount').textContent = watchData.watches.length;
+  const badge = document.getElementById('watchUnseen');
+  badge.textContent = unseen.length + ' new';
+  badge.style.display = unseen.length ? 'inline' : 'none';
+  document.title = (unseen.length ? '(' + unseen.length + ') ' : '') + 'TERMPoint TMS';
+  document.getElementById('watchMeta').textContent = watchData.watches.length
+    ? 'Checked every ' + Math.round(watchData.checkEverySeconds / 60) + ' minutes, with or without this page open. A container comes off the list once it has an appointment.' : '';
+  document.getElementById('watchAlerts').innerHTML = unseen.length === 0 ? '' : `
+    <div style="margin-bottom:1rem">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem">
+        <b style="font-size:0.85rem">${unseen.length} new ${unseen.length === 1 ? 'update' : 'updates'}</b>
+        <button class="btn btn-outline" style="padding:0.2rem 0.6rem;font-size:0.75rem" onclick="watchDo('seen', {})">Dismiss all</button>
+      </div>
+      ${unseen.map(e => {
+        const sentTo = Object.keys(e.delivery || {}).filter(k => e.delivery[k] === 'sent');
+        const failed = Object.keys(e.delivery || {}).filter(k => String(e.delivery[k]).startsWith('failed'));
+        return `
+        <div style="display:flex;gap:0.6rem;align-items:flex-start;padding:0.45rem 0.6rem;margin-bottom:0.25rem;border-left:4px solid ${colour[e.level] || colour.info};background:#f8f9fa;font-size:0.85rem">
+          <span style="flex:0 0 78px;color:#888;font-size:0.75rem;padding-top:0.1rem">${fmtSeen(e.createdAt)}</span>
+          <span style="flex:1">${esc(e.message)}${sentTo.length ? ' <span style="color:#888;font-size:0.72rem">· also sent by ' + sentTo.join(', ') + '</span>' : ''}${failed.length ? ' <span style="color:#e74c3c;font-size:0.72rem">· ' + failed.join(', ') + ' failed</span>' : ''}</span>
+          <a href="#" title="Dismiss" style="color:#aaa;text-decoration:none" onclick="watchDo('seen', { ids: ['${e.id}'] }); return false">✕</a>
+        </div>`;
+      }).join('')}
+    </div>`;
+
+  // Watched containers
+  const table = document.getElementById('watchTable');
+  if (watchData.watches.length === 0) {
+    table.innerHTML = '<div class="empty">Nothing on the watchlist. Enter a container above to see whether it is ready, and the server will keep checking it until it has an appointment.</div>';
+    renderWatchSettings();
+    return;
+  }
+  const c = watchData.channels;
+  const tick = (w, key, label, on, available, why) => `
+    <label title="${available ? '' : why}" style="display:inline-flex;align-items:center;gap:0.2rem;margin-right:0.5rem;font-size:0.75rem;${available ? '' : 'color:#bbb'}">
+      <input type="checkbox" ${on ? 'checked' : ''} ${available ? '' : 'disabled'} onchange="watchDo('update', { id: '${w.id}', ${key}: this.checked })">${label}</label>`;
+  table.innerHTML = `
+    <table>
+      <thead><tr><th>Container #</th><th>Ready</th><th>Appointment</th><th title="Last free day">LFD</th><th>Last checked</th><th>Also notify by</th><th></th></tr></thead>
+      <tbody>
+        ${watchData.watches.map(w => {
+          const a = w.appointment;
+          const ready = !w.lastCheckedAt ? '<span style="color:#888">checking…</span>'
+            : w.ready === 'YES' ? '<span class="status-chip status-C">Ready</span>'
+            : `<span class="status-chip status-R" title="${esc((w.reasons || []).join('; '))}">Not ready</span>`;
+          const reason = w.lastCheckedAt && w.ready !== 'YES' && (w.reasons || []).length ? `<div style="font-size:0.72rem;color:#888;max-width:260px">${esc(w.reasons.join('; '))}</div>` : '';
+          const appt = a ? `<span class="status-chip status-${esc(a.status)}">${statusLabel(a.status)}</span> ${dayLabel(realSlotDate(a.date, a.slot))} ${esc(a.slot)}${(a.warnings || []).length ? `<div style="font-size:0.72rem;color:#e67e22;max-width:300px">${a.warnings.map(esc).join('<br>')}</div>` : ''}` : '<span style="color:#bbb">None</span>';
+          return `
+          <tr>
+            <td>${containerLink(w.container)}</td>
+            <td>${ready}${reason}</td>
+            <td>${appt}</td>
+            <td>${lfdCell(w.container, a ? a.date : '', a ? a.slot : '')}${lfdEditLink(w.container)}</td>
+            <td style="font-size:0.78rem;color:${w.lastError ? '#e74c3c' : '#888'}" title="${esc(w.lastError || '')}">${w.lastError ? 'check failed' : timeAgo(w.lastCheckedAt)}</td>
+            <td>${tick(w, 'notifyEmail', 'Email', w.notifyEmail, c.email, c.emailNote || 'Email is not set up on the server yet')}${tick(w, 'notifySms', 'Text', w.notifySms, c.sms, 'Needs a texting service connected to the TMS')}${tick(w, 'notifyApp', 'App', w.notifyApp, c.app, 'Coming with the LASIE Dispatch Android app')}</td>
+            <td style="white-space:nowrap">
+              <button class="btn btn-outline" style="padding:0.25rem 0.6rem; font-size:0.75rem;" onclick="watchDo('check', { id: '${w.id}' }, '${w.container} checked')">Check now</button>
+              <button class="btn btn-outline" style="padding:0.25rem 0.6rem; font-size:0.75rem;" onclick="watchAutoBook('${w.container}')">Auto-book</button>
+              <button class="btn btn-danger" style="padding:0.25rem 0.6rem; font-size:0.75rem;" onclick="watchRemove('${w.id}', '${w.container}')">Remove</button>
+            </td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+  renderWatchSettings();
+}
+
+// ─── Container details ────────────────────────────────────────────────────────
+// What the terminal says about a container, plus what the dispatch list already knows
+// (last free day, ETA, bill of lading) for containers that are on it.
+
+let dispatchContainers = {};
+
+async function loadDispatchContainers() {
+  try {
+    const res = await fetch('/api/dispatch/supabase-containers', { headers: authHeaders() });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const map = {};
+    ((await res.json()).rows || []).forEach(r => {
+      const d = r.data || {};
+      const num = String(d.CONTAINER || '').trim().toUpperCase();
+      if (num && !map[num]) map[num] = d;
+    });
+    dispatchContainers = map;
+  } catch (e) {
+    dispatchContainers = {};
+  }
+  if (state.appointments && state.appointments.length) loadAppointments();
+}
+
+// Last free day of a container as a Date at the end of that day, or null when it is not on the dispatch list
+function lastFreeDay(container) {
+  const typed = watchData && watchData.lfds && watchData.lfds[String(container || '').trim().toUpperCase()];
+  if (typed) return new Date(typed + 'T23:59:59');
+  const d = dispatchContainers[String(container || '').trim().toUpperCase()];
+  const raw = d && String(d.LFD || '').trim();
+  if (!raw) return null;
+  let m = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3], 23, 59, 59);
+  m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  if (m) return new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[1] - 1, +m[2], 23, 59, 59);
+  return null;
+}
+
+// LFD cell for a table row. With an appointment's terminal date and slot it turns red when the appointment falls after it.
+function lfdCell(container, gateIso, slot) {
+  const lfd = lastFreeDay(container);
+  if (!lfd) return '<span style="color:#bbb" title="No last free day known. Use the set link to type one in.">—</span>';
+  const label = String(lfd.getMonth() + 1).padStart(2, '0') + '/' + String(lfd.getDate()).padStart(2, '0');
+  const start = slotStart(slot);
+  // The terminal does not send this date through our access, so say where the one shown came from
+  const typed = !!(watchData && watchData.lfds && watchData.lfds[String(container || '').trim().toUpperCase()]);
+  const source = typed ? ' (typed in here, not from the terminal, so it can be out of date)' : ' (from the dispatch list, not from the terminal)';
+  let late = false, why = 'Last free day';
+  if (gateIso && start) {
+    late = new Date(realSlotDate(gateIso, start) + 'T' + start + ':00') > lfd;
+    if (late) why = 'This appointment is after the last free day';
+  } else if (lfd < new Date()) {
+    late = true;
+    why = 'Last free day has passed';
+  }
+  return `<span title="${why}${source}" style="padding:0.1rem 0.4rem;border-radius:4px;font-size:0.78rem;${late ? 'background:#f8d7da;color:#842029;font-weight:600' : 'background:#e9ecef;color:#495057'}">${label}${late ? ' !' : ''}</span>${typed ? '<span style="font-size:0.68rem;color:#999;margin-left:0.25rem">typed</span>' : ''}`;
+}
+
+function containerLink(container) {
+  const c = String(container || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  return c ? `<a href="#" title="Show everything known about this container" style="color:inherit;text-decoration:underline dotted" onclick="showContainerInfo('${c}'); return false">${c}</a>` : '—';
+}
+
+function closeContainerInfo() {
+  const m = document.getElementById('containerInfoModal');
+  if (m) m.remove();
+}
+
+async function showContainerInfo(container) {
+  closeContainerInfo();
+  const modal = document.createElement('div');
+  modal.id = 'containerInfoModal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:3000;display:flex;align-items:center;justify-content:center';
+  modal.onclick = e => { if (e.target === modal) closeContainerInfo(); };
+  modal.innerHTML = `
+    <div style="background:#fff;border-radius:8px;width:min(720px,94vw);max-height:88vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,0.3)">
+      <div style="background:#2c3e50;color:#fff;padding:0.8rem 1rem;border-radius:8px 8px 0 0;display:flex;justify-content:space-between;align-items:center">
+        <b>Container details: ${container}</b>
+        <button onclick="closeContainerInfo()" style="background:#34495e;color:#fff;border:none;border-radius:4px;padding:0.3rem 0.6rem;cursor:pointer">✕</button>
+      </div>
+      <div id="containerInfoBody" style="padding:1rem;overflow-y:auto;font-size:0.85rem"><div class="loading">Asking the terminal</div></div>
+    </div>`;
+  document.body.appendChild(modal);
+  const body = document.getElementById('containerInfoBody');
+
+  try {
+    const res = await fetch(API + '/container-info', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ container }),
+    });
+    const info = await res.json();
+    if (info.error) throw new Error(info.error);
+    body.innerHTML = renderContainerInfo(info);
+  } catch (e) {
+    body.innerHTML = '<div class="empty" style="color:#e74c3c">Error: ' + e.message + '</div>';
+  }
+}
+
+function renderContainerInfo(info) {
+  const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const cell = (label, value) => `<div style="padding:0.45rem 0.6rem;border:1px solid #eee"><span style="color:#888">${label}:</span> <b>${value === '' || value == null ? '—' : value}</b></div>`;
+  const grid = cells => `<div style="display:grid;grid-template-columns:1fr 1fr;margin-bottom:1rem">${cells.join('')}</div>`;
+  const title = t => `<div style="font-weight:600;color:#2c3e50;margin:0 0 0.4rem">${t}</div>`;
+  const yesNo = v => v === 'Y' || v === 'YES' ? 'Yes' : v === 'N' || v === 'NO' ? 'No' : esc(v);
+  const first = info.appointments.find(a => !['X', 'R'].includes(a.status)) || info.appointments[0];
+
+  const ready = info.ready === 'YES' ? '<span style="color:#27ae60">YES</span>'
+    : info.ready ? '<span style="color:#e74c3c">' + esc(info.ready) + '</span>' : 'Unknown to the terminal';
+  const reasons = (info.reasons || []).map(r => esc(typeof r === 'string' ? r : (r.GateApptErr_Dsc || r.Reason || r.Description || JSON.stringify(r)))).join('; ');
+  let html = title('At the terminal' + (info.terminal ? ' (' + esc(info.terminal) + ')' : '')) + grid([
+    cell('Appointment ready', ready),
+    cell('Not ready because', reasons || (info.messages || []).map(esc).join('; ')),
+    cell('Bill of lading', esc(first && first.cargoRef)),
+    cell('Shipping line', esc(first && first.line)),
+    cell('Equipment size', esc(first && first.size)),
+    cell('Hazardous / Reefer / Oversize', first && first.hazmat != null ? [first.hazmat, first.reefer, first.oversize].map(yesNo).join(' / ') : ''),
+  ]);
+
+  const d = dispatchContainers[info.container];
+  const lfd = lastFreeDay(info.container);
+  html += title('From the dispatch list');
+  html += d ? grid([
+    cell('Last free day', lfdCell(info.container, first && !['X', 'R'].includes(first.status) ? first.date : '', first && first.slot)),
+    cell('Vessel ETA', esc(d.ETA)),
+    cell('Terminal', esc(d.TERMINAL)),
+    cell('Shipping line', esc(d.SSL)),
+    cell('Bill of lading', esc(d.MBOL)),
+    cell('Size', esc(d.Status)),
+    cell('Delivery', esc(d['Delivery  Location'])),
+    cell('Chassis', esc(d._chassis)),
+  ]) : '<div style="color:#888;margin-bottom:1rem">This container is not on the dispatch list, so its last free day and ETA are not known here.</div>';
+
+  html += title('Appointments');
+  if (info.appointments.length === 0) {
+    html += '<div style="color:#888;margin-bottom:1rem">No appointment in the last week or the next two weeks.</div>';
+  }
+  info.appointments.forEach(a => {
+    const overnight = overnightDay(a.date, a.slot);
+    const when = (overnight ? overnight + ' ' + a.slot + ' (terminal date ' + dayLabel(a.date) + ')' : dayLabel(a.date) + ' ' + a.slot);
+    const who = driverForPlate(a.plate);
+    html += `<div style="margin-bottom:0.3rem"><span class="status-chip status-${esc(a.status)}">${esc(a.statusDesc || a.status)}</span> <b>#${esc(a.id)}</b> · ${esc(a.typeDesc || a.type)} · ${esc(when)}</div>`;
+    html += grid([
+      cell('Truck plate', esc(a.plate) + (who ? ' <span style="color:#888;font-weight:400">' + esc(who.name) + '</span>' : '')),
+      cell('Driver at terminal', esc(a.driver)),
+      cell('Chassis', a.chassis ? esc(a.chassis) : (a.ownChassis === 'Y' ? 'Own' : a.ownChassis === 'N' ? 'Pool' : '')),
+      cell('Seals', (a.seals || []).map(esc).join(', ')),
+      cell('Gate', esc(a.gate)),
+      cell('Last changed', a.modified ? esc(a.modified.replace('T', ' ').slice(0, 16)) : ''),
+    ]).replace('margin-bottom:1rem', 'margin-bottom:0.4rem');
+    if (a.warnings.length) {
+      html += '<div style="margin-bottom:1rem">' + a.warnings.map(w => `<div style="padding:0.3rem 0.5rem;margin-bottom:0.2rem;border-left:3px solid ${w.severity >= 2 ? '#e67e22' : '#bbb'};background:${w.severity >= 2 ? '#fff6ec' : '#f8f9fa'};font-size:0.8rem">${esc(w.desc)}</div>`).join('') + '</div>';
+    }
+  });
+
+  html += `<div style="display:flex;gap:0.5rem;margin-top:0.5rem">
+    <button class="btn btn-outline" onclick="closeContainerInfo(); showSlotHistory('${info.container}')">Slot history</button>
+  </div>`;
+  return html;
+}
+
+// ─── Truck plate ──────────────────────────────────────────────────────────────
+// The terminal keeps an appointment tentative until it has a truck plate.
+
+function lastTruckPlate() {
+  try { return localStorage.getItem('termpointTruckPlate') || ''; } catch (e) { return ''; }
+}
+
+function rememberTruckPlate(plate) {
+  try { if (plate) localStorage.setItem('termpointTruckPlate', plate); } catch (e) { }
+}
+
+// Drivers come from the Drivers page; each brings the plate of the truck they run
+let tmsDrivers = [];
+
+async function loadDrivers() {
+  try {
+    const res = await fetch('/api/drivers', { headers: authHeaders() });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    tmsDrivers = (await res.json()).filter(d => d.is_active !== false)
+      .sort((x, y) => String(x.name).localeCompare(String(y.name)));
+  } catch (e) {
+    tmsDrivers = [];  // the dropdowns still offer "Other plate"
+  }
+  fillPlateSelect('abTruckPlate', lastTruckPlate());
+  // Redraw the table so its dropdowns pick up the drivers
+  if (state.appointments && state.appointments.length) loadAppointments();
+}
+
+function normPlate(p) { return String(p || '').trim().toUpperCase(); }
+
+function driverForPlate(plate) {
+  const want = normPlate(plate);
+  return want ? tmsDrivers.find(d => normPlate(d.license_plate) === want) : null;
+}
+
+// <option>s for a driver dropdown: every active driver, the current plate if it is nobody's, and a way to type one
+function plateOptions(current, placeholder) {
+  const cur = normPlate(current);
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let html = `<option value=""${cur ? '' : ' selected'}>${placeholder}</option>`;
+  html += tmsDrivers.map(d => {
+    const plate = normPlate(d.license_plate);
+    return plate
+      ? `<option value="${esc(plate)}"${plate === cur ? ' selected' : ''}>${esc(d.name)} · ${esc(plate)}</option>`
+      : `<option value="" disabled>${esc(d.name)} (no plate on file)</option>`;
+  }).join('');
+  if (cur && !driverForPlate(cur)) html += `<option value="${esc(cur)}" selected>${esc(cur)}</option>`;
+  return html + '<option value="__other">Other plate…</option>';
+}
+
+function fillPlateSelect(id, current) {
+  const sel = document.getElementById(id);
+  if (sel) sel.innerHTML = plateOptions(current, 'No plate');
+}
+
+// "Other plate…" asks for one and keeps it as a choice; returns the plate now selected
+function resolvePlateChoice(sel, previous) {
+  if (sel.value !== '__other') return normPlate(sel.value);
+  const entered = prompt('Truck license plate', '');
+  const plate = normPlate(entered);
+  sel.innerHTML = plateOptions(plate || previous, sel.options[0].textContent);
+  return plate || normPlate(previous);
+}
+
+function plateSelectChanged(sel) {
+  sel.dataset.plate = resolvePlateChoice(sel, sel.dataset.plate || '');
+}
+
+async function driverPicked(sel, id) {
+  const appt = state.appointments.find(a => a.gateAppt_Id === id);
+  if (!appt) return showToast('Appointment not found', 'error');
+  const plate = resolvePlateChoice(sel, appt.truckPlate_Nbr);
+  if (!plate || plate === normPlate(appt.truckPlate_Nbr)) return;
+  const who = driverForPlate(plate);
+  if (!confirm('Set ' + (who ? who.name + ' · ' : 'plate ') + plate + ' on ' + (appt.container_Num || 'appointment') + ' (#' + id + ')?')) {
+    sel.innerHTML = plateOptions(appt.truckPlate_Nbr, 'Select driver');
+    return;
+  }
+  const start = String(appt.gateApptStart_Tm || '').match(/(\d{2}:\d{2})/);
+  try {
+    const res = await fetch(API + '/manage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      // The slot is sent back unchanged so only the plate moves
+      body: JSON.stringify({
+        gateAppt_Id: id,
+        truckPlate_Nbr: plate,
+        apptType_Cd: appt.apptType_Cd,
+        gateAppt_Dt: appt.gateAppt_Dt,
+        gateApptStart_Tm: start ? start[1] : '',
+      }),
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    rememberTruckPlate(plate);
+    showToast((data.messages || []).map(m => m.desc).filter(Boolean).join('; ') || (who ? who.name + ' · ' : 'Plate ') + plate + ' saved');
+    loadAppointments();
+  } catch (e) {
+    showToast('Could not save plate: ' + e.message, 'error');
+    sel.innerHTML = plateOptions(appt.truckPlate_Nbr, 'Select driver');
+  }
+}
+
+// ─── Terminal dates vs calendar dates ─────────────────────────────────────────
+// The terminal's date is a work day that runs to about 7 AM the next morning, so a slot before
+// 07:00 filed under 10/13 is really the early morning of 10/14.
+
+function realSlotDate(iso, time) {
+  const m = String(time || '').match(/(\d{1,2}):(\d{2})/);
+  if (!iso || !m || parseInt(m[1]) >= 7) return iso;
+  const d = new Date(iso + 'T12:00:00');
+  d.setDate(d.getDate() + 1);
+  return fmtDate(d);
+}
+
+function dayLabel(iso) {
+  const d = new Date(iso + 'T12:00:00');
+  return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ' ' + String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0');
+}
+
+// '' for a daytime slot, otherwise the calendar day the slot really falls on
+function overnightDay(iso, time) {
+  const real = realSlotDate(iso, time);
+  return real && real !== iso ? dayLabel(real) : '';
+}
+
+function overnightNote(iso, time) {
+  const day = overnightDay(iso, time);
+  return day ? ' <span style="color:#e67e22;font-size:0.7rem;white-space:nowrap">actually ' + day + '</span>' : '';
+}
+
+function slotStart(t) {
+  const m = String(t || '').match(/(\d{1,2}):(\d{2})/);
+  return m ? m[1].padStart(2, '0') + ':' + m[2] : '';
+}
+
 function timeToMin(t) {
-  const [h, m] = t.split(':').map(Number);
+  const [h, m] = slotStart(t).split(':').map(Number);
   return h * 60 + m;
 }
 
@@ -1613,15 +2245,37 @@ function toggleAutoBookPanel() {
   updateAbToggle();
 }
 
+// ─── Tabs ─────────────────────────────────────────────────────────────────────
+
+function showMainTab(tab) {
+  const appts = tab === 'appts';
+  document.getElementById('watchCard').style.display = appts ? 'none' : 'block';
+  document.getElementById('apptsCard').style.display = appts ? 'block' : 'none';
+  document.getElementById('tabBtnWatch').classList.toggle('active', !appts);
+  document.getElementById('tabBtnAppts').classList.toggle('active', appts);
+  // The title bar carries whatever belongs to the open tab
+  document.getElementById('watchMeta').style.display = appts ? 'none' : 'inline';
+  document.getElementById('apptActions').style.display = appts ? 'flex' : 'none';
+  try { localStorage.setItem('termpointTab', appts ? 'appts' : 'watch'); } catch (e) { }
+}
+
 window.onload = () => {
-  document.getElementById('containerCard').style.display = 'block';
-  document.getElementById('apptsCard').style.display = 'block';
+  let savedTab = 'watch';
+  try { savedTab = localStorage.getItem('termpointTab') || 'watch'; } catch (e) { }
+  showMainTab(savedTab);
   // Set default First Available date
   const t = new Date();
   t.setDate(t.getDate() + 1);
   document.getElementById('abFirstFromDate').value = fmtDate(t);
   updateAbToggle();
   connect();
+  loadDrivers();
+  loadDispatchContainers();
+  loadWatchlist();
+  setInterval(loadWatchlist, 30000);
+  // Searches run on the server; show them and keep the panel current
+  loadSearches();
+  setInterval(loadSearches, 5000);
 };
 </script>
 <script src="/sidebar.js"></script>

@@ -40,6 +40,9 @@ class StatusResponse(BaseModel):
     confidence_score: Optional[float] = None
     extracted_fields: dict[str, str] = Field(default_factory=dict)
     container_number: Optional[str] = None
+    # True when container_number is the document's link to a TMS container rather than the
+    # first number read off the page.
+    container_linked: bool = False
     company: Optional[str] = None
     ocr_text: Optional[str] = None
     error_message: Optional[str] = None

@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Drivers — LASIE TMS</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    body { margin:0; font-family:'Segoe UI',sans-serif; background:#f9f9fb; }
+    .content { padding:1.5rem 2rem; }
+    .muted-small { font-size:.8rem; color:#6c757d; }
+    .chip { font-size:.72rem; padding:.2rem .55rem; border-radius:999px; font-weight:600;
+            white-space:nowrap; display:inline-block; }
+    .chip-on   { background:#d1e7dd; color:#0f5132; }
+    .chip-off  { background:#e9ecef; color:#495057; }
+    .chip-warn { background:#fff3cd; color:#664d03; }
+    .chip-code { background:#e2e3ff; color:#3d2fa8; }
+
+    /* ── Cards ──────────────────────────────────────────────────── */
+    .driver-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:1rem; }
+    .driver-card { background:#fff; border:1px solid #e9ecef; border-radius:12px; padding:1rem;
+                   cursor:pointer; text-align:center; transition:border-color .12s, box-shadow .12s; }
+    .driver-card:hover { border-color:#0d6efd; box-shadow:0 3px 10px rgba(0,0,0,.07); }
+    .avatar { width:84px; height:84px; border-radius:50%; margin:0 auto .7rem; background:#eef1f7;
+              border:2px dashed #c9d2e0; display:flex; align-items:center; justify-content:center;
+              color:#8a97ab; font-size:1.6rem; font-weight:600; overflow:hidden; }
+    .avatar img { width:100%; height:100%; object-fit:cover; }
+    .driver-name { font-weight:600; color:#1e2a38; }
+    .plate { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.8rem; color:#495057;
+             letter-spacing:.03em; }
+
+    /* ── List ───────────────────────────────────────────────────── */
+    #driverTable tbody tr { cursor:pointer; }
+    #driverTable tbody tr:hover { background:#f1f5ff; }
+    #driverTable thead th { font-size:.72rem; text-transform:uppercase; letter-spacing:.02em;
+                            color:#6c757d; font-weight:600; border-bottom:2px solid #e9ecef; }
+
+    /* ── Map tag ────────────────────────────────────────────────── */
+    .driver-tag { background:#1e2a38; color:#fff; border:none; border-radius:6px;
+                  padding:.3rem .5rem; font-size:.72rem; line-height:1.25; box-shadow:0 2px 6px rgba(0,0,0,.25); }
+    .driver-tag::before { border-right-color:#1e2a38 !important; }
+    .driver-tag .t-id { color:#8ecdf7; font-weight:700; }
+    .driver-tag .t-plate { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:#cbd5e1; }
+
+    .kv { display:grid; grid-template-columns:auto 1fr; gap:.35rem .9rem; font-size:.85rem; }
+    .kv dt { color:#6c757d; font-weight:500; white-space:nowrap; }
+    .kv dd { margin:0; color:#1e2a38; }
+    .move-item { border:1px solid #e9ecef; border-radius:8px; padding:.6rem .7rem; margin-bottom:.5rem;
+                 background:#fff; }
+    .collapse-toggle { background:none; border:none; color:#1e2a38; font-size:.95rem; font-weight:600; padding:0; }
+    #stops-editor td { vertical-align:middle; }
+
+    /* ── Driver panel beside the map ─────────────────────────────── */
+    .map-wrap { display:flex; height:460px; }
+    #mapList { width:270px; flex:none; overflow-y:auto; border-right:1px solid #e9ecef; }
+    #driverMap { flex:1; height:100%; border-radius:0 0 12px 0; }
+    @media (max-width: 768px) {
+      .map-wrap { flex-direction:column; height:auto; }
+      #mapList { width:auto; max-height:200px; border-right:none; border-bottom:1px solid #e9ecef; }
+      #driverMap { height:380px; border-radius:0 0 12px 12px; }
+    }
+    .ml-row { display:flex; align-items:center; gap:.55rem; padding:.45rem .75rem; cursor:pointer;
+              border-bottom:1px solid #f1f3f5; font-size:.85rem; }
+    .ml-row:hover { background:#f1f5ff; }
+    .ml-row.following { background:#e7f1ff; box-shadow:inset 3px 0 0 #0d6efd; }
+    .ml-row .ml-name { font-weight:600; color:#1e2a38; line-height:1.15; }
+    .ml-row .ml-sub { font-size:.72rem; color:#6c757d; }
+    .ml-info { margin-left:auto; border:none; background:none; color:#6c757d; font-size:.9rem; padding:0 .2rem; }
+    .ml-info:hover { color:#0d6efd; }
+    .light { width:11px; height:11px; border-radius:50%; flex:none; }
+    .light-on    { background:#20c05c; box-shadow:0 0 0 3px rgba(32,192,92,.18); }
+    .light-stale { background:#f0ad00; box-shadow:0 0 0 3px rgba(240,173,0,.18); }
+    .light-off   { background:#dc3545; box-shadow:0 0 0 3px rgba(220,53,69,.15); }
+    #followBar { display:none; }
+    #stops-editor input, #stops-editor select { font-size:.85rem; }
+  </style>
+</head>
+<body>
+<div id="sidebar-container"></div>
+
+<div class="content">
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0">Drivers</h2>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <input type="text" id="dSearch" class="form-control form-control-sm" placeholder="Search drivers…" style="width:200px;">
+      <select id="dPresence" class="form-select form-select-sm" style="width:auto;">
+        <option value="">All drivers</option>
+        <option value="on">On map now</option>
+        <option value="stale">Last seen earlier</option>
+        <option value="off">No recent location</option>
+      </select>
+      <div class="btn-group btn-group-sm" role="group">
+        <button class="btn btn-outline-secondary" id="viewCards">Cards</button>
+        <button class="btn btn-outline-secondary" id="viewList">List</button>
+      </div>
+      <button class="btn btn-sm btn-outline-secondary" onclick="loadAll()">Refresh</button>
+      <button class="btn btn-sm btn-primary" onclick="openAddDriver()">+ Add driver</button>
+    </div>
+  </div>
+
+  <div id="driverHost"><div class="text-muted">Loading…</div></div>
+  <div id="driverEmpty" class="text-muted" style="display:none;">No drivers match.</div>
+
+  <div class="card mt-3" style="border-radius:12px;">
+    <div class="card-header d-flex justify-content-between align-items-center" style="background:#fff;border-radius:12px 12px 0 0;">
+      <button class="collapse-toggle" data-bs-toggle="collapse" data-bs-target="#mapCollapse" aria-expanded="true">▾ Driver locations</button>
+      <div class="d-flex align-items-center gap-2">
+        <span id="followBar" class="badge bg-primary">Following <span id="followName"></span>
+          <button type="button" class="btn btn-sm btn-light py-0 px-1 ms-1" style="font-size:.7rem;" onclick="stopFollow()">Stop</button></span>
+        <small class="text-muted" id="mapUpdated"></small>
+      </div>
+    </div>
+    <div class="collapse show" id="mapCollapse">
+      <div class="card-body p-0 map-wrap">
+        <div id="mapList"></div>
+        <div id="driverMap"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Driver detail drawer -->
+<div class="offcanvas offcanvas-end" tabindex="-1" id="dDrawer" style="width:min(560px,100vw);">
+  <div class="offcanvas-header align-items-start" style="border-bottom:1px solid #eee;">
+    <div>
+      <h5 class="mb-1" id="ddTitle"></h5>
+      <div class="mt-1 d-flex gap-2 flex-wrap" id="ddChips"></div>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+  </div>
+  <div class="offcanvas-body" id="ddBody"></div>
+</div>
+
+<!-- Add driver modal -->
+<div class="modal fade" id="add-modal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title">Add driver</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="row g-2">
+          <div class="col-6"><label class="form-label">Name *</label>
+            <input id="a-name" class="form-control form-control-sm"></div>
+          <div class="col-6"><label class="form-label">ID #</label>
+            <input id="a-code" class="form-control form-control-sm"></div>
+          <div class="col-12"><label class="form-label">Email</label>
+            <input id="a-email" type="email" class="form-control form-control-sm" placeholder="driver@lasielogistics.com">
+            <div class="muted-small mt-1">The app signs in through Supabase and matches this address, so it must be the one they log in with.</div></div>
+          <div class="col-6"><label class="form-label">Licence plate</label>
+            <input id="a-plate" class="form-control form-control-sm"></div>
+          <div class="col-6"><label class="form-label">Phone</label>
+            <input id="a-phone" class="form-control form-control-sm"></div>
+        </div>
+        <div class="form-check mt-3">
+          <input class="form-check-input" type="checkbox" id="a-invite" checked>
+          <label class="form-check-label" for="a-invite">Email them a Supabase invite so they can set a password</label>
+          <div class="muted-small" id="a-inviteNote"></div>
+        </div>
+        <div id="a-error" class="text-danger small mt-2"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-primary" onclick="saveDriver()">Add driver</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Edit move modal -->
+<div class="modal fade" id="move-modal" tabindex="-1">
+  <div class="modal-dialog modal-xl">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title">Edit move</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="row g-2 mb-3">
+          <div class="col-md-3"><label class="form-label">Driver</label>
+            <select id="e-driver" class="form-select form-select-sm"></select></div>
+          <div class="col-md-3"><label class="form-label">Date</label>
+            <input type="date" id="e-date" class="form-control form-control-sm"></div>
+          <div class="col-md-3"><label class="form-label">Container #</label>
+            <input id="e-container" class="form-control form-control-sm"></div>
+          <div class="col-md-3"><label class="form-label">Chassis #</label>
+            <input id="e-chassis" class="form-control form-control-sm"></div>
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-md-4"><label class="form-label">Customer</label>
+            <input id="e-customer" class="form-control form-control-sm"></div>
+          <div class="col-md-4"><label class="form-label">Reference #</label>
+            <input id="e-reference" class="form-control form-control-sm"></div>
+          <div class="col-md-4"><label class="form-label">Notes for driver</label>
+            <input id="e-notes" class="form-control form-control-sm"></div>
+        </div>
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <label class="form-label mb-0">Stops (in order)</label>
+          <button class="btn btn-sm btn-outline-secondary" onclick="addStopRow()">+ Add stop</button>
+        </div>
+        <div id="e-stopsNote" class="muted-small mb-1"></div>
+        <table class="table table-sm" id="stops-editor">
+          <thead><tr>
+            <th style="width:36px">#</th><th style="width:120px">Type</th><th>Action</th>
+            <th>Location</th><th>Instructions</th><th style="width:100px">Document</th><th style="width:36px"></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+        <div id="e-error" class="text-danger small"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-primary" onclick="saveMoveEdit()">Save changes</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="auth.js?v=2"></script>
+<script src="sidebar.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+if (!initAuth()) throw new Error('not authed');
+
+let drivers = [], locById = {}, view = localStorage.getItem('driversView') || 'cards';
+let ddDriver = null, ddMoves = [], editingMoveId = null, inviteConfigured = false;
+let addModal, moveModal, drawer;
+let map, markers = {}, mapReady = false, followId = null;
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+function jsStr(s) {
+  return `'${String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+}
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function initials(name) {
+  return String(name || '?').trim().split(/\s+/).slice(0, 2).map(p => p[0] || '').join('').toUpperCase();
+}
+
+// ── Presence ─────────────────────────────────────────────────────────
+// /dispatch/locations only returns fixes from the last 24h, so a driver who
+// hasn't opened the app simply has no entry — show that rather than hiding them.
+function presence(d) {
+  const loc = locById[d.id];
+  if (!loc) return { key: 'off', cls: 'chip-off', text: 'No recent location' };
+  const mins = Math.round((Date.now() - new Date(loc.recorded_at).getTime()) / 60000);
+  if (mins <= 10) return { key: 'on', cls: 'chip-on', text: 'On map now' };
+  return { key: 'stale', cls: 'chip-warn',
+           text: 'Last seen ' + (mins < 60 ? mins + 'm' : Math.round(mins / 60) + 'h') + ' ago' };
+}
+
+function visibleDrivers() {
+  const q = (document.getElementById('dSearch').value || '').toLowerCase().trim();
+  const pres = document.getElementById('dPresence').value;
+  return drivers.filter(function (d) {
+    if (pres && presence(d).key !== pres) return false;
+    if (q && [d.name, d.driver_code, d.license_plate, d.email, d.phone]
+             .join(' ').toLowerCase().indexOf(q) === -1) return false;
+    return true;
+  });
+}
+
+function render() {
+  const list = visibleDrivers();
+  document.getElementById('viewCards').className =
+    'btn ' + (view === 'cards' ? 'btn-secondary' : 'btn-outline-secondary');
+  document.getElementById('viewList').className =
+    'btn ' + (view === 'list' ? 'btn-secondary' : 'btn-outline-secondary');
+  document.getElementById('driverEmpty').style.display = list.length ? 'none' : '';
+  document.getElementById('driverHost').innerHTML =
+    list.length ? (view === 'cards' ? cardsHtml(list) : listHtml(list)) : '';
+  renderMapList(list);
+}
+
+// ── Panel beside the map ─────────────────────────────────────────────
+// Same filters as the main list (search + presence). Green = on map now, yellow = seen
+// earlier today, red = nothing in 24h. Click a driver to follow them; ⓘ opens details.
+const LIGHT = { on: 'light-on', stale: 'light-stale', off: 'light-off' };
+function renderMapList(list) {
+  const host = document.getElementById('mapList');
+  if (!host) return;
+  const rank = { on: 0, stale: 1, off: 2 };
+  const rows = list.slice().sort(function (a, b) {
+    return rank[presence(a).key] - rank[presence(b).key] || String(a.name).localeCompare(String(b.name));
+  });
+  host.innerHTML = rows.length ? rows.map(function (d) {
+    const p = presence(d);
+    return '<div class="ml-row' + (followId === d.id ? ' following' : '') + '" onclick="followDriver(' + jsStr(d.id) + ')"'
+      + ' title="' + (p.key === 'off' ? 'No position in the last 24h' : 'Follow on the map') + '">'
+      + '<span class="light ' + LIGHT[p.key] + '"></span>'
+      + '<div><div class="ml-name">' + esc(d.name) + (d.driver_code ? ' <span class="muted-small">#' + esc(d.driver_code) + '</span>' : '') + '</div>'
+      + '<div class="ml-sub">' + esc(p.text) + (d.license_plate ? ' · ' + esc(d.license_plate) : '') + '</div></div>'
+      + '<button class="ml-info" title="Driver details" onclick="event.stopPropagation();openDriver(' + jsStr(d.id) + ')">ⓘ</button>'
+      + '</div>';
+  }).join('') : '<div class="muted-small p-3">No drivers match.</div>';
+}
+
+function cardsHtml(list) {
+  return '<div class="driver-grid">' + list.map(function (d) {
+    const p = presence(d);
+    const photo = d.photo_url
+      ? '<img src="' + esc(d.photo_url) + '" alt="">'
+      : '<span title="No photo yet">' + esc(initials(d.name)) + '</span>';
+    return '<div class="driver-card" onclick="openDriver(' + jsStr(d.id) + ')">'
+      + '<div class="avatar">' + photo + '</div>'
+      + '<div class="driver-name">' + esc(d.name) + '</div>'
+      + (d.driver_code ? '<div class="mt-1"><span class="chip chip-code">#' + esc(d.driver_code) + '</span></div>' : '')
+      + (d.license_plate ? '<div class="plate mt-1">' + esc(d.license_plate) + '</div>' : '')
+      + '<div class="mt-2"><span class="chip ' + p.cls + '">' + esc(p.text) + '</span></div>'
+      + (d.is_active ? '' : '<div class="muted-small mt-1">Inactive</div>')
+      + '</div>';
+  }).join('') + '</div>';
+}
+
+function listHtml(list) {
+  return '<div class="card" style="border-radius:12px;"><div class="card-body p-0">'
+    + '<div style="overflow-x:auto;"><table class="table table-sm table-hover align-middle mb-0" id="driverTable">'
+    + '<thead><tr><th>ID #</th><th>Name</th><th>Licence plate</th><th>Phone</th><th>Email</th><th>Status</th><th>Location</th></tr></thead><tbody>'
+    + list.map(function (d) {
+        const p = presence(d);
+        return '<tr onclick="openDriver(' + jsStr(d.id) + ')">'
+          + '<td>' + (d.driver_code ? '<span class="chip chip-code">#' + esc(d.driver_code) + '</span>' : '<span class="text-muted">—</span>') + '</td>'
+          + '<td class="fw-semibold">' + esc(d.name) + '</td>'
+          + '<td class="plate">' + esc(d.license_plate || '—') + '</td>'
+          + '<td>' + esc(d.phone || '—') + '</td>'
+          + '<td>' + esc(d.email || '—') + '</td>'
+          + '<td>' + (d.is_active ? '<span class="chip chip-on">Active</span>' : '<span class="chip chip-off">Inactive</span>') + '</td>'
+          + '<td><span class="chip ' + p.cls + '">' + esc(p.text) + '</span></td>'
+          + '</tr>';
+      }).join('')
+    + '</tbody></table></div></div></div>';
+}
+
+// ── Map ──────────────────────────────────────────────────────────────
+function tagHtml(d) {
+  return '<div><span class="t-id">#' + esc(d.driver_code || '?') + '</span> '
+    + esc(d.name) + '</div>'
+    + '<div class="t-plate">' + esc(d.license_plate || 'no plate on file') + '</div>';
+}
+
+function initMap() {
+  map = L.map('driverMap').setView([33.75, -118.19], 9);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+  mapReady = true;
+  // Dragging means you want to look elsewhere -- don't yank the map back on the next refresh.
+  map.on('dragstart', function () { if (followId) stopFollow(); });
+  // The card starts expanded, but Leaflet still mis-sizes if layout shifts.
+  document.getElementById('mapCollapse').addEventListener('shown.bs.collapse', function () {
+    map.invalidateSize();
+  });
+}
+
+function drawMarkers(fit) {
+  if (!mapReady) return;
+  const bounds = [];
+  drivers.forEach(function (d) {
+    const loc = locById[d.id];
+    if (!loc) {
+      if (markers[d.id]) { map.removeLayer(markers[d.id]); delete markers[d.id]; }
+      return;
+    }
+    const pos = [loc.lat, loc.lng];
+    bounds.push(pos);
+    const when = new Date(loc.recorded_at).toLocaleString();
+    if (!markers[d.id]) markers[d.id] = L.marker(pos).addTo(map);
+    else markers[d.id].setLatLng(pos);
+    // Permanent tooltip = the always-visible tag: ID #, name, plate.
+    markers[d.id].unbindTooltip().bindTooltip(tagHtml(d), {
+      permanent: true, direction: 'right', offset: [10, 0], className: 'driver-tag',
+    });
+    markers[d.id].bindPopup('<b>' + esc(d.name) + '</b><br><small>' + esc(when) + '</small>');
+  });
+  if (fit && bounds.length) map.fitBounds(bounds, { maxZoom: 13, padding: [40, 40] });
+  const stamp = document.getElementById('mapUpdated');
+  if (stamp) stamp.textContent = bounds.length
+    ? 'Updated ' + new Date().toLocaleTimeString()
+    : 'No driver has reported a position in the last 24h';
+}
+
+// ── Follow ───────────────────────────────────────────────────────────
+// One click keeps the map on a driver: every location refresh re-centres on them until
+// you click Stop, pick someone else, or drag the map yourself.
+
+function followDriver(driverId) {
+  const d = drivers.find(x => x.id === driverId);
+  const loc = locById[driverId];
+  if (!loc) { alert((d ? d.name : 'This driver') + ' has not reported a position in the last 24 hours.'); return; }
+  followId = driverId;
+  document.getElementById('followName').textContent = d ? d.name : '';
+  document.getElementById('followBar').style.display = 'inline-block';
+  bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('dDrawer')).hide();
+  bootstrap.Collapse.getOrCreateInstance(document.getElementById('mapCollapse'), { toggle: false }).show();
+  renderMapList(visibleDrivers());
+  setTimeout(function () {
+    map.invalidateSize();
+    map.setView([loc.lat, loc.lng], Math.max(map.getZoom(), 15), { animate: true });
+    if (markers[driverId]) markers[driverId].openPopup();
+    document.getElementById('driverMap').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, 250);
+}
+const showOnMap = followDriver;   // drawer button
+
+function stopFollow() {
+  followId = null;
+  document.getElementById('followBar').style.display = 'none';
+  renderMapList(visibleDrivers());
+}
+
+function recentreFollow() {
+  if (!followId) return;
+  const loc = locById[followId];
+  if (!loc) { stopFollow(); return; }
+  map.panTo([loc.lat, loc.lng], { animate: true });
+}
+
+// ── Drawer ───────────────────────────────────────────────────────────
+async function openDriver(driverId) {
+  const d = drivers.find(x => x.id === driverId);
+  if (!d) return;
+  ddDriver = d; ddMoves = [];
+  document.getElementById('ddTitle').textContent = d.name;
+  const p = presence(d);
+  document.getElementById('ddChips').innerHTML =
+    (d.driver_code ? '<span class="chip chip-code">#' + esc(d.driver_code) + '</span> ' : '')
+    + '<span class="chip ' + p.cls + '">' + esc(p.text) + '</span> '
+    + (d.is_active ? '<span class="chip chip-on">Active</span>' : '<span class="chip chip-off">Inactive</span>');
+  renderDrawer();
+  bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('dDrawer')).show();
+  await loadDriverMoves(d.id);
+  if (ddDriver === d) renderDrawer();
+}
+
+function loginStatus(d) {
+  if (!d.email) return '<span class="chip chip-warn">No email — cannot sign in</span>';
+  if (d.supabase_invited_at) return '<span class="chip chip-on">Invited ' + esc(String(d.supabase_invited_at).slice(0, 10)) + '</span>';
+  return '<span class="chip chip-warn">No login yet</span>';
+}
+
+function renderDrawer() {
+  const d = ddDriver;
+  if (!d) return;
+  const f = (id, label, val, type) =>
+    '<div class="col-6"><label class="form-label muted-small mb-1">' + label + '</label>'
+    + '<input id="' + id + '" type="' + (type || 'text') + '" class="form-control form-control-sm" value="' + esc(val || '') + '"></div>';
+
+  const moves = ddMoves.filter(m => m.status === 'assigned' || m.status === 'in_progress');
+  const past = ddMoves.length - moves.length;
+
+  document.getElementById('ddBody').innerHTML =
+    '<div class="d-flex gap-2 flex-wrap mb-3">'
+    + '<button class="btn btn-sm btn-primary" onclick="showOnMap(' + jsStr(d.id) + ')">Show on map</button>'
+    + '<button class="btn btn-sm btn-outline-primary" onclick="sendInvite(' + jsStr(d.id) + ')">Send app invite</button>'
+    + '</div>'
+
+    + '<h6 class="text-uppercase muted-small mb-2">Details</h6>'
+    + '<div class="row g-2">'
+    + f('dd-name', 'Name', d.name) + f('dd-code', 'ID #', d.driver_code)
+    + f('dd-plate', 'Licence plate', d.license_plate) + f('dd-phone', 'Phone', d.phone)
+    + '<div class="col-12"><label class="form-label muted-small mb-1">Email (must match their app login)</label>'
+    + '<input id="dd-email" type="email" class="form-control form-control-sm" value="' + esc(d.email || '') + '"></div>'
+    + '<div class="col-12 d-flex align-items-center gap-3 mt-2">'
+    + '<div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="dd-active"'
+    + (d.is_active ? ' checked' : '') + '><label class="form-check-label" for="dd-active">Active</label></div>'
+    + '<div>' + loginStatus(d) + '</div>'
+    + '<button class="btn btn-sm btn-primary ms-auto" onclick="saveDriverEdits()">Save</button>'
+    + '</div></div>'
+    + '<div id="dd-saveMsg" class="muted-small mt-1"></div>'
+
+    + '<hr><h6 class="text-uppercase muted-small mb-2">Assigned moves</h6>'
+    + (moves.length ? moves.map(moveItem).join('')
+        : '<div class="muted-small">No assigned or in-progress moves.</div>')
+    + (past ? '<div class="muted-small mt-2">' + past + ' completed/cancelled move'
+        + (past > 1 ? 's' : '') + ' in the last 7 days not shown.</div>' : '');
+}
+
+function moveItem(m) {
+  const badge = { assigned: 'secondary', in_progress: 'primary' }[m.status] || 'secondary';
+  const bits = [m.container_number, m.customer_name, m.reference].filter(Boolean).map(esc).join(' · ');
+  const locked = m.status !== 'assigned';
+  return '<div class="move-item">'
+    + '<div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">'
+    + '<div><span class="badge bg-' + badge + ' me-2">' + esc(m.status.replace('_', ' ')) + '</span>'
+    + '<strong>' + esc(m.move_type.replace('_', ' ')) + '</strong>'
+    + '<span class="text-muted ms-2">' + bits + '</span>'
+    + '<div class="muted-small mt-1">' + esc(m.move_date) + ' · ' + m.stops.length + ' stops</div></div>'
+    + '<div class="d-flex gap-1">'
+    + '<button class="btn btn-sm btn-outline-secondary py-0" onclick="editMove(' + jsStr(m.id) + ')">Edit</button>'
+    + '<button class="btn btn-sm btn-outline-danger py-0" onclick="removeMove(' + jsStr(m.id) + ',' + (locked ? 'true' : 'false') + ')">Remove</button>'
+    + '</div></div>'
+    + '<div class="muted-small mt-1">' + m.stops.map(s => esc(s.seq + '. ' + s.action)).join(' → ') + '</div>'
+    + '</div>';
+}
+
+async function saveDriverEdits() {
+  if (!ddDriver) return;
+  const msg = document.getElementById('dd-saveMsg');
+  msg.textContent = 'Saving…'; msg.className = 'muted-small mt-1';
+  try {
+    const body = {
+      name: document.getElementById('dd-name').value.trim(),
+      driver_code: document.getElementById('dd-code').value.trim(),
+      license_plate: document.getElementById('dd-plate').value.trim(),
+      phone: document.getElementById('dd-phone').value.trim(),
+      email: document.getElementById('dd-email').value.trim(),
+      is_active: document.getElementById('dd-active').checked,
+    };
+    if (!body.name) { msg.textContent = 'Name is required.'; msg.className = 'text-danger small mt-1'; return; }
+    await apiFetch('/drivers/' + ddDriver.id, { method: 'PATCH', body: JSON.stringify(body) });
+    await loadDrivers();
+    ddDriver = drivers.find(x => x.id === ddDriver.id) || ddDriver;
+    render(); drawMarkers(false); renderDrawer();
+    const m2 = document.getElementById('dd-saveMsg');
+    if (m2) { m2.textContent = 'Saved.'; m2.className = 'text-success small mt-1'; }
+  } catch (e) {
+    msg.textContent = e.message; msg.className = 'text-danger small mt-1';
+  }
+}
+
+async function sendInvite(driverId) {
+  const d = drivers.find(x => x.id === driverId);
+  if (!d) return;
+  if (!d.email) { alert('Add an email address first — the app matches the Supabase login to it.'); return; }
+  if (!confirm('Email a Supabase invite to ' + d.email + '?')) return;
+  try {
+    const res = await apiFetch('/drivers/' + driverId + '/invite', { method: 'POST' });
+    alert(res.detail || 'Invite sent.');
+    await loadDrivers();
+    ddDriver = drivers.find(x => x.id === driverId) || ddDriver;
+    render(); renderDrawer();
+  } catch (e) {
+    alert('Invite failed: ' + e.message);
+  }
+}
+
+// ── Move editing ─────────────────────────────────────────────────────
+function renderStops(stops) {
+  document.querySelector('#stops-editor tbody').innerHTML = stops.map(function (s, i) {
+    return '<tr>'
+      + '<td class="stop-num">' + (i + 1) + '</td>'
+      + '<td><select class="form-select form-select-sm s-type">'
+      + ['yard', 'port', 'customer', 'other'].map(t =>
+          '<option value="' + t + '"' + (s.stop_type === t ? ' selected' : '') + '>' + t + '</option>').join('')
+      + '</select></td>'
+      + '<td><input class="form-control form-control-sm s-action" value="' + esc(s.action) + '"></td>'
+      + '<td><input class="form-control form-control-sm s-location" value="' + esc(s.location_name) + '"></td>'
+      + '<td><input class="form-control form-control-sm s-instructions" value="' + esc(s.instructions || '') + '"></td>'
+      + '<td><select class="form-select form-select-sm s-doc">'
+      + ['none', 'pod', 'eir'].map(dc =>
+          '<option value="' + dc + '"' + (s.doc_required === dc ? ' selected' : '') + '>'
+          + (dc === 'none' ? '—' : dc.toUpperCase()) + '</option>').join('')
+      + '</select></td>'
+      + '<td><button class="btn btn-sm btn-outline-danger" onclick="this.closest(\'tr\').remove(); renumber()">×</button></td>'
+      + '</tr>';
+  }).join('');
+}
+function renumber() {
+  document.querySelectorAll('#stops-editor .stop-num').forEach((td, i) => td.textContent = i + 1);
+}
+function collectStops() {
+  return [...document.querySelectorAll('#stops-editor tbody tr')].map((tr, i) => ({
+    seq: i + 1,
+    stop_type: tr.querySelector('.s-type').value,
+    action: tr.querySelector('.s-action').value.trim(),
+    location_name: tr.querySelector('.s-location').value.trim(),
+    instructions: tr.querySelector('.s-instructions').value.trim() || null,
+    doc_required: tr.querySelector('.s-doc').value,
+  }));
+}
+function addStopRow() { renderStops([...collectStops(), { stop_type: 'yard', action: '', location_name: '', instructions: '', doc_required: 'none' }]); }
+
+function editMove(moveId) {
+  const m = ddMoves.find(x => x.id === moveId);
+  if (!m) return;
+  editingMoveId = moveId;
+  document.getElementById('e-driver').innerHTML =
+    drivers.map(d => '<option value="' + esc(d.id) + '"' + (d.id === m.driver_id ? ' selected' : '') + '>' + esc(d.name) + '</option>').join('');
+  document.getElementById('e-date').value = m.move_date;
+  document.getElementById('e-container').value = m.container_number || '';
+  document.getElementById('e-chassis').value = m.chassis_number || '';
+  document.getElementById('e-customer').value = m.customer_name || '';
+  document.getElementById('e-reference').value = m.reference || '';
+  document.getElementById('e-notes').value = m.notes || '';
+  document.getElementById('e-error').textContent = '';
+  // The API only accepts a stops replacement while the move is still 'assigned'.
+  const locked = m.status !== 'assigned';
+  document.getElementById('e-stopsNote').innerHTML = locked
+    ? '<span class="text-warning">The driver has already started this move, so stops can\'t be changed — details above still can.</span>'
+    : '';
+  document.querySelector('#stops-editor').style.opacity = locked ? .5 : 1;
+  document.querySelector('#stops-editor').style.pointerEvents = locked ? 'none' : 'auto';
+  renderStops(m.stops);
+  moveModal.show();
+}
+
+async function saveMoveEdit() {
+  const err = document.getElementById('e-error');
+  err.textContent = '';
+  const m = ddMoves.find(x => x.id === editingMoveId);
+  if (!m) return;
+  const body = {
+    driver_id: document.getElementById('e-driver').value,
+    move_date: document.getElementById('e-date').value,
+    container_number: document.getElementById('e-container').value.trim() || null,
+    chassis_number: document.getElementById('e-chassis').value.trim() || null,
+    customer_name: document.getElementById('e-customer').value.trim() || null,
+    reference: document.getElementById('e-reference').value.trim() || null,
+    notes: document.getElementById('e-notes').value.trim() || null,
+  };
+  if (m.status === 'assigned') {
+    const stops = collectStops();
+    if (!stops.length || stops.some(s => !s.action || !s.location_name)) {
+      err.textContent = 'Every stop needs an action and a location.'; return;
+    }
+    body.stops = stops;
+  }
+  try {
+    await apiFetch('/dispatch/moves/' + editingMoveId, { method: 'PUT', body: JSON.stringify(body) });
+    moveModal.hide();
+    await loadDriverMoves(ddDriver.id);
+    renderDrawer();
+  } catch (e) { err.textContent = e.message; }
+}
+
+async function removeMove(moveId, startedAlready) {
+  const msg = startedAlready
+    ? 'This move is already in progress. Cancel it so the driver stops seeing it?'
+    : 'Delete this move? The driver will no longer see it.';
+  if (!confirm(msg)) return;
+  try {
+    // A started move can't be deleted outright — cancel keeps the record and its documents.
+    if (startedAlready) await apiFetch('/dispatch/moves/' + moveId + '/cancel', { method: 'POST' });
+    else await apiFetch('/dispatch/moves/' + moveId, { method: 'DELETE' });
+    await loadDriverMoves(ddDriver.id);
+    renderDrawer();
+  } catch (e) { alert(e.message); }
+}
+
+// ── Add driver ───────────────────────────────────────────────────────
+function nextCode() {
+  const nums = drivers.map(d => parseInt(d.driver_code, 10)).filter(n => !isNaN(n));
+  return String(nums.length ? Math.max.apply(null, nums) + 1 : 1);
+}
+
+function openAddDriver() {
+  for (const id of ['a-name', 'a-email', 'a-plate', 'a-phone']) document.getElementById(id).value = '';
+  document.getElementById('a-code').value = nextCode();
+  document.getElementById('a-error').textContent = '';
+  const box = document.getElementById('a-invite');
+  box.checked = inviteConfigured;
+  box.disabled = !inviteConfigured;
+  document.getElementById('a-inviteNote').innerHTML = inviteConfigured
+    ? ''
+    : '<span class="text-warning">Invites are not configured yet (SUPABASE_SERVICE_ROLE_KEY missing on tms-api), '
+      + 'so the driver will be created without a login.</span>';
+  addModal.show();
+}
+
+async function saveDriver() {
+  const err = document.getElementById('a-error');
+  err.textContent = '';
+  const name = document.getElementById('a-name').value.trim();
+  if (!name) { err.textContent = 'Name is required.'; return; }
+  const email = document.getElementById('a-email').value.trim();
+  const wantsInvite = document.getElementById('a-invite').checked;
+  if (wantsInvite && !email) { err.textContent = 'An email is needed to send an invite.'; return; }
+  try {
+    const created = await apiFetch('/drivers', { method: 'POST', body: JSON.stringify({
+      name: name,
+      email: email || null,
+      phone: document.getElementById('a-phone').value.trim() || null,
+      driver_code: document.getElementById('a-code').value.trim() || null,
+      license_plate: document.getElementById('a-plate').value.trim() || null,
+    }) });
+    let note = '';
+    if (wantsInvite && created && created.id) {
+      try {
+        const res = await apiFetch('/drivers/' + created.id + '/invite', { method: 'POST' });
+        note = res.detail || '';
+      } catch (e) {
+        // The driver exists either way — don't lose that because the email failed.
+        note = 'Driver created, but the invite failed: ' + e.message;
+      }
+    }
+    addModal.hide();
+    await loadAll();
+    if (note) alert(note);
+  } catch (e) { err.textContent = e.message; }
+}
+
+// ── Loading ──────────────────────────────────────────────────────────
+async function loadDrivers() {
+  drivers = await apiFetch('/drivers');
+}
+
+async function loadLocations() {
+  try {
+    const data = await apiFetch('/dispatch/locations');
+    const idx = {};
+    (data.locations || []).forEach(l => { idx[l.driver_id] = l; });
+    locById = idx;
+  } catch (e) { console.error('locations failed', e); }
+}
+
+async function loadDriverMoves(driverId) {
+  try {
+    const data = await apiFetch('/dispatch/moves?driver_id=' + encodeURIComponent(driverId));
+    ddMoves = data.moves || [];
+  } catch (e) {
+    ddMoves = [];
+    console.error('driver moves failed', e);
+  }
+}
+
+let firstFit = true;
+async function loadAll() {
+  try {
+    await loadDrivers();
+    await loadLocations();
+    render();
+    drawMarkers(firstFit);
+    firstFit = false;
+  } catch (e) {
+    document.getElementById('driverHost').innerHTML =
+      '<div class="text-danger">' + esc(e.message) + '</div>';
+  }
+}
+
+(async () => {
+  addModal = new bootstrap.Modal(document.getElementById('add-modal'));
+  moveModal = new bootstrap.Modal(document.getElementById('move-modal'));
+  initMap();
+
+  document.getElementById('dSearch').addEventListener('input', render);
+  document.getElementById('dPresence').addEventListener('change', render);
+  document.getElementById('viewCards').addEventListener('click', () => {
+    view = 'cards'; localStorage.setItem('driversView', view); render();
+  });
+  document.getElementById('viewList').addEventListener('click', () => {
+    view = 'list'; localStorage.setItem('driversView', view); render();
+  });
+  const mc = document.getElementById('mapCollapse');
+  const mt = document.querySelector('[data-bs-target="#mapCollapse"]');
+  mc.addEventListener('show.bs.collapse', () => mt.textContent = mt.textContent.replace('▸', '▾'));
+  mc.addEventListener('hide.bs.collapse', () => mt.textContent = mt.textContent.replace('▾', '▸'));
+
+  try {
+    const st = await apiFetch('/drivers/invite-status');
+    inviteConfigured = !!st.configured;
+  } catch (e) { inviteConfigured = false; }
+
+  await loadAll();
+  setInterval(async () => { await loadLocations(); render(); drawMarkers(false); recentreFollow(); }, 30000);
+})();
+</script>
+</body>
+</html>

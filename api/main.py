@@ -13,7 +13,29 @@ from pydantic import BaseModel
 from supabase import create_client
 
 from invoices_api.auth import router as auth_router
+from invoices_api.clients import router as clients_router
 from invoices_api.invoices import router as invoices_router
+from invoices_api.payments import router as payments_router
+from invoices_api.reports import router as reports_router
+from expenses_api.vendors import router as vendors_router
+from expenses_api.bills import router as bills_router
+from banking_api.bank import router as bank_router
+from banking_api.scanner import start_scanner
+from settlements_api.drivers import router as drivers_router
+from settlements_api.settlements import router as settlements_router
+from dispatch_api.dispatch import router as dispatch_router
+from dispatch_api.driver_portal import router as driver_dispatch_router
+from dispatch_api.broker_sheets import router as broker_sheets_router
+from dispatch_api.container_docs import router as container_docs_router
+from dispatch_api.driver_admin import router as driver_admin_router
+from suggestions_api.suggestions import router as suggestions_router
+from empties_api.empties import router as empties_router
+from terminal_logins_api.logins import router as terminal_logins_router
+from dispatch_api.help_requests import router as help_requests_router
+from dispatch_api.driver_activity import router as driver_activity_router
+from dispatch_api.terminal_alerts import router as terminal_alerts_router
+from dispatch_api.geofencing import router as geofencing_router
+from dispatch_api.supabase_containers import router as supabase_containers_router
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 CHAT_DIR = Path(os.getenv("CHAT_DIR", "/chat"))
@@ -27,12 +49,38 @@ origins = [origin.strip() for origin in origins_raw.split(",") if origin.strip()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
-    allow_methods=["POST", "OPTIONS", "GET", "PUT", "DELETE"],
+    allow_methods=["POST", "OPTIONS", "GET", "PUT", "PATCH", "DELETE"],
     allow_headers=["*"],
 )
 
 app.include_router(auth_router)
+app.include_router(clients_router)
 app.include_router(invoices_router)
+app.include_router(payments_router)
+app.include_router(reports_router)
+app.include_router(vendors_router)
+app.include_router(bills_router)
+app.include_router(bank_router)
+app.include_router(drivers_router)
+app.include_router(settlements_router)
+app.include_router(dispatch_router)
+app.include_router(driver_dispatch_router)
+app.include_router(broker_sheets_router)
+app.include_router(container_docs_router)
+app.include_router(driver_admin_router)
+app.include_router(suggestions_router)
+app.include_router(empties_router)
+app.include_router(terminal_logins_router)
+app.include_router(geofencing_router)
+app.include_router(supabase_containers_router)
+app.include_router(help_requests_router)
+app.include_router(driver_activity_router)
+app.include_router(terminal_alerts_router)
+
+
+@app.on_event("startup")
+def _start_bank_scanner():
+    start_scanner()
 
 # Supabase setup from environment
 SUPABASE_URL = os.getenv("SUPABASE_URL", "https://bsaffwfvnnyaihmrmqwt.supabase.co")

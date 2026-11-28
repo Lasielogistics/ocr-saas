@@ -65,3 +65,18 @@ api/apm/docs/*.*
 api/apm/docs/bruno-format*
 api/apm/docs/postman-format*
 api/lbct/docs/*
+
+# Data and local leftovers (kept on disk, not in git)
+dispatch-docs/
+*.bak
+*.bak[0-9]*
+*.bak-*
+playwright/*.png
+
+# broker-sync: Google sign-in, DB password, local env and log stay out of git
+broker-sync/token.json
+broker-sync/token.json.bak*
+broker-sync/config.env
+broker-sync/.venv/
+broker-sync/__pycache__/
+broker-sync/sync.log

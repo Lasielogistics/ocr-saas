@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ITS Terminal</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Lato', 'Helvetica', Arial, sans-serif; background: #f4f6f9; color: #333; }
+
+    .header { background: #1b1e2f; color: #fff; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+    .header h1 { font-size: 1.4rem; }
+    .header .badge { padding: 0.25rem 0.7rem; border-radius: 12px; font-size: 0.75rem; font-weight: 600; background: #7f8c8d; }
+    .header .usage { font-size: 0.8rem; opacity: 0.75; }
+
+    /* Fluid: the content takes whatever width the window has left beside the sidebar,
+       and follows the sidebar as it opens (220px) or collapses (60px). */
+    .container { margin: 2rem 0; padding: 0 1.5rem; transition: margin-left 0.3s ease; }
+    .header { transition: margin-left 0.3s ease; }
+    body.sidebar-open .container, body.sidebar-open .header { margin-left: 220px; }
+    body.sidebar-collapsed .container, body.sidebar-collapsed .header { margin-left: 60px; }
+
+    .notice { background: #fff3cd; color: #856404; border: 1px solid #ffe69c; border-radius: 6px; padding: 0.7rem 1rem; margin-bottom: 1.25rem; font-size: 0.85rem; }
+    .notice.error { background: #f8d7da; color: #721c24; border-color: #f1aeb5; }
+
+    .card { background: #fff; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); margin-bottom: 1.5rem; overflow: hidden; }
+    .card-header { background: #2c3e50; color: #fff; padding: 0.75rem 1.25rem; font-weight: 600; font-size: 0.95rem; display: flex; justify-content: space-between; align-items: center; }
+    .card-body { padding: 1.25rem; }
+    .main-tabs-header { padding: 0 1.25rem 0 0; align-items: stretch; flex-wrap: wrap; }
+    .main-tabs { display: flex; }
+    .main-tab { padding: 0.8rem 1.25rem; cursor: pointer; opacity: 0.6; border-bottom: 3px solid transparent; white-space: nowrap; user-select: none; }
+    .main-tab:hover { opacity: 0.85; }
+    .main-tab.active { opacity: 1; border-bottom-color: #3498db; background: rgba(255,255,255,0.07); }
+    .main-tab .tab-count { background: rgba(255,255,255,0.18); border-radius: 10px; padding: 0.05rem 0.5rem; font-size: 0.72rem; margin-left: 0.4rem; }
+    .tab-meta { display: flex; align-items: center; gap: 0.75rem; font-size: 0.78rem; font-weight: 400; opacity: 0.9; }
+
+    .toolbar { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
+    .toolbar input[type=text], .toolbar input[type=date], .toolbar input[type=email] { padding: 0.55rem 0.6rem; border: 1px solid #ddd; border-radius: 4px; font-size: 0.9rem; }
+    .toolbar input:focus { outline: none; border-color: #3498db; }
+    .toolbar .grow { flex: 1; min-width: 220px; }
+
+    .btn { padding: 0.55rem 1.1rem; border: none; border-radius: 4px; font-size: 0.85rem; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    .btn-primary { background: #3498db; color: #fff; }
+    .btn-primary:hover { background: #2980b9; }
+    .btn-outline { background: transparent; border: 1px solid #ddd; color: #555; }
+    .btn-outline:hover { background: #f8f9fa; }
+    .card-header .btn-outline { border-color: rgba(255,255,255,0.35); color: #fff; padding: 0.3rem 0.8rem; font-size: 0.78rem; }
+    .card-header .btn-outline:hover { background: rgba(255,255,255,0.12); }
+    .link { color: #3498db; cursor: pointer; font-size: 0.8rem; }
+    .link.danger { color: #e74c3c; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th { background: #f8f9fa; text-align: left; padding: 0.6rem 0.75rem; font-weight: 600; color: #555; border-bottom: 2px solid #e0e0e0; position: sticky; top: 0; z-index: 1; }
+    td { padding: 0.6rem 0.75rem; border-bottom: 1px solid #f0f0f0; vertical-align: top; }
+    th, td { white-space: nowrap; }
+    td div { white-space: normal; }
+    tr:hover td { background: #f8f9fa; }
+    .scroll { overflow: auto; max-height: 70vh; }
+
+    .chip { padding: 0.2rem 0.55rem; border-radius: 10px; font-size: 0.7rem; font-weight: 600; display: inline-block; }
+    .chip.good { background: #d4edda; color: #155724; }
+    .chip.attention { background: #f8d7da; color: #721c24; }
+    .chip.warn { background: #fff3cd; color: #856404; }
+    .chip.info { background: #cce5ff; color: #004085; }
+    .chip.muted { background: #e2e3e5; color: #383d41; }
+    .sub { color: #888; font-size: 0.75rem; }
+    .late { color: #c0392b; font-weight: 600; }
+    .soon { color: #b9770e; font-weight: 600; }
+
+    .section-title { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #aaa; margin: 1.5rem 0 0.5rem; display: flex; justify-content: space-between; align-items: center; }
+    .event { display: flex; gap: 0.75rem; align-items: baseline; padding: 0.45rem 0; border-bottom: 1px solid #f0f0f0; font-size: 0.85rem; }
+    .event.seen { opacity: 0.55; }
+    .event .when { color: #888; font-size: 0.75rem; min-width: 5.5rem; }
+    .event .who { font-weight: 600; min-width: 7.5rem; }
+    .trail { color: #888; font-size: 0.75rem; }
+
+    .toast { position: fixed; bottom: 1.5rem; right: 1.5rem; padding: 0.8rem 1.2rem; border-radius: 6px; color: #fff; font-size: 0.85rem; opacity: 0; transition: opacity 0.3s; z-index: 1000; }
+    .toast.show { opacity: 1; }
+    .toast.success { background: #27ae60; }
+    .toast.error { background: #e74c3c; }
+    .empty { text-align: center; padding: 2rem; color: #aaa; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <h1>ITS Terminal</h1>
+  <div style="display:flex; align-items:center; gap:1rem;">
+    <span class="usage" id="usage"></span>
+    <span class="badge" id="modeBadge">…</span>
+  </div>
+</div>
+
+<div class="container">
+  <div class="notice" id="notice" style="display:none"></div>
+
+  <div class="card">
+    <div class="card-header main-tabs-header">
+      <div class="main-tabs">
+        <div class="main-tab active" id="tabBtnWatch" onclick="showMainTab('watch')">Watchlist <span id="watchCount" class="tab-count">0</span></div>
+        <div class="main-tab" id="tabBtnGate" onclick="showMainTab('gate')">Gate <span id="gateCount" class="tab-count">0</span></div>
+      </div>
+      <div class="tab-meta">
+        <span id="tabMeta"></span>
+        <button class="btn btn-outline" id="checkBtn" onclick="checkNow()">Check now</button>
+      </div>
+    </div>
+
+    <!-- Watchlist -->
+    <div class="card-body" id="watchPane">
+      <div class="toolbar">
+        <input type="text" class="grow" id="addContainers" placeholder="Container numbers, separated by spaces or commas" style="text-transform:uppercase" onkeydown="if(event.key==='Enter')watchAdd()">
+        <input type="text" id="addNote" placeholder="Note (optional)">
+        <button class="btn btn-primary" onclick="watchAdd()">Watch</button>
+      </div>
+      <div class="scroll" id="watchTable"><div class="empty">Loading…</div></div>
+
+      <div class="section-title">
+        <span>Updates</span>
+        <span class="link" onclick="markAllSeen()" id="seenLink" style="display:none">Mark all read</span>
+      </div>
+      <div id="eventList"><div class="empty">No updates yet</div></div>
+
+      <div class="section-title"><span>Email alerts</span></div>
+      <div class="toolbar">
+        <input type="email" class="grow" id="emailTo" placeholder="Send alerts to this address">
+        <button class="btn btn-outline" onclick="saveSettings()">Save</button>
+        <span class="sub" id="emailNote"></span>
+      </div>
+    </div>
+
+    <!-- Gate -->
+    <div class="card-body" id="gatePane" style="display:none">
+      <div class="toolbar">
+        <label class="sub" for="gateDate">Shift date</label>
+        <input type="date" id="gateDate" onchange="loadGate()">
+        <span class="link" onclick="gateToday()">Current shift</span>
+      </div>
+      <div class="section-title" style="margin-top:0"><span>Truck visits and turn times</span></div>
+      <div class="scroll" id="visitTable"><div class="empty">Loading…</div></div>
+      <div class="section-title"><span>Gate moves</span></div>
+      <div class="scroll" id="gateTable"><div class="empty">Loading…</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="auth.js?v=2"></script>
+<script>
+// Everything on this page comes from the ITS service's JSON endpoints under /its;
+// the page keeps no logic of its own beyond drawing what they return.
+const API = '/its';
+
+const STATUS = {
+  available: ['Available', 'good'], hold: ['On hold', 'attention'], not_available: ['Not available', 'warn'],
+  arriving: ['Arriving', 'info'], delivered: ['Delivered', 'muted'], unknown: ['Not checked', 'muted'],
+};
+const GATE_STATUS = { OK: 'info', COMPLETE: 'good', TROUBLE: 'attention', CANCEL: 'muted' };
+
+let state = { tab: 'watch', health: null, watch: null, gate: null };
+
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function showToast(msg, type = 'success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast ' + type + ' show';
+  setTimeout(() => t.classList.remove('show'), 4000);
+}
+
+async function call(method, path, body) {
+  const res = await fetch(API + path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({ error: 'The ITS service did not answer (HTTP ' + res.status + ')' }));
+  if (!res.ok || data.error) throw new Error(data.error || 'HTTP ' + res.status);
+  return data;
+}
+
+// ─── Dates ────────────────────────────────────────────────────────────────────
+
+function fmtDay(iso) {
+  if (!iso) return '—';
+  const [y, m, d] = iso.slice(0, 10).split('-');
+  return m + '/' + d;
+}
+
+function fmtTime(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function fmtWhen(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', month: '2-digit', day: '2-digit' }) + ' ' + fmtTime(iso);
+}
+
+function timeAgo(iso) {
+  if (!iso) return 'never';
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return mins + ' min ago';
+  if (mins < 1440) return Math.round(mins / 60) + ' h ago';
+  return Math.round(mins / 1440) + ' d ago';
+}
+
+function daysUntil(iso) {
+  if (!iso) return null;
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
+  return Math.round((Date.parse(iso.slice(0, 10)) - Date.parse(today)) / 86400000);
+}
+
+function dayCell(iso) {
+  if (!iso) return '—';
+  const left = daysUntil(iso);
+  const cls = left < 0 ? 'late' : left <= 1 ? 'soon' : '';
+  const note = left < 0 ? 'passed' : left === 0 ? 'today' : left === 1 ? 'tomorrow' : left + ' days';
+  return '<span class="' + cls + '">' + fmtDay(iso) + '</span> <span class="sub">' + note + '</span>';
+}
+
+function money(v) {
+  return v > 0 ? '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2 }) : '';
+}
+
+// ─── Service status ───────────────────────────────────────────────────────────
+
+async function loadHealth() {
+  const notice = document.getElementById('notice');
+  const badge = document.getElementById('modeBadge');
+  try {
+    const h = state.health = await call('GET', '/health');
+    badge.textContent = h.mock ? 'MOCK DATA' : 'LIVE';
+    badge.style.background = h.mock ? '#f39c12' : '#27ae60';
+    document.getElementById('usage').textContent = h.callsToday + ' calls today' + (h.rateLimitedToday ? ', ' + h.rateLimitedToday + ' rate-limited' : '');
+    let msg = '';
+    if (h.paused) msg = 'ITS returned ' + h.rateLimitCap + ' rate-limit replies today, so the TMS has stopped calling ITS until tomorrow.';
+    else if (h.mock) msg = 'Showing mocked data. Nothing on this page comes from ITS until API access is approved and the service is switched to live.';
+    else if (!h.configured) msg = 'The ITS login is not set on the server yet (ITS_USERNAME, ITS_PASSWORD and ITS_SCAC in docker/.env).';
+    notice.className = 'notice' + (h.paused ? ' error' : '');
+    notice.textContent = msg;
+    notice.style.display = msg ? 'block' : 'none';
+  } catch (e) {
+    badge.textContent = 'OFFLINE';
+    badge.style.background = '#e74c3c';
+    notice.className = 'notice error';
+    notice.textContent = 'The ITS service is not answering: ' + e.message;
+    notice.style.display = 'block';
+  }
+}
+
+function runNote(run, every) {
+  if (!run || !run.at) return 'Not checked yet';
+  if (run.error) return 'Last check failed: ' + run.error;
+  let note = 'Checked ' + timeAgo(run.at);
+  if (run.cached && run.sentAt) note += ' (ITS answer from ' + fmtTime(run.sentAt) + ')';
+  return note + ', every ' + Math.round(every / 60) + ' min';
+}
+
+// ─── Watchlist ────────────────────────────────────────────────────────────────
+
+async function loadWatchlist() {
+  try {
+    state.watch = await call('GET', '/watchlist');
+    renderWatchlist();
+  } catch (e) {
+    document.getElementById('watchTable').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+  }
+}
+
+function feeCell(w) {
+  const lines = [];
+  if (w.demurrage > 0) lines.push('<span class="late">Demurrage ' + money(w.demurrage) + '</span>');
+  if (w.dwellFee > 0) lines.push('Dwell ' + money(w.dwellFee));
+  if (w.examFee > 0) lines.push('Exam ' + money(w.examFee));
+  if (w.demurrageGuaranteeThru) lines.push('<span class="sub">Guaranteed thru ' + fmtDay(w.demurrageGuaranteeThru) + '</span>');
+  return lines.length ? lines.map(l => '<div>' + l + '</div>').join('') : '—';
+}
+
+function renderWatchlist() {
+  const data = state.watch;
+  const watches = data.watches;
+  document.getElementById('watchCount').textContent = watches.filter(w => w.status !== 'delivered').length;
+  if (state.tab === 'watch') document.getElementById('tabMeta').textContent = runNote(data.lastRun, data.checkEverySeconds);
+
+  if (!watches.length) {
+    document.getElementById('watchTable').innerHTML = '<div class="empty">No containers on the ITS watchlist. Add one above.</div>';
+  } else {
+    const rows = watches.map(w => {
+      const [label, cls] = STATUS[w.status] || [w.status, 'muted'];
+      const holds = w.holds.length
+        ? w.holds.map(h => '<div><span class="chip attention">' + esc(h.name) + '</span> <span class="sub">' + esc(h.note) + '</span></div>').join('')
+        : (w.checked ? '<span class="sub">None</span>' : '—');
+      const spot = w.spot ? esc(w.spot) + (w.spotNote && w.spotNote !== 'OK' && w.spotNote !== w.spot ? '<div class="sub">' + esc(w.spotNote) + '</div>' : '') : '—';
+      const detail = [w.size, w.line, w.vessel && (w.vessel + ' ' + (w.voyage || ''))].filter(Boolean).map(esc).join(' · ');
+      return '<tr>' +
+        '<td><strong>' + esc(w.container) + '</strong>' + (detail ? '<div class="sub">' + detail + '</div>' : '') + (w.note ? '<div class="sub">' + esc(w.note) + '</div>' : '') + '</td>' +
+        '<td><span class="chip ' + cls + '">' + esc(label) + '</span>' + (w.error ? '<div class="sub late">' + esc(w.error) + '</div>' : '') +
+          (w.status === 'delivered' && w.deliveredAt ? '<div class="sub">' + fmtWhen(w.deliveredAt) + '</div>' : '') + '</td>' +
+        '<td>' + spot + '</td>' +
+        '<td>' + holds + '</td>' +
+        '<td>' + (w.status === 'delivered' ? fmtDay(w.lastFreeDay) : dayCell(w.lastFreeDay)) + '</td>' +
+        '<td>' + (w.status === 'delivered' ? fmtDay(w.dwellLastFreeDay) : dayCell(w.dwellLastFreeDay)) + '</td>' +
+        '<td>' + feeCell(w) + '</td>' +
+        '<td><span class="sub">' + timeAgo(w.lastCheckedAt) + '</span></td>' +
+        '<td><label class="sub"><input type="checkbox" ' + (w.notifyEmail ? 'checked' : '') + ' onchange="watchEmail(\'' + esc(w.container) + '\', this.checked)"> Email</label> &nbsp; ' +
+          '<span class="link danger" onclick="watchRemove(\'' + esc(w.container) + '\')">Remove</span></td>' +
+        '</tr>';
+    }).join('');
+    document.getElementById('watchTable').innerHTML =
+      '<table><thead><tr><th>Container</th><th>Status</th><th>Spot</th><th>Holds</th><th>Last free day</th><th>Dwell LFD</th><th>Fees</th><th>Checked</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  document.getElementById('seenLink').style.display = data.unseen ? 'inline' : 'none';
+  document.getElementById('eventList').innerHTML = data.events.length
+    ? data.events.map(e => '<div class="event' + (e.seen ? ' seen' : '') + '"><span class="when">' + fmtWhen(e.at) + '</span><span class="who">' + esc(e.container) +
+        '</span><span class="chip ' + (e.level === 'attention' ? 'attention' : e.level === 'good' ? 'good' : 'info') + '">' + esc(e.message) + '</span>' +
+        (e.delivery && e.delivery.email ? '<span class="sub">email ' + esc(e.delivery.email) + '</span>' : '') + '</div>').join('')
+    : '<div class="empty">No updates yet</div>';
+
+  const email = document.getElementById('emailTo');
+  if (document.activeElement !== email) email.value = data.settings.emailTo;
+  document.getElementById('emailNote').textContent = data.channels.email ? '' : data.channels.emailNote;
+}
+
+async function act(fn, okMessage) {
+  try {
+    await fn();
+    if (okMessage) showToast(okMessage);
+  } catch (e) {
+    showToast(e.message, 'error');
+  }
+  refresh();
+}
+
+function watchAdd() {
+  const box = document.getElementById('addContainers');
+  const containers = box.value.toUpperCase().split(/[\s,;]+/).filter(Boolean);
+  if (!containers.length) return;
+  act(async () => {
+    await call('POST', '/watchlist', { containers, note: document.getElementById('addNote').value });
+    box.value = '';
+    document.getElementById('addNote').value = '';
+    setTimeout(refresh, 2500);  // the service asks ITS about new containers straight away
+  }, 'Watching ' + containers.join(', '));
+}
+
+function watchRemove(container) {
+  if (!confirm('Stop watching ' + container + '?')) return;
+  act(() => call('DELETE', '/watchlist/' + encodeURIComponent(container)), 'Removed ' + container);
+}
+
+function watchEmail(container, on) {
+  act(() => call('POST', '/watchlist/' + encodeURIComponent(container), { notifyEmail: on }));
+}
+
+function markAllSeen() {
+  act(() => call('POST', '/watchlist/seen', {}));
+}
+
+function saveSettings() {
+  act(() => call('POST', '/watchlist/settings', { emailTo: document.getElementById('emailTo').value }), 'Saved');
+}
+
+// ─── Gate ─────────────────────────────────────────────────────────────────────
+
+async function loadGate() {
+  try {
+    const date = document.getElementById('gateDate').value;
+    state.gate = await call('GET', '/gate' + (date ? '?date=' + date : ''));
+    if (!date) document.getElementById('gateDate').value = state.gate.date;
+    renderGate();
+  } catch (e) {
+    document.getElementById('gateTable').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+  }
+}
+
+function gateToday() {
+  document.getElementById('gateDate').value = '';
+  loadGate();
+}
+
+function turnCell(v) {
+  if (v.turnMinutes != null) {
+    const cls = v.turnMinutes > 120 ? 'late' : v.turnMinutes > 75 ? 'soon' : '';
+    return '<span class="' + cls + '">' + Math.floor(v.turnMinutes / 60) + 'h ' + String(v.turnMinutes % 60).padStart(2, '0') + 'm</span>';
+  }
+  if (v.inTerminal && v.inAt) {
+    const mins = Math.max(0, Math.round((Date.now() - new Date(v.inAt).getTime()) / 60000));
+    return '<span class="sub">in terminal' + (state.gate.date === state.gate.shiftDate ? ', ' + mins + ' min so far' : '') + '</span>';
+  }
+  return '—';
+}
+
+function renderGate() {
+  const g = state.gate;
+  document.getElementById('gateCount').textContent = g.transactions.length;
+  if (state.tab === 'gate') document.getElementById('tabMeta').textContent = runNote(g.lastRun, g.checkEverySeconds) + (g.gateOpen ? '' : ' (gate closed now)');
+
+  document.getElementById('visitTable').innerHTML = g.visits.length
+    ? '<table><thead><tr><th>Driver license</th><th>Moves</th><th>In gate</th><th>Exit</th><th>Turn time</th></tr></thead><tbody>' +
+      g.visits.map(v => '<tr><td><strong>' + esc(v.driverLicense || '—') + '</strong>' + (v.trouble ? ' <span class="chip attention">Trouble</span>' : '') + '</td>' +
+        '<td>' + v.moves.map(m => '<div>' + esc(m.function) + ' ' + esc(m.container || '') + ' <span class="sub">' + esc(m.position) + '</span></div>').join('') + '</td>' +
+        '<td>' + fmtTime(v.inAt) + '</td><td>' + fmtTime(v.exitAt) + '</td><td>' + turnCell(v) + '</td></tr>').join('') +
+      '</tbody></table>'
+    : '<div class="empty">No truck visits recorded for ' + esc(g.scac || 'this SCAC') + ' on ' + fmtDay(g.date) + '</div>';
+
+  document.getElementById('gateTable').innerHTML = g.transactions.length
+    ? '<table><thead><tr><th>Time</th><th>Move</th><th>Container</th><th>Chassis</th><th>Status</th><th>Truck position</th><th>Ticket</th><th>Dispatch load</th></tr></thead><tbody>' +
+      g.transactions.map(t => '<tr><td>' + fmtTime(t.at) + '</td><td>' + esc(t.function) + '</td>' +
+        '<td><strong>' + esc(t.container || '—') + '</strong><div class="sub">' + esc(t.line || '') + '</div></td><td>' + esc(t.chassis || '—') + '</td>' +
+        '<td><span class="chip ' + (GATE_STATUS[t.status] || 'muted') + '">' + esc(t.status) + '</span></td>' +
+        '<td>' + esc(t.position) + ' <span class="sub">' + fmtTime(t.positionAt) + '</span>' +
+          (t.positions.length > 1 ? '<div class="trail">' + t.positions.map(p => esc(p.position) + ' ' + fmtTime(p.at)).join(' → ') + '</div>' : '') + '</td>' +
+        '<td>' + esc(t.ticket || '—') + '</td>' +
+        '<td>' + (t.load ? esc(t.load.moveType || 'Load') + ' ' + fmtDay(t.load.moveDate) + ' <span class="sub">' + esc(t.load.status || '') + (t.load.customer ? ' · ' + esc(t.load.customer) : '') + '</span>' : '<span class="sub">No matching load</span>') + '</td></tr>').join('') +
+      '</tbody></table>'
+    : '<div class="empty">No gate moves recorded for this shift date</div>';
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
+
+async function checkNow() {
+  const btn = document.getElementById('checkBtn');
+  btn.disabled = true;
+  try {
+    if (state.tab === 'gate') {
+      const r = await call('POST', '/gate/check', { date: document.getElementById('gateDate').value || undefined });
+      showToast(r.cached ? 'ITS allows the same lookup once every 10 minutes; showing its answer from ' + fmtTime(r.sentAt) : 'Gate moves updated');
+    } else {
+      const r = await call('POST', '/watchlist/check', {});
+      showToast(r.cached ? 'ITS allows the same lookup once every 10 minutes; showing its answer from ' + fmtTime(r.sentAt)
+        : r.checked ? 'Checked ' + r.checked + ' container' + (r.checked === 1 ? '' : 's') + ', ' + r.events + ' update' + (r.events === 1 ? '' : 's') : 'Nothing to check');
+    }
+  } catch (e) {
+    showToast(e.message, 'error');
+  }
+  btn.disabled = false;
+  refresh();
+}
+
+function refresh() {
+  loadHealth();
+  loadWatchlist();
+  loadGate();
+}
+
+function showMainTab(tab) {
+  state.tab = tab === 'gate' ? 'gate' : 'watch';
+  const gate = state.tab === 'gate';
+  document.getElementById('watchPane').style.display = gate ? 'none' : 'block';
+  document.getElementById('gatePane').style.display = gate ? 'block' : 'none';
+  document.getElementById('tabBtnWatch').classList.toggle('active', !gate);
+  document.getElementById('tabBtnGate').classList.toggle('active', gate);
+  try { localStorage.setItem('itsTab', state.tab); } catch (e) { }
+  if (gate && state.gate) renderGate();
+  if (!gate && state.watch) renderWatchlist();
+}
+
+window.onload = () => {
+  let savedTab = 'watch';
+  try { savedTab = localStorage.getItem('itsTab') || 'watch'; } catch (e) { }
+  showMainTab(savedTab);
+  refresh();
+  setInterval(refresh, 30000);
+};
+</script>
+<script src="/sidebar.js"></script>
+</body>
+</html>

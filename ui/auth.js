@@ -4,7 +4,7 @@
  * If no valid token, redirects to login.
  */
 
-const API_BASE = 'http://192.168.50.100:9001';
+const API_BASE = '/api';
 const TOKEN_KEY = 'tms_token';
 const USER_KEY = 'tms_user';
 

@@ -13,9 +13,29 @@
       <li><a href="tabulator.html" data-page="tabulator">Tabulator</a></li>
       <li><a href="ai.html" data-page="ai">AI Chat</a></li>
       <li><a href="calendar.html" data-page="calendar">Appointments</a></li>
+      <li><a href="dispatch.html" data-page="dispatch">Dispatch</a></li>
+      <li><a href="drivers.html" data-page="drivers">Drivers</a></li>
+      <li><a href="geofences.html" data-page="geofences">Geofences</a></li>
+      <li><a href="suggestions.html" data-page="suggestions">Suggestions</a></li>
+      <li><a href="broker.html" data-page="broker">Broker Sheet</a></li>
+      <li><a href="delivery_orders.html" data-page="delivery_orders">Delivery Orders</a></li>
       <li><a href="ocr_review.html" data-page="review">OCR Review</a></li>
-      <li><a href="invoices.html" data-page="invoices">Invoices</a></li>
+      <li class="has-submenu" id="accounting-menu">
+        <a href="#" id="accounting-toggle" data-page="accounting">Accounting<span class="submenu-arrow">▸</span></a>
+        <ul class="submenu">
+          <li><a href="invoices.html" data-page="invoices">Invoices</a></li>
+          <li><a href="clients.html" data-page="clients">Clients &amp; Rates</a></li>
+          <li><a href="payments.html" data-page="payments">Payments / AR</a></li>
+          <li><a href="expenses.html" data-page="expenses">Expenses</a></li>
+          <li><a href="banking.html" data-page="banking">Banking</a></li>
+          <li><a href="settlements.html" data-page="settlements">Driver Pay</a></li>
+          <li><a href="reports.html" data-page="reports">Reports</a></li>
+        </ul>
+      </li>
       <li><a href="termpoint.html" data-page="termpoint">TERMPoint TMS</a></li>
+      <li><a href="its.html" data-page="its">ITS Terminal</a></li>
+      <li><a href="empties.html" data-page="empties">Empty Receiving</a></li>
+      <li><a href="terminal_logins.html" data-page="terminal_logins">Terminal Logins</a></li>
       <li><a href="server_metrics.html" data-page="server_metrics">Server Metrics</a></li>
     </ul>
   </nav>
@@ -130,6 +150,46 @@
   .sidebar-nav a:hover,
   .sidebar-nav a.active {
     background: #2d3b4f;
+  }
+
+  /* Submenu (Accounting) */
+  .submenu-arrow {
+    float: right;
+    transition: transform 0.2s ease;
+    font-size: 0.8rem;
+    opacity: 0.7;
+  }
+
+  .has-submenu.open > a .submenu-arrow {
+    transform: rotate(90deg);
+  }
+
+  .submenu {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.25s ease;
+    background: rgba(0, 0, 0, 0.18);
+  }
+
+  .has-submenu.open .submenu {
+    max-height: 320px;
+  }
+
+  .submenu a {
+    padding-left: 1.9rem;
+    font-size: 0.85rem;
+    font-weight: 400;
+  }
+
+  .sidebar.collapsed .submenu a {
+    padding-left: 0.5rem;
+  }
+
+  .sidebar.collapsed .submenu-arrow {
+    display: none;
   }
 
   /* Adjust main content margin based on sidebar state */

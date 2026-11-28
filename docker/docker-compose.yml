@@ -73,16 +73,19 @@ services:
   ocr:
     build: ./ocr
     container_name: tms-ocr
+    # Inbox watcher: uploads scans dropped in pending/ to ocr_api (see ocr/inbox_watcher.py).
     volumes:
-      - /data/ocr/pending:/data/pending
-      - /data/ocr/temp:/data/temp
-      - /data/ocr/processed:/data/processed
-      - /data/ocr/review:/data/review
+      - /data/ocr/pending:/data/pending:ro
+      - /data/ocr/inbox-state:/state
     environment:
-      - SUPABASE_URL=${SUPABASE_URL}
-      - SUPABASE_KEY=${SUPABASE_KEY}
+      - OCR_API_BASE=http://ocr_api:9000/api/v1
+      - OCR_INBOX_API_KEY=${OCR_INBOX_API_KEY}
+      - DATABASE_URL=postgresql://tms:tms_secret_password@tms-postgres:5432/tms_main
+    depends_on:
+      - ocr_api
     networks:
       - tms-network
+    restart: unless-stopped
 
   redis:
     image: redis:7-alpine
@@ -112,6 +115,13 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - CUSTOMER_CONFIG_PATH=/app/shared/customers.json
       - DATABASE_URL=postgresql://tms:tms_secret_password@tms-postgres:5432/tms_main
+      # Zone OCR: falls back to the local vision model when tesseract reads a crop badly.
+      - LEMONADE_API_BASE=${LEMONADE_API_BASE}
+      - LEMONADE_VISION_MODEL=${LEMONADE_VISION_MODEL:-Qwen3.5-4B-GGUF}
+      - TMS_TENANT_ID=${TMS_TENANT_ID:-00000000-0000-0000-0000-000000000001}
+      - OCR_ZONE_DPI=200
+    extra_hosts:
+      - "lemonade-server.ai:host-gateway"
     depends_on:
       - redis
       - postgres
@@ -129,6 +139,13 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - CUSTOMER_CONFIG_PATH=/app/shared/customers.json
       - DATABASE_URL=postgresql://tms:tms_secret_password@tms-postgres:5432/tms_main
+      # Zone OCR runs at ingest too, and in the backfill task.
+      - LEMONADE_API_BASE=${LEMONADE_API_BASE}
+      - LEMONADE_VISION_MODEL=${LEMONADE_VISION_MODEL:-Qwen3.5-4B-GGUF}
+      - TMS_TENANT_ID=${TMS_TENANT_ID:-00000000-0000-0000-0000-000000000001}
+      - OCR_ZONE_DPI=200
+    extra_hosts:
+      - "lemonade-server.ai:host-gateway"
     depends_on:
       - redis
       - postgres
@@ -142,18 +159,6 @@ services:
     volumes:
       - /data/projects/tms/appointments:/app
       - /data/logs:/logs
-    environment:
-      - SUPABASE_URL=${SUPABASE_URL}
-      - SUPABASE_KEY=${SUPABASE_KEY}
-    networks:
-      - tms-network
-
-  invoices:
-    build: ./invoices
-    container_name: tms-invoices
-    volumes:
-      - /data/projects/tms/invoices:/app
-      - /mnt/qnap-tms/exports:/exports
     environment:
       - SUPABASE_URL=${SUPABASE_URL}
       - SUPABASE_KEY=${SUPABASE_KEY}
@@ -185,6 +190,8 @@ services:
       - /data/projects/tms/api:/app
       - /data/projects/tms/chat:/chat
       - /data/logs:/logs
+      - /mnt/qnap-tms/exports:/exports
+      - /data/projects/tms/dispatch-docs:/data/dispatch-docs
       - /var/run/docker.sock:/var/run/docker.sock
       - /proc:/host/proc:ro
     environment:
@@ -199,24 +206,66 @@ services:
       - APIGEE_CONSUMER_SECRET=${APIGEE_CONSUMER_SECRET}
       - MAERSK_HOST=${MAERSK_HOST}
       - APM_HOST=${APM_HOST}
+      - SUPABASE_JWT_SECRET=${SUPABASE_JWT_SECRET}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY:-}
+      - DRIVER_INVITE_REDIRECT=${DRIVER_INVITE_REDIRECT:-}
+      - TERMINAL_LOGINS_KEY=${TERMINAL_LOGINS_KEY:-}
     extra_hosts:
       - "lemonade-server.ai:host-gateway"
     networks:
       - tms-network
     restart: unless-stopped
 
-  apm-scraper:
-    build: /data/projects/tms/appointments/apm
-    container_name: tms-apm-scraper
-    volumes:
-      - /data/projects/tms/appointments/apm:/app
+  apm-api:
+    image: python:3.11-slim
+    container_name: tms-apm-api
+    working_dir: /app
+    command: sh -c "pip install --no-cache-dir requests psycopg2-binary && python server.py"
     environment:
-      - SUPABASE_URL=${SUPABASE_URL}
-      - SUPABASE_KEY=${SUPABASE_KEY}
-      - APM_USERNAME=${APM_USERNAME}
-      - APM_PASSWORD=${APM_PASSWORD}
-      - TERMINAL=APM
-      - COMPANY_NAME=${COMPANY_NAME}
+      - DATABASE_URL=postgresql://tms:tms_secret_password@tms-postgres:5432/tms_main
+      # Watchlist email notifications
+      - SMTP_HOST=${SMTP_HOST}
+      - SMTP_PORT=${SMTP_PORT}
+      - SMTP_USER=${SMTP_USER}
+      - SMTP_PASS=${SMTP_PASS}
+      - GRAPH_TENANT_ID=${GRAPH_TENANT_ID:-}
+      - GRAPH_CLIENT_ID=${GRAPH_CLIENT_ID:-}
+      - GRAPH_CLIENT_SECRET=${GRAPH_CLIENT_SECRET:-}
+      - GRAPH_SENDER=${GRAPH_SENDER:-}
+    ports:
+      - "8040:8040"
+    volumes:
+      - /data/projects/tms/api/apm:/app
+    networks:
+      - tms-network
+    restart: unless-stopped
+
+  its-api:
+    image: python:3.11-slim
+    container_name: tms-its-api
+    working_dir: /app
+    command: sh -c "pip install --no-cache-dir requests psycopg2-binary tzdata && python server.py"
+    environment:
+      - DATABASE_URL=${TMS_DATABASE_URL}
+      # 1 = mocked responses, nothing is sent to ITS. Set ITS_MOCK=0 in .env once ITS approves API access.
+      - ITS_MOCK=${ITS_MOCK:-1}
+      - ITS_USERNAME=${ITS_USERNAME:-}
+      - ITS_PASSWORD=${ITS_PASSWORD:-}
+      - ITS_SCAC=${ITS_SCAC:-}
+      - ITS_TENANT_ID=${ITS_TENANT_ID:-}
+      # Watchlist email alerts
+      - SMTP_HOST=${SMTP_HOST}
+      - SMTP_PORT=${SMTP_PORT}
+      - SMTP_USER=${SMTP_USER}
+      - SMTP_PASS=${SMTP_PASS}
+      - GRAPH_TENANT_ID=${GRAPH_TENANT_ID:-}
+      - GRAPH_CLIENT_ID=${GRAPH_CLIENT_ID:-}
+      - GRAPH_CLIENT_SECRET=${GRAPH_CLIENT_SECRET:-}
+      - GRAPH_SENDER=${GRAPH_SENDER:-}
+    ports:
+      - "8041:8041"
+    volumes:
+      - /data/projects/tms/api/its:/app
     networks:
       - tms-network
     restart: unless-stopped
@@ -237,6 +286,27 @@ services:
       - tms-network
     depends_on:
       - ui
+    restart: unless-stopped
+
+  empties:
+    # Captures terminal empty-receiving / gate schedules (screenshots + parsed rows) for
+    # per diem disputes. Code: /data/projects/tms/empties/capture.py. Page: ui/empties.html.
+    build: ../empties
+    image: tms-empties
+    container_name: tms-empties
+    environment:
+      - DATABASE_URL=postgresql://tms:tms_secret_password@tms-postgres:5432/tms_main
+      - CAPTURE_EVERY_MIN=60
+      - CAPTURE_HOURS=4-22
+      - TERMINAL_LOGINS_KEY=${TERMINAL_LOGINS_KEY:-}
+    volumes:
+      - /data/projects/tms/empties:/app
+      - /data/projects/tms/dispatch-docs/empty-receiving:/captures
+    shm_size: "512m"
+    networks:
+      - tms-network
+    depends_on:
+      - postgres
     restart: unless-stopped
 
 networks:

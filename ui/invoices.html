@@ -157,6 +157,7 @@
     .badge-sent    { background: #e8f0fe; color: var(--primary); }
     .badge-paid    { background: #e8f8ec; color: var(--success); }
     .badge-overdue { background: #fff3cd; color: var(--warning); }
+    .badge-partial { background: #fdf3e0; color: var(--warning); }
     .badge-voided  { background: #fde8e8; color: var(--error); }
     .amount { font-weight: 600; font-family: 'Poppins', sans-serif; }
     .amount.overdue { color: var(--error); }
@@ -351,9 +352,9 @@
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';</script>
 <script src="sidebar.js"></script>
-<script src="auth.js"></script>
+<script src="auth.js?v=2"></script>
 <script>
-const API = 'http://192.168.50.100:9001';
+const API = '/api';
 const ROW_HEIGHT = 48;   // px per row (including border)
 const BUFFER_ROWS = 8;  // extra rows above/below viewport
 const LOAD_SIZE = 50;   // invoices per API call
@@ -463,6 +464,7 @@ function renderVirtualTable(invoices, scrollTop = 0) {
               <div style="font-size:0.78rem;color:var(--muted);margin-bottom:0.5rem">
                 ${inv.voided_at ? `<span style="color:var(--error)">VOIDED: ${inv.voided_reason || ''}</span> · ` : ''}
                 QB: ${inv.qb_invoice_num || '—'} · Container: ${inv.container_id || '—'} · Due: ${inv.due_date || '—'}
+                · Paid: $${Number(inv.amount_paid || 0).toFixed(2)} · Balance: <b>$${Number(inv.balance_due ?? inv.subtotal ?? 0).toFixed(2)}</b>
                 ${inv.notes ? `<br><em>${inv.notes}</em>` : ''}
               </div>
               ${getDetailActions(inv)}
@@ -484,6 +486,7 @@ function getDetailActions(inv) {
     const next = inv.status === 'draft' ? 'sent' : inv.status === 'sent' ? 'paid' : inv.status === 'overdue' ? 'paid' : null;
     let html = '';
     if (next) html += `<button class="btn btn-primary" style="font-size:0.75rem;padding:0.3rem 0.7rem" onclick="transitionStatus('${inv.id}','${next}')">Mark ${next}</button>`;
+    html += ` <button class="btn btn-secondary" style="font-size:0.75rem;padding:0.3rem 0.7rem" onclick="window.location='payments.html'">Record payment</button>`;
     if (inv.status === 'draft' || inv.status === 'sent') html += ` <button class="btn btn-error" style="font-size:0.75rem;padding:0.3rem 0.7rem" onclick="transitionStatus('${inv.id}','voided')">Void</button>`;
     return html;
   }
@@ -645,7 +648,7 @@ async function loadSummary() {
 async function transitionStatus(id, newStatus) {
   if (!confirm(`Mark invoice as ${newStatus}?`)) return;
   try {
-    await apiFetch(`${API}/invoices/${id}/status`, {
+    await apiFetch(`/invoices/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status: newStatus }),
     });
@@ -659,7 +662,7 @@ async function transitionStatus(id, newStatus) {
 async function deleteInvoice(id) {
   if (!confirm('Delete this invoice permanently?')) return;
   try {
-    await apiFetch(`${API}/invoices/${id}`, { method: 'DELETE' });
+    await apiFetch(`/invoices/${id}`, { method: 'DELETE' });
     applyFilters();
   } catch (err) { alert(err.message); }
 }
@@ -668,11 +671,38 @@ async function deleteInvoice(id) {
 
 let lineItemCount = 0;
 
+let accountOptions = [];      // cached client accounts for the picker
+let containerMatches = {};    // container_number -> id from the search endpoint
+
+async function loadAccountOptions() {
+  if (!accountOptions.length) {
+    try { accountOptions = await apiFetch('/client-accounts?is_active=true&limit=500'); } catch {}
+  }
+  return accountOptions;
+}
+
+async function onContainerInput(e) {
+  const q = e.target.value.trim();
+  if (q.length < 3) return;
+  try {
+    const results = await apiFetch(`/containers/search?q=${encodeURIComponent(q)}`);
+    containerMatches = {};
+    document.getElementById('container-list').innerHTML = results.map(c => {
+      containerMatches[c.container_number] = c.id;
+      return `<option value="${c.container_number}"></option>`;
+    }).join('');
+  } catch {}
+}
+
 async function openNewInvoice(editId) {
   let inv = null;
   if (editId) {
-    try { inv = await apiFetch(`${API}/invoices/${editId}`); } catch {}
+    try { inv = await apiFetch(`/invoices/${editId}`); } catch {}
   }
+
+  const accts = await loadAccountOptions();
+  const acctOpts = '<option value="">— Unassigned —</option>' + accts.map(a =>
+    `<option value="${a.id}" ${inv?.client_account_id === a.id ? 'selected' : ''}>${a.client_name} — ${a.account_name} (${a.account_code})</option>`).join('');
 
   const today = new Date().toISOString().split('T')[0];
   const due = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
@@ -682,8 +712,8 @@ async function openNewInvoice(editId) {
     <form id="new-inv-form">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:0.75rem">
         <div class="form-group">
-          <label>Client Account ID</label>
-          <input type="text" id="f-client" class="form-control" value="${inv?.client_account_id || ''}" />
+          <label>Client Account</label>
+          <select id="f-client" class="form-control">${acctOpts}</select>
         </div>
         <div class="form-group">
           <label>Shipment Type</label>
@@ -701,8 +731,10 @@ async function openNewInvoice(editId) {
           <input type="date" id="f-due" class="form-control" value="${inv?.due_date || due}" />
         </div>
         <div class="form-group">
-          <label>Container ID</label>
-          <input type="text" id="f-container" class="form-control" value="${inv?.container_id || ''}" />
+          <label>Container</label>
+          <input type="text" id="f-container" class="form-control" list="container-list"
+                 placeholder="Type container # to search…" autocomplete="off" />
+          <datalist id="container-list"></datalist>
         </div>
       </div>
       <div class="form-group">
@@ -714,8 +746,21 @@ async function openNewInvoice(editId) {
         ${(inv?.line_items || []).map((li, i) => makeLineRow(li, i)).join('')}
       </div>
       <button type="button" class="btn btn-secondary" style="margin-top:0.5rem;font-size:0.78rem" onclick="addLineRow()">+ Add Line</button>
+      <button type="button" class="btn btn-secondary" style="margin-top:0.5rem;font-size:0.78rem" onclick="addFromRateSheet()">+ From Rate Sheet</button>
     </form>
   `;
+
+  // Container typeahead + remember the existing container id when editing
+  containerMatches = {};
+  const containerInput = document.getElementById('f-container');
+  containerInput.dataset.existingId = inv?.container_id || '';
+  let containerTimer;
+  containerInput.addEventListener('input', e => {
+    containerInput.dataset.existingId = '';
+    clearTimeout(containerTimer);
+    containerTimer = setTimeout(() => onContainerInput(e), 250);
+  });
+  if (inv?.container_id) containerInput.placeholder = `Linked: …${inv.container_id.slice(-6)} (type to change)`;
 
   // Auto-calc after adding existing rows
   document.querySelectorAll('.line-row').forEach(row => setupLineCalc(row));
@@ -770,6 +815,25 @@ function calcRow(e) {
   if (amtEl) amtEl.value = '$' + (qty * rate).toFixed(2);
 }
 
+async function addFromRateSheet() {
+  const acctId = document.getElementById('f-client').value;
+  if (!acctId) { alert('Pick a client account first.'); return; }
+  try {
+    const sheets = await apiFetch(`/rate-sheets?client_account_id=${acctId}`);
+    if (!sheets.length) { alert('No rate sheets for this account. Add them on the Clients & Rates page.'); return; }
+    const today = new Date().toISOString().split('T')[0];
+    const active = sheets.filter(s => s.effective_from <= today && (!s.effective_to || s.effective_to >= today));
+    (active.length ? active : sheets).forEach(s => {
+      addLineRow();
+      const rows = document.querySelectorAll('.line-row');
+      const row = rows[rows.length - 1];
+      row.querySelector('.li-desc').value = s.description;
+      row.querySelector('.li-rate').value = s.amount;
+      row.querySelector('.li-amount').value = '$' + Number(s.amount).toFixed(2);
+    });
+  } catch (err) { alert(err.message); }
+}
+
 async function submitInvoice(existingId) {
   const lineItems = [];
   document.querySelectorAll('.line-row').forEach(row => {
@@ -783,10 +847,18 @@ async function submitInvoice(existingId) {
 
   if (!lineItems.length) { alert('Add at least one line item.'); return; }
 
+  const containerInput = document.getElementById('f-container');
+  const typedContainer = containerInput.value.trim();
+  let containerId = containerInput.dataset.existingId || null;
+  if (typedContainer) {
+    containerId = containerMatches[typedContainer] || null;
+    if (!containerId) { alert(`Container "${typedContainer}" not found — pick one from the suggestions.`); return; }
+  }
+
   const payload = {
     shipment_type: document.getElementById('f-type').value,
-    client_account_id: document.getElementById('f-client').value.trim() || null,
-    container_id: document.getElementById('f-container').value.trim() || null,
+    client_account_id: document.getElementById('f-client').value || null,
+    container_id: containerId,
     issue_date: document.getElementById('f-issue').value,
     due_date: document.getElementById('f-due').value || null,
     notes: document.getElementById('f-notes').value.trim() || null,
@@ -795,9 +867,9 @@ async function submitInvoice(existingId) {
 
   try {
     if (existingId) {
-      await apiFetch(`${API}/invoices/${existingId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+      await apiFetch(`/invoices/${existingId}`, { method: 'PATCH', body: JSON.stringify(payload) });
     } else {
-      await apiFetch(`${API}/invoices`, { method: 'POST', body: JSON.stringify(payload) });
+      await apiFetch(`/invoices`, { method: 'POST', body: JSON.stringify(payload) });
     }
     closeModal();
     applyFilters();

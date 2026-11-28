@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Banking — LASIE TMS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <style>
+    :root {
+      --sidebar-width: 240px;
+      --primary: #1f6feb;
+      --primary-hover: #1854d4;
+      --success: #1a7f37;
+      --warning: #bf8700;
+      --error: #cf222e;
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --text: #0d1117;
+      --muted: #57606a;
+      --border: #d0d7de;
+      --row-even: #f6f8fa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body { font-family: 'Source Sans 3', sans-serif; background: var(--bg); color: var(--text); overflow: hidden; font-size: 14px; }
+    h1, h2, h3, h4, h5 { font-family: 'Poppins', sans-serif; font-weight: 600; }
+
+    .content { margin-left: var(--sidebar-width); padding: 1.5rem 2rem 1.5rem 2rem; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-shrink: 0; }
+    .page-header h1 { font-size: 1.6rem; font-weight: 700; }
+    .user-bar { display: flex; align-items: center; gap: 0.75rem; font-size: 0.875rem; color: var(--muted); }
+    .user-bar .role-badge { padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; }
+    .role-admin { background: #fff0f0; color: #cf222e; }
+    .role-accounting { background: #f0f0ff; color: #8250df; }
+    .role-dispatch { background: #f0fff0; color: #1a7f37; }
+    .role-viewer { background: #f6f8fa; color: var(--muted); }
+
+    .summary-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; margin-bottom: 1rem; flex-shrink: 0; }
+    .summary-card { background: var(--card); border-radius: 10px; padding: 0.8rem 1rem; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+    .summary-card .label { font-size: 0.72rem; color: var(--muted); font-weight: 500; margin-bottom: 0.2rem; }
+    .summary-card .value { font-size: 1.25rem; font-weight: 700; font-family: 'Poppins', sans-serif; }
+    .c-unrev .value { color: var(--warning); }
+    .c-in .value { color: var(--success); }
+    .c-out .value { color: var(--error); }
+
+    .toolbar { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 0.75rem; flex-shrink: 0; flex-wrap: wrap; }
+    .search-input { padding: 0.45rem 0.8rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.875rem; width: 220px; background: var(--card); }
+    select.filter-select { padding: 0.45rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.875rem; background: var(--card); cursor: pointer; }
+    .btn { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.45rem 0.9rem; border: none; border-radius: 8px; font-size: 0.8rem; font-weight: 600; cursor: pointer; font-family: 'Poppins', sans-serif; transition: all 0.2s; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-error { background: var(--error); color: #fff; }
+    .btn-secondary { background: #eaeef2; color: var(--text); }
+    .btn-secondary:hover { background: #d0d7de; }
+
+    .table-card { background: var(--card); border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); flex: 1; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+    .table-scroll { flex: 1; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    thead th { background: var(--bg); padding: 0.55rem 0.75rem; text-align: left; font-size: 0.72rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--border); white-space: nowrap; position: sticky; top: 0; z-index: 2; }
+    tbody td { padding: 0.55rem 0.75rem; font-size: 0.84rem; border-bottom: 1px solid #eaeef2; white-space: nowrap; }
+    tbody tr:nth-child(even) td { background: var(--row-even); }
+    tbody tr:hover td { background: #eaeef2; }
+    .num { text-align: right; font-weight: 600; font-family: 'Poppins', sans-serif; }
+    th.num { text-align: right; }
+    .amt-in { color: var(--success); }
+    .amt-out { color: var(--error); }
+    .empty-state { text-align: center; padding: 3rem; color: var(--muted); }
+    .status-badge { display: inline-block; padding: 0.18rem 0.55rem; border-radius: 12px; font-size: 0.72rem; font-weight: 600; text-transform: capitalize; }
+    .badge-unreviewed  { background: #fff3cd; color: var(--warning); }
+    .badge-categorized { background: #e8f8ec; color: var(--success); }
+    .badge-ignored     { background: #f0f0f0; color: var(--muted); }
+    .desc-cell { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+
+    .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(13,17,23,0.6); justify-content: center; align-items: center; z-index: 2000; }
+    .modal-overlay.show { display: flex; }
+    .modal { background: var(--card); border-radius: 14px; width: 680px; max-width: 95vw; max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 16px 48px rgba(0,0,0,0.15); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); }
+    .modal-header h2 { font-size: 1.05rem; }
+    .modal-close { font-size: 1.6rem; color: var(--muted); cursor: pointer; line-height: 1; background: none; border: none; }
+    .modal-body { padding: 1.25rem 1.5rem; overflow-y: auto; flex: 1; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 0.6rem; padding: 0.9rem 1.5rem; border-top: 1px solid var(--border); }
+
+    .form-group { margin-bottom: 0.75rem; }
+    .form-group label { display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.3rem; }
+    .form-control { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.875rem; font-family: inherit; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    .txn-summary { background: var(--bg); border-radius: 8px; padding: 0.7rem 1rem; margin-bottom: 1rem; font-size: 0.85rem; }
+    .suggestion { padding: 0.45rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 0.35rem; cursor: pointer; font-size: 0.82rem; display: flex; justify-content: space-between; }
+    .suggestion:hover { border-color: var(--primary); background: #f0f7ff; }
+    .path-tabs { display: flex; gap: 0.4rem; margin-bottom: 0.9rem; flex-wrap: wrap; }
+    .path-tab { padding: 0.4rem 0.85rem; border-radius: 16px; border: 1px solid var(--border); background: var(--card); cursor: pointer; font-size: 0.78rem; font-weight: 600; }
+    .path-tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+  </style>
+</head>
+<body>
+
+<div id="sidebar-container"></div>
+
+<div class="content">
+  <div class="page-header">
+    <div>
+      <h1>Banking</h1>
+      <div class="user-bar" id="user-bar"></div>
+    </div>
+    <div style="display:flex;gap:0.5rem">
+      <button class="btn btn-secondary" onclick="showImports()">Import History</button>
+      <label class="btn btn-primary" style="margin:0">
+        Upload Chase CSV
+        <input type="file" id="csv-upload" accept=".csv,.CSV" style="display:none" onchange="uploadCsv(this)" />
+      </label>
+    </div>
+  </div>
+
+  <div class="summary-row">
+    <div class="summary-card c-unrev"><div class="label">Unreviewed</div><div class="value" id="s-unreviewed">—</div></div>
+    <div class="summary-card c-in"><div class="label">In (this month)</div><div class="value" id="s-in">—</div></div>
+    <div class="summary-card c-out"><div class="label">Out (this month)</div><div class="value" id="s-out">—</div></div>
+    <div class="summary-card"><div class="label">Last Import</div><div class="value" id="s-last" style="font-size:0.9rem">—</div></div>
+  </div>
+
+  <div class="toolbar">
+    <input type="text" class="search-input" id="search-input" placeholder="Search description / check #…" />
+    <select class="filter-select" id="filter-review">
+      <option value="">All</option>
+      <option value="unreviewed" selected>Unreviewed</option>
+      <option value="categorized">Categorized</option>
+      <option value="ignored">Ignored</option>
+    </select>
+    <button class="btn btn-secondary" onclick="refresh()">Refresh</button>
+    <span style="font-size:0.75rem;color:var(--muted)">Drop folder: <code>exports/bank-import/</code> on the QNAP share (checked every 60s)</span>
+  </div>
+
+  <div class="table-card">
+    <div class="table-scroll">
+      <table>
+        <thead><tr>
+          <th>Date</th><th>Account</th><th class="desc-cell">Description</th><th>Type</th>
+          <th class="num">Amount</th><th>Status</th><th>Categorized As</th><th style="width:120px">Actions</th>
+        </tr></thead>
+        <tbody id="tbody"><tr><td colspan="8" class="empty-state">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="cat-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modal-title">Categorize Transaction</h2>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-footer" id="modal-footer"></div>
+  </div>
+</div>
+
+<script src="sidebar.js"></script>
+<script src="auth.js?v=2"></script>
+<script>
+let txns = [];
+let categories = [];
+let vendors = [];
+let currentTxn = null;
+let currentPath = 'expense';
+let suggestions = { invoices: [], bills: [] };
+let canEdit = false;
+
+const fmt = n => '$' + Math.abs(Number(n || 0)).toLocaleString('en-US', { minimumFractionDigits: 2 });
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (!initAuth()) return;
+  const user = getUser();
+  document.getElementById('user-bar').innerHTML = `
+    <span>${user.email}</span>
+    <span class="role-badge role-${user.role}">${user.role}</span>
+    <span style="cursor:pointer;color:var(--primary)" onclick="logout()">Logout</span>
+  `;
+  canEdit = user.role === 'admin' || user.role === 'accounting';
+
+  let t;
+  document.getElementById('search-input').addEventListener('input', () => {
+    clearTimeout(t); t = setTimeout(loadTxns, 300);
+  });
+  document.getElementById('filter-review').addEventListener('change', loadTxns);
+
+  refresh();
+});
+
+async function refresh() {
+  try {
+    [categories, vendors] = await Promise.all([
+      apiFetch('/expense-categories'),
+      apiFetch('/vendors?is_active=true&limit=500'),
+    ]);
+  } catch {}
+  loadTxns();
+  loadSummary();
+}
+
+async function loadSummary() {
+  try {
+    const now = new Date();
+    const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    const [unrev, monthTx, imports] = await Promise.all([
+      apiFetch('/bank/transactions?review_status=unreviewed&limit=500'),
+      apiFetch(`/bank/transactions?from_date=${monthStart}&limit=500`),
+      apiFetch('/bank/imports?limit=1'),
+    ]);
+    document.getElementById('s-unreviewed').textContent = unrev.length;
+    let inSum = 0, outSum = 0;
+    monthTx.forEach(t => { if (t.amount > 0) inSum += t.amount; else outSum += -t.amount; });
+    document.getElementById('s-in').textContent = fmt(inSum);
+    document.getElementById('s-out').textContent = fmt(outSum);
+    document.getElementById('s-last').textContent = imports.length
+      ? `${imports[0].filename} (${imports[0].inserted_count} new)` : 'none yet';
+  } catch {}
+}
+
+async function loadTxns() {
+  const q = document.getElementById('search-input').value.trim();
+  const review = document.getElementById('filter-review').value;
+  let url = '/bank/transactions?limit=300';
+  if (q) url += `&q=${encodeURIComponent(q)}`;
+  if (review) url += `&review_status=${review}`;
+  try {
+    txns = await apiFetch(url);
+    document.getElementById('tbody').innerHTML = txns.length ? txns.map(t => `
+      <tr>
+        <td>${t.posting_date}</td>
+        <td>${t.account_label}</td>
+        <td class="desc-cell" title="${t.description.replace(/"/g, '&quot;')}">${t.description}</td>
+        <td style="font-size:0.75rem">${t.txn_type || t.details || '—'}</td>
+        <td class="num ${t.amount >= 0 ? 'amt-in' : 'amt-out'}">${t.amount >= 0 ? '+' : '−'}${fmt(t.amount)}</td>
+        <td><span class="status-badge badge-${t.review_status}">${t.review_status}</span></td>
+        <td>${t.match_type ? t.match_type.replace(/_/g, ' ') + (t.category_name ? ' · ' + t.category_name : '') : '—'}</td>
+        <td>${txnActions(t)}</td>
+      </tr>`).join('')
+      : '<tr><td colspan="8" class="empty-state">No transactions. Drop a Chase CSV into the bank-import folder or upload one above.</td></tr>';
+  } catch (err) {
+    document.getElementById('tbody').innerHTML = `<tr><td colspan="8" class="empty-state" style="color:var(--error)">${err.message}</td></tr>`;
+  }
+}
+
+function txnActions(t) {
+  if (!canEdit) return '';
+  if (t.review_status === 'unreviewed')
+    return `<button class="btn btn-primary" style="font-size:0.7rem;padding:0.22rem 0.6rem" onclick="openCategorize('${t.id}')">Categorize</button>`;
+  if (t.review_status === 'ignored')
+    return `<button class="btn btn-secondary" style="font-size:0.7rem;padding:0.22rem 0.6rem" onclick="resetTxn('${t.id}')">Un-ignore</button>`;
+  if (!t.matched_bill_id && !t.matched_payment_id)
+    return `<button class="btn btn-secondary" style="font-size:0.7rem;padding:0.22rem 0.6rem" onclick="resetTxn('${t.id}')">Reset</button>`;
+  return '';
+}
+
+async function resetTxn(id) {
+  try { await apiFetch(`/bank/transactions/${id}/reset`, { method: 'PATCH' }); refresh(); }
+  catch (err) { alert(err.message); }
+}
+
+// ── Upload ───────────────────────────────────────────────────────────────────
+
+async function uploadCsv(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const form = new FormData();
+  form.append('file', file);
+  try {
+    const res = await fetch(`${API_BASE}/bank/import`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${getToken()}` },
+      body: form,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    alert(`Imported ${data.inserted} new transactions (${data.duplicates} duplicates skipped).`);
+    refresh();
+  } catch (err) { alert(err.message); }
+  input.value = '';
+}
+
+async function showImports() {
+  try {
+    const imports = await apiFetch('/bank/imports');
+    document.getElementById('modal-title').textContent = 'Import History';
+    document.getElementById('modal-body').innerHTML = imports.length ? `
+      <table style="width:100%">
+        <thead><tr><th>When</th><th>File</th><th>Source</th><th class="num">Rows</th><th class="num">New</th><th class="num">Dups</th></tr></thead>
+        <tbody>${imports.map(b => `
+          <tr><td style="padding:0.35rem 0.5rem">${b.created_at.slice(0, 16)}</td>
+          <td style="padding:0.35rem 0.5rem">${b.filename}</td>
+          <td style="padding:0.35rem 0.5rem">${b.source}</td>
+          <td class="num" style="padding:0.35rem 0.5rem">${b.row_count}</td>
+          <td class="num" style="padding:0.35rem 0.5rem">${b.inserted_count}</td>
+          <td class="num" style="padding:0.35rem 0.5rem">${b.duplicate_count}</td></tr>`).join('')}
+        </tbody></table>`
+      : '<div class="empty-state">No imports yet.</div>';
+    document.getElementById('modal-footer').innerHTML =
+      '<button class="btn btn-secondary" onclick="closeModal()">Close</button>';
+    document.getElementById('cat-modal').classList.add('show');
+  } catch (err) { alert(err.message); }
+}
+
+// ── Categorize modal ─────────────────────────────────────────────────────────
+
+async function openCategorize(id) {
+  currentTxn = txns.find(t => t.id === id);
+  if (!currentTxn) return;
+  currentPath = currentTxn.amount >= 0 ? 'invoice_payment' : 'expense';
+  suggestions = { invoices: [], bills: [] };
+  try { suggestions = await apiFetch(`/bank/transactions/${id}/suggestions`); } catch {}
+  renderCategorize();
+  document.getElementById('cat-modal').classList.add('show');
+}
+
+function renderCategorize() {
+  const t = currentTxn;
+  const isCredit = t.amount >= 0;
+  document.getElementById('modal-title').textContent = 'Categorize Transaction';
+  const paths = isCredit
+    ? [['invoice_payment', 'Invoice Payment'], ['transfer', 'Transfer'], ['other', 'Other'], ['ignore', 'Ignore']]
+    : [['expense', 'Expense'], ['driver_pay', 'Driver Pay'], ['transfer', 'Transfer'], ['owner_draw', 'Owner Draw'], ['other', 'Other'], ['ignore', 'Ignore']];
+
+  let pathBody = '';
+  if (currentPath === 'expense') {
+    const catOpts = '<option value="">— Pick category —</option>' + categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    const venOpts = '<option value="">— No vendor —</option>' + vendors.map(v => `<option value="${v.id}">${v.name}</option>`).join('');
+    pathBody = `
+      ${suggestions.bills.length ? `<label style="font-size:0.78rem;font-weight:600">Matching open bills — click to link &amp; mark paid:</label>
+        ${suggestions.bills.map(b => `<div class="suggestion" onclick="linkBill('${b.id}')">
+          <span>${b.vendor_name || 'No vendor'} · ${b.category_name || 'uncategorized'} · due ${b.due_date || '—'}</span><b>${fmt(b.amount)}</b></div>`).join('')}
+        <div style="text-align:center;color:var(--muted);font-size:0.75rem;margin:0.5rem 0">— or create a new expense —</div>` : ''}
+      <div class="form-grid">
+        <div class="form-group"><label>Category</label><select id="c-cat" class="form-control">${catOpts}</select></div>
+        <div class="form-group"><label>Vendor</label><select id="c-vendor" class="form-control">${venOpts}</select></div>
+      </div>`;
+  } else if (currentPath === 'invoice_payment') {
+    pathBody = suggestions.invoices.length ? `
+      <label style="font-size:0.78rem;font-weight:600">Apply ${fmt(t.amount)} to invoice(s):</label>
+      <div id="inv-suggestions">${suggestions.invoices.map(i => `
+        <div class="suggestion" onclick="toggleInvoice(this, '${i.id}', ${i.balance_due})">
+          <span>${i.invoice_number} · ${i.client_name || 'unassigned'} ${i.exact_match ? '· <b style="color:var(--success)">exact match</b>' : ''}</span>
+          <b>${fmt(i.balance_due)}</b></div>`).join('')}
+      </div>
+      <div style="font-size:0.78rem;color:var(--muted)" id="inv-selected">Nothing selected</div>`
+      : '<div class="empty-state">No matching open invoices found. Use the Payments page for manual allocation.</div>';
+  } else if (currentPath === 'driver_pay') {
+    pathBody = `<p style="font-size:0.82rem;color:var(--muted)">Marks this debit as driver pay. You can link it to a specific settlement from the Driver Pay page later.</p>`;
+  } else if (currentPath === 'ignore') {
+    pathBody = `<p style="font-size:0.82rem;color:var(--muted)">Hide this transaction from review (e.g. credit-card payment handled elsewhere).</p>`;
+  } else {
+    pathBody = `<p style="font-size:0.82rem;color:var(--muted)">Tag as ${currentPath.replace(/_/g, ' ')} — no expense or payment record is created.</p>`;
+  }
+
+  document.getElementById('modal-body').innerHTML = `
+    <div class="txn-summary">
+      <b>${t.posting_date}</b> · ${t.account_label} · ${t.txn_type || t.details || ''}<br>
+      ${t.description}<br>
+      <span class="${isCredit ? 'amt-in' : 'amt-out'}" style="font-weight:700;font-size:1.05rem">${isCredit ? '+' : '−'}${fmt(t.amount)}</span>
+    </div>
+    <div class="path-tabs">
+      ${paths.map(([k, label]) => `<button class="path-tab ${currentPath === k ? 'active' : ''}" onclick="setPath('${k}')">${label}</button>`).join('')}
+    </div>
+    <div id="path-body">${pathBody}</div>
+    <div class="form-group" style="margin-top:0.75rem"><label>Notes</label><input id="c-notes" class="form-control" /></div>
+  `;
+  document.getElementById('modal-footer').innerHTML = `
+    <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+    <button class="btn btn-success" onclick="submitCategorize()">Save</button>
+  `;
+}
+
+let selectedInvoices = {};
+
+function setPath(p) { currentPath = p; selectedInvoices = {}; renderCategorize(); }
+
+function toggleInvoice(el, id, balance) {
+  if (selectedInvoices[id]) { delete selectedInvoices[id]; el.style.borderColor = ''; el.style.background = ''; }
+  else { selectedInvoices[id] = balance; el.style.borderColor = 'var(--primary)'; el.style.background = '#f0f7ff'; }
+  const total = Object.values(selectedInvoices).reduce((s, v) => s + v, 0);
+  const target = currentTxn.amount;
+  document.getElementById('inv-selected').textContent = Object.keys(selectedInvoices).length
+    ? `Selected balances total ${fmt(Math.min(total, target))}${total > target ? ' (will cap at deposit amount)' : ''}`
+    : 'Nothing selected';
+}
+
+async function linkBill(billId) {
+  try {
+    await apiFetch(`/bank/transactions/${currentTxn.id}/categorize`, {
+      method: 'PATCH',
+      body: JSON.stringify({ match_type: 'expense', bill_id: billId }),
+    });
+    closeModal();
+    refresh();
+  } catch (err) { alert(err.message); }
+}
+
+async function submitCategorize() {
+  const notes = document.getElementById('c-notes').value.trim() || null;
+  let payload;
+  if (currentPath === 'ignore') {
+    payload = { ignored: true, notes };
+  } else if (currentPath === 'expense') {
+    payload = {
+      match_type: 'expense',
+      category_id: document.getElementById('c-cat').value || null,
+      vendor_id: document.getElementById('c-vendor').value || null,
+      notes,
+    };
+  } else if (currentPath === 'invoice_payment') {
+    let remaining = currentTxn.amount;
+    const applications = [];
+    for (const [invoice_id, balance] of Object.entries(selectedInvoices)) {
+      const amt = Math.min(remaining, balance);
+      if (amt > 0) { applications.push({ invoice_id, amount: Number(amt.toFixed(2)) }); remaining -= amt; }
+    }
+    if (!applications.length) { alert('Select at least one invoice.'); return; }
+    payload = { match_type: 'invoice_payment', applications, notes };
+  } else {
+    payload = { match_type: currentPath, notes };
+  }
+  try {
+    await apiFetch(`/bank/transactions/${currentTxn.id}/categorize`, {
+      method: 'PATCH', body: JSON.stringify(payload),
+    });
+    closeModal();
+    refresh();
+  } catch (err) { alert(err.message); }
+}
+
+function closeModal() { document.getElementById('cat-modal').classList.remove('show'); selectedInvoices = {}; }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+</script>
+</body>
+</html>

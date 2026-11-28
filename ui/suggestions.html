@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Suggestions — LASIE TMS</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <style>
+    body { margin:0; font-family:'Segoe UI',sans-serif; background:#f9f9fb; }
+    .content { padding:1.5rem 2rem; }
+    .muted-small { font-size:.8rem; color:#6c757d; }
+    .chip { font-size:.72rem; padding:.2rem .55rem; border-radius:999px; font-weight:600;
+            white-space:nowrap; display:inline-block; }
+
+    #sTable { font-size:.875rem; }
+    #sTable thead th { font-size:.72rem; text-transform:uppercase; letter-spacing:.02em;
+                       color:#6c757d; font-weight:600; border-bottom:2px solid #e9ecef; white-space:nowrap; }
+    #sTable td { vertical-align:top; }
+    tr.removed { opacity:.55; }
+    tr.removed .cell-input { text-decoration:line-through; }
+
+    /* Inline editing: inputs that look like text until you touch them. */
+    .cell-input { border:1px solid transparent; background:transparent; border-radius:6px;
+                  padding:.25rem .4rem; width:100%; font-size:.875rem; resize:vertical; }
+    .cell-input:hover { border-color:#dee2e6; background:#fff; }
+    .cell-input:focus { border-color:#0d6efd; background:#fff; outline:none;
+                        box-shadow:0 0 0 2px rgba(13,110,253,.15); }
+    .cell-input[disabled] { color:#6c757d; }
+    select.cell-select { border:1px solid #dee2e6; border-radius:999px; padding:.15rem 1.4rem .15rem .55rem;
+                         font-size:.72rem; font-weight:600; background-position:right .4rem center; }
+
+    .st-requested   { background:#e7f1ff; color:#0a58ca; }
+    .st-need_info   { background:#fff3cd; color:#664d03; }
+    .st-planned     { background:#e2e3ff; color:#3d2fa8; }
+    .st-in_progress { background:#cff4fc; color:#055160; }
+    .st-implemented { background:#d1e7dd; color:#0f5132; }
+    .st-declined    { background:#f8d7da; color:#842029; }
+
+    .pri-high   { background:#f8d7da; color:#842029; }
+    .pri-normal { background:#e9ecef; color:#495057; }
+    .pri-low    { background:#f8f9fa; color:#adb5bd; }
+
+    .save-dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-left:.35rem;
+                vertical-align:middle; opacity:0; transition:opacity .2s; }
+    .save-dot.ok   { background:#198754; opacity:1; }
+    .save-dot.err  { background:#dc3545; opacity:1; }
+
+    /* Screenshots under the details box */
+    .shots { display:flex; flex-wrap:wrap; gap:.35rem; align-items:center; margin-top:.3rem; }
+    .shot { position:relative; width:64px; height:48px; border:1px solid #dee2e6; border-radius:6px;
+            overflow:hidden; background:#f1f3f5; cursor:zoom-in; }
+    .shot img { width:100%; height:100%; object-fit:cover; display:block; }
+    .shot .x { position:absolute; top:1px; right:1px; width:16px; height:16px; line-height:14px;
+               font-size:12px; text-align:center; border-radius:50%; border:0; padding:0;
+               background:rgba(0,0,0,.55); color:#fff; display:none; cursor:pointer; }
+    .shot:hover .x { display:block; }
+    .shot.busy { display:flex; align-items:center; justify-content:center; font-size:.7rem; color:#6c757d; cursor:default; }
+    .shot-add { font-size:.72rem; padding:.1rem .45rem; }
+    tr.drop-target td { background:#e7f1ff !important; }
+    #shotModal .modal-body img { max-width:100%; max-height:80vh; display:block; margin:0 auto; }
+  </style>
+</head>
+<body>
+<div id="sidebar-container"></div>
+
+<div class="content">
+  <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
+    <h2 class="mb-0">Suggestions</h2>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <input type="text" id="sSearch" class="form-control form-control-sm" placeholder="Search…" style="width:200px;">
+      <select id="sStatus" class="form-select form-select-sm" style="width:auto;"></select>
+      <select id="sArea" class="form-select form-select-sm" style="width:auto;"></select>
+      <div class="form-check form-switch mb-0 ms-1">
+        <input class="form-check-input" type="checkbox" id="sShowRemoved">
+        <label class="form-check-label muted-small" for="sShowRemoved">Show removed</label>
+      </div>
+      <button class="btn btn-sm btn-outline-secondary" onclick="load()">Refresh</button>
+      <button class="btn btn-sm btn-primary" onclick="addRow()">+ Add suggestion</button>
+    </div>
+  </div>
+  <div class="muted-small mb-3">
+    Anything you'd like changed in the app or on this website. Edits save as you type —
+    removing one only hides it here, the record is kept. To add a screenshot, paste it
+    (Ctrl+V) into a suggestion's details box, drag an image onto the row, or click
+    <strong>+ Screenshot</strong>.
+  </div>
+
+  <div class="card" style="border-radius:12px;">
+    <div class="card-body p-0">
+      <div style="overflow-x:auto;">
+        <table class="table table-sm table-hover mb-0" id="sTable">
+          <thead><tr>
+            <th style="min-width:220px;">Suggestion</th>
+            <th style="min-width:260px;">Details</th>
+            <th style="width:110px;">Area</th>
+            <th style="width:140px;">Status</th>
+            <th style="width:100px;">Priority</th>
+            <th style="width:140px;">Added</th>
+            <th style="width:80px;"></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div id="sEmpty" class="text-muted p-3" style="display:none;">
+        Nothing yet — use <strong>+ Add suggestion</strong> to write the first one down.
+      </div>
+    </div>
+  </div>
+  <div class="muted-small mt-2" id="sCount"></div>
+</div>
+
+<div class="modal fade" id="shotModal" tabindex="-1">
+  <div class="modal-dialog modal-xl modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <div class="modal-title muted-small" id="shotCaption"></div>
+        <a class="btn btn-sm btn-outline-secondary ms-auto me-2" id="shotOpen" target="_blank">Open full size</a>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body"><img id="shotImg" alt="Screenshot"></div>
+    </div>
+  </div>
+</div>
+<input type="file" id="shotFile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="auth.js?v=2"></script>
+<script src="sidebar.js"></script>
+<script>
+if (!initAuth()) throw new Error('not authed');
+
+const STATUSES = [
+  ['requested', 'Requested'], ['need_info', 'Need more info'], ['planned', 'Planned'],
+  ['in_progress', 'In progress'], ['implemented', 'Implemented'], ['declined', 'Declined'],
+];
+const AREAS = [['app', 'App'], ['website', 'Website'], ['both', 'Both'], ['other', 'Other']];
+const PRIORITIES = [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']];
+
+let items = [];
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+function jsStr(s) {
+  return `'${String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+}
+function label(pairs, v) {
+  const hit = pairs.find(p => p[0] === v);
+  return hit ? hit[1] : v;
+}
+function fmtDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function options(pairs, current) {
+  return pairs.map(p =>
+    '<option value="' + p[0] + '"' + (p[0] === current ? ' selected' : '') + '>' + esc(p[1]) + '</option>').join('');
+}
+
+function visible() {
+  const q = (document.getElementById('sSearch').value || '').toLowerCase().trim();
+  const st = document.getElementById('sStatus').value;
+  const ar = document.getElementById('sArea').value;
+  return items.filter(function (s) {
+    if (st && s.status !== st) return false;
+    if (ar && s.area !== ar) return false;
+    if (q && (String(s.title) + ' ' + String(s.details || '') + ' ' + String(s.created_by))
+             .toLowerCase().indexOf(q) === -1) return false;
+    return true;
+  });
+}
+
+function render() {
+  const list = visible();
+  document.querySelector('#sTable tbody').innerHTML = list.map(rowHtml).join('');
+  fillThumbs();
+  document.getElementById('sEmpty').style.display = list.length ? 'none' : '';
+  const removed = items.filter(s => s.deleted_at).length;
+  document.getElementById('sCount').textContent =
+    list.length + ' shown' + (removed ? ' · ' + removed + ' removed (still stored)' : '');
+}
+
+function rowHtml(s) {
+  const gone = !!s.deleted_at;
+  const dis = gone ? ' disabled' : '';
+  return '<tr class="' + (gone ? 'removed' : '') + '" data-id="' + esc(s.id) + '">'
+    + '<td><textarea rows="2" class="cell-input" data-field="title"' + dis
+      + ' onchange="saveField(' + jsStr(s.id) + ', this)">' + esc(s.title) + '</textarea>'
+      + '<span class="save-dot" data-dot="' + esc(s.id) + '"></span></td>'
+    + '<td><textarea rows="2" class="cell-input" data-field="details" placeholder="Add detail…"' + dis
+      + ' onchange="saveField(' + jsStr(s.id) + ', this)">' + esc(s.details || '') + '</textarea>'
+      + shotsHtml(s) + '</td>'
+    + '<td><select class="form-select form-select-sm cell-select" data-field="area"' + dis
+      + ' onchange="saveField(' + jsStr(s.id) + ', this)">' + options(AREAS, s.area) + '</select></td>'
+    + '<td><select class="form-select form-select-sm cell-select st-' + esc(s.status) + '" data-field="status"' + dis
+      + ' onchange="saveField(' + jsStr(s.id) + ', this)">' + options(STATUSES, s.status) + '</select></td>'
+    + '<td><select class="form-select form-select-sm cell-select pri-' + esc(s.priority) + '" data-field="priority"' + dis
+      + ' onchange="saveField(' + jsStr(s.id) + ', this)">' + options(PRIORITIES, s.priority) + '</select></td>'
+    + '<td class="muted-small">' + esc(fmtDate(s.created_at)) + '<br>' + esc(s.created_by) + '</td>'
+    + '<td>' + (gone
+        ? '<button class="btn btn-sm btn-outline-secondary py-0" onclick="restoreRow(' + jsStr(s.id) + ')">Restore</button>'
+        : '<button class="btn btn-sm btn-outline-danger py-0" onclick="removeRow(' + jsStr(s.id) + ')">Delete</button>')
+      + '</td>'
+    + '</tr>';
+}
+
+// ── Screenshots ─────────────────────────────────────────────────────────────
+// Images are behind the API's Bearer auth, so <img src> can't load them directly:
+// fetch each once, keep a blob URL per attachment id.
+const shotUrls = {};
+const uploading = {};          // suggestion id -> count in flight
+let shotTarget = null;         // suggestion id the file picker is for
+
+function shotsHtml(s) {
+  const atts = s.attachments || [];
+  const gone = !!s.deleted_at;
+  const busy = uploading[s.id] || 0;
+  if (gone && !atts.length) return '';
+  return '<div class="shots" data-shots="' + esc(s.id) + '">'
+    + atts.map(a =>
+        '<div class="shot" title="' + esc((a.name || 'Screenshot') + ' · ' + a.uploaded_by + ' · ' + fmtDate(a.created_at)) + '"'
+        + ' onclick="viewShot(' + jsStr(s.id) + ',' + jsStr(a.id) + ')">'
+        + '<img data-att="' + esc(a.id) + '" alt="">'
+        + (gone ? '' : '<button class="x" title="Remove screenshot" onclick="event.stopPropagation();removeShot('
+            + jsStr(s.id) + ',' + jsStr(a.id) + ')">×</button>')
+        + '</div>').join('')
+    + Array.from({ length: busy }, () => '<div class="shot busy">Uploading…</div>').join('')
+    + (gone ? '' : '<button class="btn btn-sm btn-outline-secondary shot-add" onclick="pickShot(' + jsStr(s.id) + ')">+ Screenshot</button>')
+    + '</div>';
+}
+
+function attUrl(sid, aid) { return API_BASE + '/suggestions/' + sid + '/attachments/' + aid; }
+
+async function shotBlobUrl(sid, aid) {
+  if (!shotUrls[aid]) {
+    shotUrls[aid] = fetch(attUrl(sid, aid), { headers: { Authorization: 'Bearer ' + getToken() } })
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .then(b => URL.createObjectURL(b))
+      .catch(e => { delete shotUrls[aid]; throw e; });
+  }
+  return shotUrls[aid];
+}
+
+function fillThumbs() {
+  document.querySelectorAll('img[data-att]').forEach(img => {
+    if (img.src) return;
+    const sid = img.closest('tr').dataset.id;
+    shotBlobUrl(sid, img.dataset.att).then(u => { img.src = u; }).catch(() => { img.alt = '!'; });
+  });
+}
+
+async function viewShot(sid, aid) {
+  const s = items.find(x => x.id === sid);
+  const a = s && (s.attachments || []).find(x => x.id === aid);
+  const url = await shotBlobUrl(sid, aid).catch(() => null);
+  if (!url) { alert('Could not load the screenshot.'); return; }
+  document.getElementById('shotImg').src = url;
+  document.getElementById('shotOpen').href = url;
+  document.getElementById('shotCaption').textContent =
+    (s ? s.title : '') + (a ? ' — ' + (a.name || 'screenshot') + ' · ' + a.uploaded_by + ' · ' + fmtDate(a.created_at) : '');
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('shotModal')).show();
+}
+
+function pickShot(sid) {
+  shotTarget = sid;
+  const f = document.getElementById('shotFile');
+  f.value = '';
+  f.click();
+}
+
+// nginx accepts at most 1 MB per request on /api/. Phone photos and big screenshots
+// are re-encoded (and scaled down if needed) until they fit.
+const LIMIT = 950 * 1024;
+async function shrink(file) {
+  if (file.size <= LIMIT && file.type !== 'image/bmp') return file;
+  const bmp = await createImageBitmap(file);
+  let scale = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+  for (const q of [0.9, 0.82, 0.72, 0.6, 0.5]) {
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/webp', q));
+    const type = blob && blob.type === 'image/webp' ? 'image/webp' : null;
+    const out = type ? blob : await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+    if (out.size <= LIMIT) {
+      const base = (file.name || 'screenshot').replace(/\.[^.]+$/, '');
+      return new File([out], base + (out.type === 'image/webp' ? '.webp' : '.jpg'), { type: out.type });
+    }
+    scale *= 0.8;
+  }
+  throw new Error('image is too large even after shrinking');
+}
+
+async function uploadShots(sid, files) {
+  const imgs = Array.from(files || []).filter(f => /^image\//.test(f.type));
+  if (!imgs.length) return;
+  const s = items.find(x => x.id === sid);
+  if (!s || s.deleted_at) return;
+  uploading[sid] = (uploading[sid] || 0) + imgs.length;
+  repaintShots(sid);
+  for (const f of imgs) {
+    try {
+      const small = await shrink(f);
+      const fd = new FormData();
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+      fd.append('file', small, small.name && !/^image\.\w+$/.test(small.name) ? small.name : 'screenshot-' + stamp + '.' + small.type.split('/')[1]);
+      const res = await fetch(API_BASE + '/suggestions/' + sid + '/attachments', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + getToken() }, body: fd,
+      });
+      if (res.status === 401) { clearAuth(); redirectToLogin(); return; }
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.status === 413 ? 'image too large' : 'HTTP ' + res.status }));
+        throw new Error(err.detail || 'HTTP ' + res.status);
+      }
+      const att = await res.json();
+      (s.attachments = s.attachments || []).push(att);
+    } catch (e) {
+      alert('Could not add screenshot' + (f.name ? ' "' + f.name + '"' : '') + ': ' + e.message);
+    } finally {
+      uploading[sid]--;
+      repaintShots(sid);
+    }
+  }
+}
+
+function repaintShots(sid) {
+  const box = document.querySelector('[data-shots="' + CSS.escape(sid) + '"]');
+  const s = items.find(x => x.id === sid);
+  if (!box || !s) return;
+  box.outerHTML = shotsHtml(s);
+  fillThumbs();
+}
+
+async function removeShot(sid, aid) {
+  if (!confirm('Remove this screenshot?\n\nIt stays stored on the server.')) return;
+  try {
+    await apiFetch('/suggestions/' + sid + '/attachments/' + aid, { method: 'DELETE' });
+    const s = items.find(x => x.id === sid);
+    if (s) s.attachments = (s.attachments || []).filter(a => a.id !== aid);
+    repaintShots(sid);
+  } catch (e) { alert('Could not remove: ' + e.message); }
+}
+
+function rowIdOf(el) { const tr = el && el.closest && el.closest('tr[data-id]'); return tr ? tr.dataset.id : null; }
+
+// Paste an image while the cursor is in a row (e.g. its details box).
+document.addEventListener('paste', function (ev) {
+  const sid = rowIdOf(document.activeElement);
+  const files = Array.from((ev.clipboardData && ev.clipboardData.files) || []).filter(f => /^image\//.test(f.type));
+  if (!sid || !files.length) return;
+  ev.preventDefault();
+  uploadShots(sid, files);
+});
+
+// Drag an image file onto a row.
+document.addEventListener('dragover', function (ev) {
+  const sid = rowIdOf(ev.target);
+  if (!sid || !ev.dataTransfer || !Array.from(ev.dataTransfer.types).includes('Files')) return;
+  ev.preventDefault();
+  document.querySelectorAll('tr.drop-target').forEach(r => r.classList.remove('drop-target'));
+  ev.target.closest('tr').classList.add('drop-target');
+});
+document.addEventListener('dragleave', function (ev) {
+  if (!ev.relatedTarget || !ev.relatedTarget.closest || !ev.relatedTarget.closest('tr.drop-target'))
+    document.querySelectorAll('tr.drop-target').forEach(r => r.classList.remove('drop-target'));
+});
+document.addEventListener('drop', function (ev) {
+  const sid = rowIdOf(ev.target);
+  document.querySelectorAll('tr.drop-target').forEach(r => r.classList.remove('drop-target'));
+  if (!sid || !ev.dataTransfer || !ev.dataTransfer.files.length) return;
+  ev.preventDefault();
+  uploadShots(sid, ev.dataTransfer.files);
+});
+
+document.getElementById('shotFile').addEventListener('change', function () {
+  if (shotTarget) uploadShots(shotTarget, this.files);
+});
+
+function flash(id, ok) {
+  const dot = document.querySelector('[data-dot="' + CSS.escape(id) + '"]');
+  if (!dot) return;
+  dot.className = 'save-dot ' + (ok ? 'ok' : 'err');
+  dot.title = ok ? 'Saved' : 'Not saved';
+  if (ok) setTimeout(() => { dot.className = 'save-dot'; }, 1500);
+}
+
+async function saveField(id, el) {
+  const field = el.dataset.field;
+  const value = el.value;
+  const item = items.find(s => s.id === id);
+  const previous = item ? item[field] : null;
+  try {
+    const updated = await apiFetch('/suggestions/' + id, {
+      method: 'PATCH', body: JSON.stringify({ [field]: value }),
+    });
+    Object.assign(item, updated);
+    flash(id, true);
+    // Status/priority carry their own colour, so repaint that row.
+    if (field === 'status' || field === 'priority') render();
+  } catch (e) {
+    flash(id, false);
+    el.value = previous ?? '';           // don't leave a value on screen that wasn't stored
+    alert('Could not save: ' + e.message);
+  }
+}
+
+async function addRow() {
+  const title = prompt('What would you like changed?');
+  if (title === null) return;
+  if (!title.trim()) { alert('A suggestion needs a title.'); return; }
+  try {
+    const created = await apiFetch('/suggestions', {
+      method: 'POST', body: JSON.stringify({ title: title.trim() }),
+    });
+    created.attachments = [];
+    items.unshift(created);
+    render();
+    // Drop the cursor straight into the new row's details box.
+    const row = document.querySelector('tr[data-id="' + CSS.escape(created.id) + '"]');
+    if (row) {
+      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const d = row.querySelector('[data-field="details"]');
+      if (d) d.focus();
+    }
+  } catch (e) { alert('Could not add: ' + e.message); }
+}
+
+async function removeRow(id) {
+  const s = items.find(x => x.id === id);
+  if (!confirm('Remove "' + (s ? s.title : 'this') + '" from the list?\n\n'
+             + 'It stays in the database and can be restored with "Show removed".')) return;
+  try {
+    await apiFetch('/suggestions/' + id, { method: 'DELETE' });
+    await load();
+  } catch (e) { alert('Could not remove: ' + e.message); }
+}
+
+async function restoreRow(id) {
+  try {
+    await apiFetch('/suggestions/' + id + '/restore', { method: 'POST' });
+    await load();
+  } catch (e) { alert('Could not restore: ' + e.message); }
+}
+
+async function load() {
+  const showRemoved = document.getElementById('sShowRemoved').checked;
+  try {
+    const data = await apiFetch('/suggestions?include_deleted=' + (showRemoved ? 'true' : 'false'));
+    items = data.suggestions || [];
+    render();
+  } catch (e) {
+    document.querySelector('#sTable tbody').innerHTML =
+      '<tr><td colspan="7" class="text-danger">' + esc(e.message) + '</td></tr>';
+  }
+}
+
+(function () {
+  document.getElementById('sStatus').innerHTML =
+    '<option value="">All statuses</option>' + options(STATUSES, null);
+  document.getElementById('sArea').innerHTML =
+    '<option value="">All areas</option>' + options(AREAS, null);
+  document.getElementById('sSearch').addEventListener('input', render);
+  document.getElementById('sStatus').addEventListener('change', render);
+  document.getElementById('sArea').addEventListener('change', render);
+  document.getElementById('sShowRemoved').addEventListener('change', load);
+  load();
+})();
+</script>
+</body>
+</html>

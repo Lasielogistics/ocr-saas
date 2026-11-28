@@ -1,6 +1,7 @@
 """FastAPI main application for OCR SaaS API."""
 import hashlib
 import os
+import re
 import sys
 import uuid
 from datetime import datetime
@@ -29,6 +30,14 @@ from api.models import (
     EmailConfigRequest,
 )
 from api.celery_app import celery_app
+from shared.zone_routes import register_zone_routes
+from shared.pipeline_routes import register_pipeline_routes
+from shared.container_link import register_container_link_routes
+from shared.delivery_orders import register_delivery_order_routes
+
+# ocr_documents.tenant_id is NOT NULL with no default and nothing here was setting it, so
+# every upload failed the insert. Single-tenant today; override via env if that changes.
+TENANT_ID = os.getenv("TMS_TENANT_ID", "00000000-0000-0000-0000-000000000001")
 
 
 # Initialize FastAPI app
@@ -45,6 +54,13 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Zone OCR endpoints. The bodies live in shared/zone_routes.py, which is bind-mounted, so
+# iterating on that feature needs a restart rather than an image rebuild.
+register_zone_routes(app, get_current_customer)
+register_pipeline_routes(app, get_current_customer)
+register_container_link_routes(app, get_current_customer)
+register_delivery_order_routes(app, get_current_customer)
 
 
 @app.on_event("startup")
@@ -90,7 +106,7 @@ async def get_document_stats(
     supabase = SupabaseClientFactory.get_client(customer_id)
 
     # Get all documents with their fields
-    result = supabase.table("ocr_documents").select("id,job_id,status").execute()
+    result = supabase.table("ocr_documents").select("id,job_id,status,container_number").execute()
 
     counts = {"review": 0, "failed": 0, "ocr": 0, "completed": 0, "verified": 0, "total": len(result.data)}
     linked = 0
@@ -103,20 +119,15 @@ async def get_document_stats(
             "document_id", doc_ids
         ).execute()
 
-        # Build a map of document_id (UUID) -> container_number
-        container_by_doc = {}
-        for f in fields_result.data:
-            if f["field_name"] == "container_number" and f["field_value"]:
-                container_by_doc[f["document_id"]] = f["field_value"]
-
-        # Count linked vs unlinked
+        # Linked means tied to a TMS container (shared/container_link.py). This used to count
+        # any document with a container number read off the page, which said nothing about
+        # whether that container exists - the field-extraction tile already counts those.
         for doc in result.data:
             status = doc.get("status")
             if status in counts:
                 counts[status] += 1
 
-            doc_uuid = doc["id"]
-            if doc_uuid in container_by_doc and container_by_doc[doc_uuid]:
+            if doc.get("container_number"):
                 linked += 1
             else:
                 unlinked += 1
@@ -255,9 +266,10 @@ async def upload_document(
                     "job_id": page_job_id,
                     "filename": f"{Path(file.filename).stem}_page_{page_num + 1}.png",
                     "status": "queued",
-                    "webhook_url": webhook_url or config.webhook_url,
+                    "webhook_url": webhook_url or config.get("webhook_url"),
                     "page_count": 1,
                     "parent_job_id": parent_job_id,
+                    "tenant_id": TENANT_ID,
                 }
                 supabase.table("ocr_documents").insert([doc_record]).execute()
 
@@ -269,11 +281,13 @@ async def upload_document(
                 )
                 page_job_ids.append(page_job_id)
 
-            # Mark original as parent (completed splitting)
-            supabase.table("ocr_documents").update({
-                "status": "completed",
-                "page_count": page_count,
-            }).eq("job_id", job_id).execute()
+            # The pages are the documents; the original has no row of its own, since one
+            # would sit in the review queue duplicating every page. (This used to "mark the
+            # parent completed" - an update on a row that was never inserted, to a status
+            # the CHECK constraint does not allow, so it silently did nothing and the
+            # original was left in pending/ for good.) Kept beside the processed pages, so
+            # /documents/{parent_job_id}/file still serves the whole scan.
+            storage.move_to_processed(file_path, parent_job_id)
 
             # Return first page job_id as primary
             final_job_id = page_job_ids[0]
@@ -292,8 +306,9 @@ async def upload_document(
         "job_id": job_id,
         "filename": file.filename,
         "status": "queued",
-        "webhook_url": webhook_url or config.webhook_url,
+        "webhook_url": webhook_url or config.get("webhook_url"),
         "page_count": 1,
+        "tenant_id": TENANT_ID,
     }
     supabase.table("ocr_documents").insert([doc_record]).execute()
 
@@ -356,15 +371,29 @@ async def list_documents(
     limit: int = 50,
     offset: int = 0,
     status_filter: Optional[str] = None,
+    order: str = "newest",
+    document_type: Optional[str] = None,
     customer_id: str = Depends(get_current_customer),
 ):
-    """List recent documents for a customer."""
+    """List recent documents for a customer.
+
+    order=ready puts the documents closest to done first: linked to a TMS container,
+    confidently classified, then newest.
+    """
     supabase = SupabaseClientFactory.get_client(customer_id)
 
-    query = supabase.table("ocr_documents").select("*").order("created_at", desc=True).limit(limit).offset(offset)
+    query = supabase.table("ocr_documents").select("*").limit(limit).offset(offset)
+    if order == "ready":
+        query = query.order(
+            "(container_number IS NOT NULL) DESC, (needs_manual_review IS TRUE), "
+            "coalesce(classification_confidence, 0) DESC, created_at", desc=True)
+    else:
+        query = query.order("created_at", desc=True)
 
     if status_filter:
         query = query.eq("status", status_filter)
+    if document_type:
+        query = query.eq("document_type", document_type)
 
     result = query.execute()
 
@@ -382,11 +411,12 @@ async def list_documents(
             fields_by_doc[doc_id] = {}
         fields_by_doc[doc_id][f["field_name"]] = f["field_value"]
 
-    # Get all container numbers and batch fetch companies
+    # Get all container numbers and batch fetch companies. A linked container is the one
+    # the document is about; the first number read off the page is only a guess.
     container_numbers = set()
     for doc in result.data:
         fields = fields_by_doc.get(doc["id"], {})
-        cn = fields.get("container_number")
+        cn = doc.get("container_number") or fields.get("container_number")
         if cn:
             container_numbers.add(cn)
 
@@ -402,7 +432,7 @@ async def list_documents(
     documents = []
     for doc in result.data:
         extracted_fields = fields_by_doc.get(doc["id"], {})
-        container_number = extracted_fields.get("container_number")
+        container_number = doc.get("container_number") or extracted_fields.get("container_number")
         company = company_by_container.get(container_number) if container_number else None
 
         documents.append(StatusResponse(
@@ -413,6 +443,7 @@ async def list_documents(
             confidence_score=doc.get("confidence_score"),
             extracted_fields=extracted_fields,
             container_number=container_number,
+            container_linked=bool(doc.get("container_number")),
             company=company,
             error_message=doc.get("error_message"),
             processed_at=doc.get("processed_at"),
@@ -445,6 +476,30 @@ async def get_document(
         "document": doc,
         "extracted_fields": fields_result.data,
     }
+
+
+@app.get("/api/v1/documents/{job_id}/pages")
+async def get_document_pages(
+    job_id: str,
+    customer_id: str = Depends(get_current_customer),
+):
+    """The other pages of the multi-page scan this page was split from, in page order."""
+    supabase = SupabaseClientFactory.get_client(customer_id)
+    result = supabase.table("ocr_documents").select("parent_job_id").eq("job_id", job_id).execute()
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Job not found")
+    parent = result.data[0].get("parent_job_id")
+    if not parent:
+        return {"parent_job_id": None, "pages": []}
+
+    pages = supabase.table("ocr_documents").select("job_id,filename,status") \
+        .eq("parent_job_id", parent).order("job_id").execute().data or []
+    # Page job_ids are "{parent[:8]}_p001", so job_id order is page order.
+    return {"parent_job_id": parent, "pages": [
+        {"job_id": p["job_id"], "filename": p.get("filename"), "status": p.get("status"),
+         "page": i + 1}
+        for i, p in enumerate(pages)
+    ]}
 
 
 @app.post("/api/v1/webhook", response_model=WebhookResponse)
@@ -720,32 +775,26 @@ async def get_document_file(
     customer_id: str = Depends(get_current_customer),
 ):
     """Serve the original document file."""
-    from fastapi.responses import FileResponse, StreamingResponse
-    from shared.storage import get_storage
+    from fastapi.responses import FileResponse
+    from shared.zone_ocr import resolve_document_path
 
-    storage = get_storage()
+    # Resolve by extension rather than assuming .pdf: documents uploaded as images live on
+    # disk as .jpg/.png and used to 404 here, which also made them impossible to preview.
+    try:
+        path = resolve_document_path(job_id)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(status_code=404, detail="File not found")
 
-    # Check processed first, then pending
-    processed_path = storage.processed_path / f"{job_id}.pdf"
-    if processed_path.exists():
-        return FileResponse(
-            path=str(processed_path),
-            filename=f"{job_id}.pdf",
-            media_type="application/pdf"
-        )
-
-    # Check pending (customer subdirectory)
-    for cust_dir in storage.pending_path.iterdir():
-        if cust_dir.is_dir():
-            pending_file = cust_dir / f"{job_id}.pdf"
-            if pending_file.exists():
-                return FileResponse(
-                    path=str(pending_file),
-                    filename=f"{job_id}.pdf",
-                    media_type="application/pdf"
-                )
-
-    raise HTTPException(status_code=404, detail="File not found")
+    media_types = {
+        ".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+        ".png": "image/png", ".tif": "image/tiff", ".tiff": "image/tiff",
+        ".bmp": "image/bmp",
+    }
+    return FileResponse(
+        path=str(path),
+        filename=path.name,
+        media_type=media_types.get(path.suffix.lower(), "application/octet-stream"),
+    )
 
 
 @app.get("/api/v1/containers/search")
@@ -797,6 +846,27 @@ class DocumentSaveRequest(BaseModel):
     appointment_time: Optional[str] = None
     yard_location: Optional[str] = None
     time: Optional[str] = None
+    # DOC_FIELDS renders a plain "Date" input for invoices, receipts and fuel receipts, and
+    # the extractor writes `date` rows. Without it here Pydantic silently drops whatever the
+    # reviewer typed, and the delete-then-reinsert below then removes the extractor's row too.
+    date: Optional[str] = None
+    # Carrier code, recorded separately from the carrier's name because the two are printed
+    # together and each is wanted on its own.
+    scac: Optional[str] = None
+    # The ocean carrier the container belongs to. Separate from `company`/`scac`, which
+    # name the drayage carrier hauling it - both are printed on the same ticket.
+    steamship_line: Optional[str] = None
+    # Counted in the key-field stats and the x/6 badge since before it could be
+    # extracted, so every document capped at 5 of 6 until this existed.
+    license_plate: Optional[str] = None
+    transaction_type: Optional[str] = None
+    container_size: Optional[str] = None
+    # Exports move on a booking; terminals print it as "BOOKING/BL" or "Booking #".
+    booking_number: Optional[str] = None
+    # Fields a reviewer invented for one document. The rest of this model is an allow-list,
+    # which is right for the known vocabulary but would silently discard anything new -
+    # exactly how the missing `date` entry was losing typed values.
+    custom_fields: Optional[dict] = None
 
 
 @app.post("/api/v1/documents/{job_id}/save")
@@ -850,7 +920,19 @@ async def save_document_review(
         "appointment_time": request.appointment_time,
         "yard_location": request.yard_location,
         "time": request.time,
+        "date": request.date,
+        "scac": request.scac,
+        "steamship_line": request.steamship_line,
+        "license_plate": request.license_plate,
+        "transaction_type": request.transaction_type,
+        "container_size": request.container_size,
+        "booking_number": request.booking_number,
     }
+
+    for raw_name, raw_value in (request.custom_fields or {}).items():
+        slug = re.sub(r"[^a-z0-9_]", "", str(raw_name).strip().lower().replace(" ", "_"))[:40]
+        if slug and raw_value not in (None, ""):
+            fields_to_save.setdefault(slug, str(raw_value))
 
     # Remove None values
     fields_to_save = {k: v for k, v in fields_to_save.items() if v is not None}
@@ -913,7 +995,19 @@ async def save_document_fields(
         "appointment_time": request.appointment_time,
         "yard_location": request.yard_location,
         "time": request.time,
+        "date": request.date,
+        "scac": request.scac,
+        "steamship_line": request.steamship_line,
+        "license_plate": request.license_plate,
+        "transaction_type": request.transaction_type,
+        "container_size": request.container_size,
+        "booking_number": request.booking_number,
     }
+
+    for raw_name, raw_value in (request.custom_fields or {}).items():
+        slug = re.sub(r"[^a-z0-9_]", "", str(raw_name).strip().lower().replace(" ", "_"))[:40]
+        if slug and raw_value not in (None, ""):
+            fields_to_save.setdefault(slug, str(raw_value))
 
     # Remove None values
     fields_to_save = {k: v for k, v in fields_to_save.items() if v is not None}

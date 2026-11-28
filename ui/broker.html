@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Broker Sheet — LASIE TMS</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <style>
+    body { margin:0; font-family:'Segoe UI',sans-serif; background:#f9f9fb; }
+    .content { padding:1.5rem 2rem; }
+  </style>
+</head>
+<body>
+<div id="sidebar-container"></div>
+
+<div class="content">
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0">Broker Sheet</h2>
+    <div class="d-flex align-items-center gap-2">
+      <small class="text-muted" id="brokerSynced"></small>
+      <button class="btn btn-sm btn-primary" id="syncBtn" type="button">Sync now</button>
+    </div>
+  </div>
+  <div class="card mb-3" style="border-radius:12px;">
+    <div class="card-body">
+      <div id="brokerTabs" class="btn-group flex-wrap mb-3" role="group"></div>
+      <div style="overflow-x:auto;">
+        <table class="table table-sm table-striped table-hover mb-0" id="brokerTable">
+          <thead></thead><tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="auth.js?v=2"></script>
+<script src="sidebar.js"></script>
+<script>
+if (!initAuth()) throw new Error('not authed');
+</script>
+<script>
+(function () {
+  let tabs = [], selectedGid = null, syncReq = null, syncPoll = null;
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];
+    });
+  }
+  function updateStatus() {
+    const t = tabs.find(function (x) { return x.gid === selectedGid; });
+    const el = document.getElementById("brokerSynced");
+    const btn = document.getElementById("syncBtn");
+    const waiting = syncReq && !syncReq.done_at;
+    btn.disabled = !!waiting;
+    btn.innerHTML = waiting ? '<span class="spinner-border spinner-border-sm me-1"></span>Syncing…' : "Sync now";
+    if (waiting) {
+      el.textContent = syncReq.started_at ? "reading the Google sheet…" : "starting…";
+      return;
+    }
+    if (syncReq && syncReq.done_at && syncReq.ok === false && Date.now() - new Date(syncReq.done_at) < 120000) {
+      el.innerHTML = '<span class="text-danger">sync failed: ' + esc(syncReq.message) + '</span>'; return;
+    }
+    if (!t) { el.textContent = ""; return; }
+    if (t.last_error) { el.innerHTML = '<span class="text-danger">sync error: ' + esc(t.last_error) + '</span>'; }
+    else if (t.last_success) { el.textContent = "last synced " + new Date(t.last_success).toLocaleString(); }
+    else { el.textContent = ""; }
+  }
+  async function loadRows(gid) {
+    try {
+      const data = await apiFetch("/dispatch/broker-sheets/" + gid + "/rows");
+      const headers = data.headers || [];
+      document.querySelector("#brokerTable thead").innerHTML =
+        "<tr>" + headers.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>";
+      document.querySelector("#brokerTable tbody").innerHTML =
+        (data.rows || []).map(function (r) {
+          return "<tr>" + headers.map(function (h) { return "<td>" + esc(r.data[h]) + "</td>"; }).join("") + "</tr>";
+        }).join("");
+    } catch (e) { console.error("broker rows", e); }
+  }
+  async function loadBroker() {
+    try {
+      const data = await apiFetch("/dispatch/broker-sheets");
+      tabs = data.tabs || [];
+      syncReq = data.sync_request || null;
+      watchSync();
+      const bar = document.getElementById("brokerTabs");
+      const thead = document.querySelector("#brokerTable thead");
+      const tbody = document.querySelector("#brokerTable tbody");
+      if (!tabs.length) {
+        bar.innerHTML = '<span class="text-muted">No sheet data yet.</span>';
+        thead.innerHTML = ""; tbody.innerHTML = "";
+        document.getElementById("brokerSynced").textContent = "";
+        return;
+      }
+      if (selectedGid === null || !tabs.some(function (t) { return t.gid === selectedGid; })) {
+        selectedGid = tabs[0].gid;
+      }
+      bar.innerHTML = "";
+      tabs.forEach(function (t) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn btn-sm " + (t.gid === selectedGid ? "btn-primary" : "btn-outline-primary");
+        b.textContent = t.title + " (" + (t.row_count || 0) + ")";
+        b.onclick = function () { selectedGid = t.gid; loadBroker(); };
+        bar.appendChild(b);
+      });
+      updateStatus();
+      await loadRows(selectedGid);
+    } catch (e) { console.error("broker tabs", e); }
+  }
+  // "Sync now": the request wakes the broker-sync service on the server straight away.
+  function watchSync() {
+    const waiting = syncReq && !syncReq.done_at;
+    if (waiting && !syncPoll) syncPoll = setInterval(loadBroker, 2000);
+    if (!waiting && syncPoll) { clearInterval(syncPoll); syncPoll = null; }
+  }
+  document.getElementById("syncBtn").onclick = async function () {
+    try {
+      const data = await apiFetch("/dispatch/broker-sheets/sync", { method: "POST" });
+      syncReq = data.sync_request;
+      updateStatus();
+      watchSync();
+    } catch (e) {
+      document.getElementById("brokerSynced").innerHTML = '<span class="text-danger">' + esc(e.message) + '</span>';
+    }
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", loadBroker);
+  else loadBroker();
+  setInterval(loadBroker, 30000);
+})();
+</script>
+</body>
+</html>

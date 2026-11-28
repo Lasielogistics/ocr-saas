@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Terminal Logins — LASIE TMS</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <style>
+    body { margin:0; font-family:'Segoe UI',sans-serif; background:#f9f9fb; }
+    .content { padding:1.5rem 2rem; }
+    .card { border-radius:12px; }
+    table.logins td, table.logins th { vertical-align:middle; }
+    table.logins th { font-size:.78rem; color:#6c757d; font-weight:600; }
+    .site-name { font-weight:600; color:#1e2a38; }
+    .site-url { font-size:.75rem; }
+    .muted-small { font-size:.8rem; color:#6c757d; }
+    .term { display:inline-block; background:#eef2f7; color:#1e2a38; border-radius:999px; padding:.1rem .5rem; font-size:.72rem; font-weight:600; margin:0 .15rem .15rem 0; }
+    .res-ok { color:#0f5132; }
+    .res-bad { color:#842029; }
+    .pw-dots { letter-spacing:.15em; color:#495057; }
+  </style>
+</head>
+<body>
+<div id="sidebar-container"></div>
+
+<div class="content">
+  <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
+    <h2 class="mb-0">Terminal Logins</h2>
+    <button class="btn btn-outline-primary btn-sm" onclick="openEdit(null)">+ Add another site</button>
+  </div>
+  <p class="muted-small mb-3">
+    Logins TMS uses to read schedules that sit behind a sign-in (shown on <a href="empties.html">Empty Receiving</a>).
+    Passwords are encrypted and can't be viewed again after saving; to change one, type the new password.
+    These are the same logins dispatch uses, so a portal may sign someone out when TMS signs in.
+  </p>
+  <div id="keyWarn" class="alert alert-warning d-none">The server has no encryption key (TERMINAL_LOGINS_KEY), so logins can't be saved yet.</div>
+  <div id="err" class="alert alert-danger d-none"></div>
+
+  <div class="card shadow-sm">
+    <div class="card-body p-0">
+      <table class="table logins mb-0">
+        <thead><tr>
+          <th class="ps-3">Site</th><th>Unlocks</th><th>Username</th><th>Password</th><th>Last sign-in</th><th class="text-end pe-3"></th>
+        </tr></thead>
+        <tbody id="rows"><tr><td colspan="6" class="text-center text-muted py-4">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+  <p class="muted-small mt-3">APM (TERMPoint) and ITS appointment logins are still kept in the server's settings file, not here.</p>
+</div>
+
+<!-- Add / change a login -->
+<div class="modal fade" id="editModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" id="editForm" autocomplete="off" onsubmit="save(event)">
+      <div class="modal-header">
+        <h5 class="modal-title" id="editTitle">Login</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div id="otherFields">
+          <div class="mb-2">
+            <label class="form-label">Site name</label>
+            <input class="form-control" id="fLabel" maxlength="60" placeholder="e.g. Matson">
+          </div>
+          <div class="mb-2">
+            <label class="form-label">Sign-in page</label>
+            <input class="form-control" id="fUrl" placeholder="https://…">
+          </div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Username</label>
+          <!-- autocomplete off / new-password: stop the browser filling in the TMS login itself -->
+          <input class="form-control" id="fUser" autocomplete="off" required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label">Password</label>
+          <div class="input-group">
+            <input class="form-control" id="fPass" type="password" autocomplete="new-password">
+            <button class="btn btn-outline-secondary" type="button" onclick="togglePw()" id="pwBtn">Show</button>
+          </div>
+          <div class="form-text" id="pwHint"></div>
+        </div>
+        <div class="mb-1">
+          <label class="form-label">Notes</label>
+          <input class="form-control" id="fNotes" maxlength="200" placeholder="Optional, e.g. whose account it is">
+        </div>
+        <div id="editErr" class="alert alert-danger d-none mt-2 mb-0 py-2"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="saveBtn">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="auth.js?v=2"></script>
+<script src="sidebar.js"></script>
+<script>
+if (!initAuth()) throw new Error('not authed');
+
+let sites = [];
+let editing = null;      // site key, or null for a new 'other' site
+let polling = null;
+const editModal = new bootstrap.Modal(document.getElementById('editModal'));
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+function fmtTime(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric',
+                                                 hour: 'numeric', minute: '2-digit' }) + ' PT';
+}
+function showErr(id, msg) {
+  const el = document.getElementById(id);
+  el.textContent = msg || '';
+  el.classList.toggle('d-none', !msg);
+}
+
+async function load() {
+  try {
+    const d = await apiFetch('/terminal-logins');
+    sites = d.sites;
+    document.getElementById('keyWarn').classList.toggle('d-none', d.key_ok);
+    render();
+    showErr('err', '');
+    if (sites.some(s => s.test_pending)) startPolling(); else stopPolling();
+  } catch (e) {
+    showErr('err', e.message);
+    document.getElementById('rows').innerHTML = '';
+  }
+}
+
+function resultHtml(s) {
+  if (!s.saved) return '';
+  if (s.test_pending) return '<span class="text-muted"><span class="spinner-border spinner-border-sm me-1"></span>Signing in…</span>';
+  if (s.last_ok == null) return s.other ? '' : '<span class="text-muted">Not tried yet</span>';
+  const cls = s.last_ok ? 'res-ok' : 'res-bad';
+  return `<div class="${cls}">${s.last_ok ? '✓ Signed in' : '✕ ' + esc(s.last_message || 'Failed')}</div>
+          <div class="muted-small">${fmtTime(s.last_used_at)}</div>`;
+}
+
+function render() {
+  document.getElementById('rows').innerHTML = sites.map(s => `
+    <tr>
+      <td class="ps-3">
+        <div class="site-name">${esc(s.label)}</div>
+        ${s.url ? `<a class="site-url" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.url.replace(/^https?:\/\//, ''))}</a>` : ''}
+        ${s.note ? `<div class="muted-small">${esc(s.note)}</div>` : ''}
+      </td>
+      <td>${(s.terminals || []).map(t => `<span class="term">${esc(t)}</span>`).join('')}</td>
+      <td>${s.saved ? esc(s.username) : '<span class="text-muted">—</span>'}
+          ${s.saved && s.notes ? `<div class="muted-small">${esc(s.notes)}</div>` : ''}</td>
+      <td>${s.saved ? `<span class="pw-dots">••••••••</span>
+          <div class="muted-small">Saved ${fmtTime(s.updated_at)}${s.updated_by ? ' by ' + esc(s.updated_by) : ''}</div>`
+          : '<span class="text-muted">Not saved</span>'}</td>
+      <td>${resultHtml(s)}</td>
+      <td class="text-end pe-3 text-nowrap">
+        <button class="btn btn-sm ${s.saved ? 'btn-outline-secondary' : 'btn-primary'}" onclick="openEdit('${esc(s.site)}')">${s.saved ? 'Change' : 'Add login'}</button>
+        ${s.saved && !s.other ? `<button class="btn btn-sm btn-outline-primary" onclick="test('${esc(s.site)}')" ${s.test_pending ? 'disabled' : ''}>Test sign-in</button>` : ''}
+        ${s.saved ? `<button class="btn btn-sm btn-outline-danger" onclick="removeLogin('${esc(s.site)}')">Remove</button>` : ''}
+      </td>
+    </tr>`).join('');
+}
+
+function openEdit(key) {
+  editing = key;
+  const s = key ? sites.find(x => x.site === key) : null;
+  const isOther = !s || s.other;
+  document.getElementById('editTitle').textContent = s ? (s.saved ? 'Change login — ' : 'Add login — ') + s.label : 'Add another site';
+  document.getElementById('otherFields').classList.toggle('d-none', !isOther);
+  document.getElementById('fLabel').value = s && s.other ? s.label : '';
+  document.getElementById('fUrl').value = s && s.other ? s.url : '';
+  document.getElementById('fUser').value = s && s.saved ? s.username : '';
+  document.getElementById('fPass').value = '';
+  document.getElementById('fPass').type = 'password';
+  document.getElementById('pwBtn').textContent = 'Show';
+  document.getElementById('fPass').required = !(s && s.saved);
+  document.getElementById('pwHint').textContent = s && s.saved ? 'Leave blank to keep the saved password.' : '';
+  document.getElementById('fNotes').value = s && s.saved ? (s.notes || '') : '';
+  showErr('editErr', '');
+  editModal.show();
+}
+
+function togglePw() {
+  const f = document.getElementById('fPass');
+  f.type = f.type === 'password' ? 'text' : 'password';
+  document.getElementById('pwBtn').textContent = f.type === 'password' ? 'Show' : 'Hide';
+}
+
+async function save(ev) {
+  ev.preventDefault();
+  let key = editing;
+  const body = {
+    username: document.getElementById('fUser').value.trim(),
+    password: document.getElementById('fPass').value || null,
+    notes: document.getElementById('fNotes').value.trim() || null,
+  };
+  const s = key ? sites.find(x => x.site === key) : null;
+  if (!s || s.other) {
+    body.label = document.getElementById('fLabel').value.trim();
+    body.login_url = document.getElementById('fUrl').value.trim() || null;
+    if (!body.label) return showErr('editErr', 'Give the site a name.');
+    if (!key) {
+      key = 'other-' + body.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+      if (key === 'other-') return showErr('editErr', 'Use letters or numbers in the site name.');
+    }
+  }
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true;
+  try {
+    await apiFetch('/terminal-logins/' + encodeURIComponent(key), { method: 'PUT', body: JSON.stringify(body) });
+    document.getElementById('fPass').value = '';
+    editModal.hide();
+    await load();
+  } catch (e) {
+    showErr('editErr', e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function test(key) {
+  try {
+    await apiFetch('/terminal-logins/' + encodeURIComponent(key) + '/test', { method: 'POST' });
+    await load();
+  } catch (e) { showErr('err', e.message); }
+}
+
+async function removeLogin(key) {
+  const s = sites.find(x => x.site === key);
+  if (!confirm(`Remove the ${s.label} login? TMS will stop signing in there.`)) return;
+  try {
+    await apiFetch('/terminal-logins/' + encodeURIComponent(key), { method: 'DELETE' });
+    await load();
+  } catch (e) { showErr('err', e.message); }
+}
+
+// The capture service checks for test requests every 30 s; a sign-in takes up to ~45 s more.
+function startPolling() {
+  if (polling) return;
+  polling = setInterval(load, 4000);
+}
+function stopPolling() {
+  if (polling) { clearInterval(polling); polling = null; }
+}
+
+load();
+</script>
+</body>
+</html>

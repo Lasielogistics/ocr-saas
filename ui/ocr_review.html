@@ -89,6 +89,26 @@
       transition: all 0.2s;
       box-shadow: 0 1px 3px rgba(0,0,0,0.05);
     }
+    .pipeline-dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: var(--gray-300, #d1d5db); display: inline-block;
+    }
+    .pipeline-dot.ok { background: #10b981; }
+    .pipeline-dot.warn { background: #f59e0b; }
+    .pipeline-dot.down { background: #ef4444; }
+    .pipe-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem;
+    }
+    .pipe-tile {
+      border: 1px solid var(--gray-200); border-radius: 10px; padding: 0.6rem 0.75rem;
+      background: white;
+    }
+    .pipe-tile .k { font-size: 0.7rem; color: var(--gray-500, #6b7280); text-transform: uppercase; letter-spacing: 0.03em; }
+    .pipe-tile .v { font-size: 1.25rem; font-weight: 700; color: var(--gray-800); font-variant-numeric: tabular-nums; }
+    .pipe-tile .s { font-size: 0.72rem; color: var(--gray-600); }
+    .pipe-section { font-size: 0.8rem; font-weight: 700; color: var(--gray-700, #374151); margin: 1rem 0 0.4rem; }
+    .pipe-table { font-size: 0.78rem; }
+    .pipe-table td, .pipe-table th { padding: 0.3rem 0.4rem; vertical-align: middle; }
     .btn-refresh:hover {
       background: var(--gray-50);
       border-color: var(--primary);
@@ -113,6 +133,7 @@
     @media (max-width: 899px) {
       .stats-grid { grid-template-columns: repeat(3, 1fr); }
       .col-customer,
+      .col-terminal,
       .col-type { visibility: hidden; height: 0; padding: 0; border: none; }
       .col-doc { width: 35% !important; }
       .col-container { width: 20% !important; }
@@ -125,8 +146,9 @@
     @media (min-width: 900px) and (max-width: 1199px) {
       .stats-grid { grid-template-columns: repeat(4, 1fr); }
       .col-customer { visibility: hidden; height: 0; padding: 0; border: none; }
-      .col-doc { width: 28% !important; }
+      .col-doc { width: 22% !important; }
       .col-container { width: 16% !important; }
+      .col-terminal { width: 12% !important; }
       .col-type { width: 16% !important; }
       .col-status { width: 8% !important; }
       .col-date { width: 12% !important; }
@@ -154,6 +176,7 @@
       .col-status,
       .col-actions { width: 18% !important; }
       .col-customer,
+      .col-terminal,
       .col-type,
       .col-fields,
       .col-text,
@@ -400,6 +423,8 @@
       font-family: 'SF Mono', 'Consolas', monospace;
       font-size: 0.85rem;
     }
+    .linked-check { color: #16a34a; font-size: 1.2rem; line-height: 1; }
+    .unlinked-check { color: var(--gray-400); font-size: 1.2rem; line-height: 1; }
     .doc-type-badge {
       display: inline-flex;
       align-items: center;
@@ -509,8 +534,14 @@
     .doc-modal-split {
       display: grid;
       grid-template-columns: 1fr 1fr;
+      /* An explicit single row, not the implicit auto one. An auto row grows to fit its
+         tallest item, so a long edit panel stretched the split past this height, made the
+         modal taller and shifted the PDF pane - which silently moved every zone coordinate
+         derived from it. */
+      grid-template-rows: 100%;
       height: calc(100vh - 80px);
       width: 100%;
+      overflow: hidden;
     }
     @media (max-width: 768px) { .doc-modal-split { grid-template-columns: 1fr; } }
 
@@ -519,6 +550,10 @@
       background: var(--gray-100);
       display: flex;
       flex-direction: column;
+      /* Grid and flex items default to min-height:auto, which refuses to shrink below the
+         content and defeats overflow. Both panes must be free to scroll internally. */
+      min-height: 0;
+      overflow: hidden;
     }
     .pdf-header {
       background: white;
@@ -551,11 +586,82 @@
     }
     .text-layer ::selection { background: rgba(51, 102, 204, 0.4); user-select: text; }
 
+    /* Zone OCR overlay.
+       The canvas lives inside this wrapper rather than directly in the flex container so the
+       overlay can be positioned against the page instead of the pane. flex:0 0 auto matters:
+       as a plain flex item the canvas gets shrunk once it is wider than the pane, and every
+       coordinate derived from it would then be silently wrong. */
+    .pdf-canvas-wrap { position: relative; flex: 0 0 auto; }
+    .pdf-canvas-wrap .text-layer { z-index: 2; }
+    .zone-overlay { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+    /* Only swallow mouse events while a box is actually being drawn, so text stays selectable
+       the rest of the time. */
+    .zone-overlay.arming { pointer-events: auto; cursor: crosshair; }
+    .zone-box {
+      position: absolute;
+      border: 2px solid #dc2626;
+      background: rgba(220, 38, 38, 0.08);
+      box-sizing: border-box;
+      pointer-events: none;
+    }
+    .zone-box.pending { border-style: dashed; border-color: #d97706; background: rgba(217,119,6,0.10); }
+    .zone-box.dimmed { opacity: 0.4; }
+    .zone-tag {
+      position: absolute; top: -1.2em; left: -2px;
+      font-size: 0.62rem; font-weight: 700; color: #fff;
+      padding: 0 0.3rem; border-radius: 3px; white-space: nowrap;
+    }
+    .zone-live {
+      position: absolute; border: 2px dashed #dc2626;
+      background: rgba(220, 38, 38, 0.12); box-sizing: border-box; pointer-events: none;
+    }
+    .btn-zone {
+      border: none; background: transparent; color: var(--gray-400);
+      padding: 0 0.2rem; line-height: 1; cursor: pointer; font-size: 0.95rem;
+    }
+    .btn-zone:hover { color: #dc2626; }
+    .btn-zone.active { color: #dc2626; }
+    .btn-zone:disabled { opacity: 0.5; cursor: wait; }
+    .engine-chip {
+      font-size: 0.6rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.04em; padding: 0.1rem 0.3rem; border-radius: 3px;
+      background: var(--gray-100); color: var(--gray-500);
+    }
+    .engine-chip.eng-vision_llm { background: #ede9fe; color: #6d28d9; }
+    .engine-chip.eng-tesseract_low, .engine-chip.eng-none { background: #fee2e2; color: #dc2626; }
+    .zone-legend {
+      display: flex; flex-wrap: wrap; gap: 0.35rem;
+      padding: 0.4rem 1.25rem; background: white;
+      border-bottom: 1px solid var(--gray-200); font-size: 0.65rem;
+    }
+    .zone-legend span.swatch {
+      display: inline-block; width: 0.6rem; height: 0.6rem;
+      border-radius: 2px; margin-right: 0.25rem; vertical-align: middle;
+    }
+    .zone-error { font-size: 0.7rem; color: #dc2626; margin-top: 0.2rem; }
+    .field-check { font-size: 0.7rem; color: #dc2626; margin-top: 0.2rem; font-weight: 600; }
+    .link-card { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .4rem .6rem;
+                 border: 1px solid var(--gray-200, #e5e7eb); border-radius: 8px; margin-bottom: .35rem;
+                 font-size: .8rem; }
+    .link-card.linked { border-color: #16a34a; background: #f0fdf4; }
+    .link-card .btn { padding: .1rem .5rem; font-size: .75rem; }
+    .cls-hint {
+      font-size: 0.72rem; color: var(--gray-500); margin-bottom: 0.6rem;
+      padding: 0.5rem 0.7rem; background: var(--gray-50);
+      border-left: 3px solid var(--gray-300); border-radius: 0 6px 6px 0;
+    }
+    .cls-hint.needs-review { border-left-color: #d97706; background: #fffbeb; color: #92400e; }
+    .cls-hint.confident { border-left-color: #059669; background: #ecfdf5; color: #065f46; }
+    .cls-hint code { font-size: 0.7rem; color: inherit; }
+    .backfill-bar { height: 4px; background: var(--gray-200); border-radius: 2px; overflow: hidden; }
+    .backfill-bar > div { height: 100%; background: #2563eb; width: 0%; transition: width .3s; }
+
     /* Edit Side */
     .edit-panel {
       padding: 1.5rem;
       overflow-y: auto;
       height: 100%;
+      min-height: 0;
     }
     .edit-section { margin-bottom: 1.5rem; }
     .edit-section-title {
@@ -666,9 +772,14 @@
           <small class="text-muted fw-normal" style="font-size: 0.85rem;">Review and classify extracted documents</small>
         </div>
       </div>
-      <button class="btn-refresh" onclick="loadReviewDocs(); loadStats();">
-        <i class="mdi mdi-refresh"></i> Refresh
-      </button>
+      <div class="d-flex gap-2">
+        <button class="btn-refresh" onclick="openPipeline()" title="OCR pipeline status and bulk re-runs">
+          <span id="pipeline-dot" class="pipeline-dot"></span> Pipeline
+        </button>
+        <button class="btn-refresh" onclick="loadReviewDocs(); loadStats();">
+          <i class="mdi mdi-refresh"></i> Refresh
+        </button>
+      </div>
     </div>
 
     <!-- Stats Cards -->
@@ -707,7 +818,7 @@
       </div>
       <div class="stat-card linked">
         <div class="stat-card-header">
-          <span class="stat-card-label">Match Rate</span>
+          <span class="stat-card-label">Linked to TMS</span>
           <div class="stat-card-icon"><i class="mdi mdi-link-variant"></i></div>
         </div>
         <div class="stat-card-value" id="stat-linked-percent">0%</div>
@@ -766,6 +877,14 @@
             <option value="unknown">Unknown</option>
           </select>
         </div>
+        <div class="filter-group">
+          <span class="filter-label">Order</span>
+          <select id="order-filter" class="form-select form-select-sm" onchange="onOrderChange()"
+                  title="Ready first: linked to a TMS container and confidently classified">
+            <option value="newest">Newest first</option>
+            <option value="ready">Ready first</option>
+          </select>
+        </div>
       </div>
     </div>
 
@@ -786,10 +905,12 @@
         <table class="table review-table">
           <thead>
             <tr>
-              <th class="sortable col-doc" data-sort="filename" onclick="toggleSort('filename')" style="width: 26%;">Document <span class="sort-icon"></span></th>
-              <th class="sortable col-container" data-sort="container_number" onclick="toggleSort('container_number')" style="width: 14%;">Container # <span class="sort-icon"></span></th>
-              <th class="sortable col-customer" data-sort="company" onclick="toggleSort('company')" style="width: 15%;">Customer <span class="sort-icon"></span></th>
-              <th class="sortable col-type" data-sort="document_type" onclick="toggleSort('document_type')" style="width: 14%;">Type <span class="sort-icon"></span></th>
+              <th class="sortable col-doc" data-sort="filename" onclick="toggleSort('filename')" style="width: 20%;">Document <span class="sort-icon"></span></th>
+              <th class="sortable col-container" data-sort="container_number" onclick="toggleSort('container_number')" style="width: 13%;">Container # <span class="sort-icon"></span></th>
+              <th class="sortable col-linked text-center" data-sort="container_linked" onclick="toggleSort('container_linked')" style="width: 6%;" title="Linked to a container in the TMS">Linked <span class="sort-icon"></span></th>
+              <th class="sortable col-customer" data-sort="company" onclick="toggleSort('company')" style="width: 12%;">Customer <span class="sort-icon"></span></th>
+              <th class="sortable col-terminal" data-sort="terminal" onclick="toggleSort('terminal')" style="width: 11%;">Terminal <span class="sort-icon"></span></th>
+              <th class="sortable col-type" data-sort="document_type" onclick="toggleSort('document_type')" style="width: 12%;">Type <span class="sort-icon"></span></th>
               <th class="sortable col-status" data-sort="status" onclick="toggleSort('status')" style="width: 7%;">Status <span class="sort-icon"></span></th>
               <th class="col-fields" style="width: 8%;">Fields</th>
               <th class="col-text" style="width: 5%;" title="Searchable text layer"><i class="mdi mdi-format-text"></i></th>
@@ -798,7 +919,7 @@
             </tr>
           </thead>
           <tbody id="review-tbody">
-            <tr><td colspan="9" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>
+            <tr><td colspan="11" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>
           </tbody>
         </table>
         <div id="table-loader" style="display:none;text-align:center;padding:0.75rem;">
@@ -814,7 +935,25 @@
       <div class="modal-content">
         <div class="modal-header">
           <h5 class="modal-title"><i class="mdi mdi-file-edit-outline me-2"></i>Document Review</h5>
-          <div class="ms-auto d-flex gap-2">
+          <div class="ms-auto d-flex gap-2 align-items-center">
+            <span id="rerun-status" class="small text-white-50"></span>
+            <span id="review-note" class="small text-white-50"></span>
+            <div class="dropdown">
+              <button type="button" id="rerun-btn" class="btn btn-light btn-sm dropdown-toggle"
+                      data-bs-toggle="dropdown" data-bs-auto-close="outside"
+                      title="Re-read this document with a different OCR engine">
+                <i class="mdi mdi-text-recognition"></i> Re-run OCR
+              </button>
+              <div class="dropdown-menu dropdown-menu-end p-2" style="min-width:300px;">
+                <div id="rerun-types"></div>
+                <div class="dropdown-divider"></div>
+                <label class="form-check small px-2 mb-0 d-flex gap-2 align-items-start">
+                  <input type="checkbox" class="form-check-input ms-0" id="rerun-overwrite">
+                  <span>Overwrite fields that already have values<br>
+                    <span class="text-muted">Off: only empty fields are filled.</span></span>
+                </label>
+              </div>
+            </div>
             <button type="button" class="btn btn-light btn-sm" onclick="downloadPdf()">
               <i class="mdi mdi-download"></i> Download PDF
             </button>
@@ -832,6 +971,30 @@
                   <button class="btn btn-sm btn-outline-secondary" onclick="pdfZoomIn()" title="Zoom in">+</button>
                 </div>
                 <i class="mdi mdi-file-pdf-box" style="margin-left:0.5rem;"></i> Document Preview
+                <div class="ms-auto d-flex gap-1">
+                  <button id="zone-toggle-btn" class="btn btn-sm btn-outline-secondary"
+                          onclick="toggleAllZones()" title="Show every saved zone for this document type">
+                    <i class="mdi mdi-eye-outline"></i> Zones
+                  </button>
+                  <button id="zone-runall-btn" class="btn btn-sm btn-outline-secondary"
+                          onclick="applyZones(null, { overwrite: true })"
+                          title="Re-read every field from its saved zone, overwriting current values">
+                    <i class="mdi mdi-refresh"></i> Run all
+                  </button>
+                  <button id="zone-backfill-btn" class="btn btn-sm btn-outline-secondary"
+                          onclick="startBackfill()"
+                          title="Apply these zones to every document of this type">
+                    <i class="mdi mdi-playlist-check"></i> Backfill
+                  </button>
+                </div>
+              </div>
+              <div id="zone-legend" class="zone-legend" style="display:none;"></div>
+              <div id="backfill-status" style="display:none;padding:0.4rem 1.25rem;background:white;border-bottom:1px solid var(--gray-200);font-size:0.7rem;">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span id="backfill-label">—</span>
+                  <button class="btn btn-sm btn-link p-0 text-danger" onclick="cancelBackfill()">Cancel</button>
+                </div>
+                <div class="backfill-bar"><div id="backfill-progress"></div></div>
               </div>
               <div id="pdf-canvas-container" style="flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;background:var(--gray-100);position:relative;">
                 <canvas id="modal-pdf-canvas" style="position:relative;z-index:1;"></canvas>
@@ -841,7 +1004,8 @@
             <div class="edit-panel">
               <div class="edit-section">
                 <div class="edit-section-title">Document Info</div>
-                <div class="fw-bold mb-3" id="modal-filename">—</div>
+                <div class="fw-bold" id="modal-filename">—</div>
+                <div class="small text-muted mb-3" id="page-nav"></div>
 
                 <div class="mb-3">
                   <label class="field-label">Document Type</label>
@@ -851,14 +1015,55 @@
                 </div>
 
                 <div class="mb-3">
-                  <label class="field-label">Link to Container</label>
+                  <label class="field-label">Container</label>
+                  <div id="container-link" class="mb-2"></div>
                   <div class="input-group">
-                    <input type="text" class="form-control" id="container-search" placeholder="Search container number...">
+                    <input type="text" class="form-control" id="container-search" placeholder="Search the TMS to link a container...">
                     <button class="btn btn-outline-secondary" type="button" onclick="searchContainers()">
                       <i class="mdi mdi-magnify"></i>
                     </button>
                   </div>
                   <div id="container-matches" class="mt-2"></div>
+                </div>
+              </div>
+
+              <div class="edit-section">
+                <div class="edit-section-title">
+                  Classification
+                  <span id="cls-confidence" class="badge bg-secondary confidence-badge ms-2">-</span>
+                </div>
+                <div id="cls-suggestion" class="cls-hint"></div>
+                <div class="row g-2">
+                  <div class="col-md-6">
+                    <label class="field-label"><span>Location / issuer</span></label>
+                    <input class="form-control" id="cls-location" list="cls-location-list"
+                           placeholder="e.g. flexivan, apm, wbct">
+                    <datalist id="cls-location-list"></datalist>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="field-label"><span>Document class</span></label>
+                    <select class="form-select" id="cls-doc_class"></select>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="field-label"><span>Equipment</span></label>
+                    <select class="form-select" id="cls-equipment"></select>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="field-label"><span>Direction</span></label>
+                    <select class="form-select" id="cls-direction"></select>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="field-label"><span>Load state</span></label>
+                    <select class="form-select" id="cls-load_state"></select>
+                  </div>
+                  <!-- Scanned business paperwork - purchase receipts, tax forms - does not
+                       fit any fixed list, so it gets named in free text instead. -->
+                  <div class="col-12" id="cls-custom-row" style="display:none;">
+                    <label class="field-label"><span>Describe this document</span></label>
+                    <input class="form-control" id="cls-custom_label" list="cls-custom-list"
+                           placeholder="e.g. purchase receipt, business licence, insurance cert">
+                    <datalist id="cls-custom-list"></datalist>
+                  </div>
                 </div>
               </div>
 
@@ -882,12 +1087,18 @@
                 <button type="button" class="btn-fail" onclick="markFailed()">
                   <i class="mdi mdi-alert me-1"></i> Move to Failed
                 </button>
-                <button type="button" class="btn-save" onclick="saveFieldsOnly()">
+                <button type="button" class="btn-save" onclick="saveFieldsOnly()" title="Ctrl+S">
                   <i class="mdi mdi-content-save me-1"></i> Save
                 </button>
-                <button type="button" class="btn-save" onclick="saveDocument()">
-                  <i class="mdi mdi-content-save-check me-1"></i> Save & Complete
+                <button type="button" class="btn-save" onclick="saveAndNext()" title="Ctrl+Enter">
+                  <i class="mdi mdi-content-save-move me-1"></i> Save &amp; next
                 </button>
+                <button type="button" class="btn-save" onclick="openCompleteDialog()">
+                  <i class="mdi mdi-content-save-check me-1"></i> Save as Complete
+                </button>
+              </div>
+              <div class="text-muted text-end mt-2" style="font-size:.7rem;">
+                Ctrl+S save · Ctrl+Enter save &amp; next · Alt+← / Alt+→ previous / next document
               </div>
             </div>
           </div>
@@ -897,7 +1108,80 @@
   </div>
 
   <!-- PDF Viewer Modal -->
-  <div class="modal fade" id="pdf-modal" tabindex="-1">
+  <!-- Marking a document complete makes it a source of truth and, for EIRs, causes an
+     invoice to be raised. Typing the word is a deliberate speed bump so it cannot happen
+     from a stray click on the wrong document. -->
+<div class="modal fade" id="complete-modal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="mdi mdi-check-decagram me-2"></i>Save as complete</h5>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2">This marks <strong id="complete-filename">this document</strong> as a
+           source of truth. Its values become the record other work relies on.</p>
+        <p class="text-muted" style="font-size:.8rem;">
+           Only do this once everything on the document has been entered and checked.</p>
+        <label class="field-label"><span>Type <code>complete</code> to confirm</span></label>
+        <input class="form-control" id="complete-confirm-input" autocomplete="off" placeholder="complete">
+        <div id="complete-error" class="zone-error"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn-save" id="complete-confirm-btn" disabled
+                onclick="confirmComplete()">
+          <i class="mdi mdi-check-decagram me-1"></i> Save as Complete
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="pipeline-modal" tabindex="-1">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="mdi mdi-pipe me-2"></i>OCR Pipeline</h5>
+        <span id="pipe-checked" class="ms-3 small text-white-50"></span>
+        <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" style="display:block;padding:1rem 1.25rem;background:var(--gray-50, #f9fafb);">
+        <div id="pipe-body"><div class="text-muted small">Loading…</div></div>
+
+        <div class="pipe-section">Re-run OCR on many documents</div>
+        <div class="pipe-tile">
+          <div class="row g-2 align-items-end">
+            <div class="col-md-4">
+              <label class="form-label small mb-1">OCR type</label>
+              <select id="bulk-type" class="form-select form-select-sm w-100" style="max-width:none" onchange="updateBulkHint()"></select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small mb-1">Documents</label>
+              <select id="bulk-scope" class="form-select form-select-sm w-100" style="max-width:none" onchange="updateBulkHint()"></select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small mb-1">Limit</label>
+              <input id="bulk-limit" type="number" min="1" class="form-control form-control-sm w-100" style="max-width:none;min-width:0"
+                     placeholder="All" oninput="updateBulkHint()">
+            </div>
+            <div class="col-md-2 d-grid">
+              <button class="btn btn-sm btn-primary" id="bulk-start" onclick="startBulkReprocess()">
+                <i class="mdi mdi-play"></i> Start
+              </button>
+            </div>
+          </div>
+          <div id="bulk-hint" class="small text-muted mt-2"></div>
+          <div class="small text-muted mt-1">
+            Verified and completed documents are never included. Fields that already have a
+            value are kept; empty ones are filled from the new reading.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="pdf-modal" tabindex="-1">
     <div class="modal-dialog modal-xl modal-fullscreen">
       <div class="modal-content">
         <div class="modal-header">
@@ -959,15 +1243,65 @@
     ];
 
     // Field definitions per document type
+    // Every field the system knows about, with a readable label. DOC_FIELDS picks a starting
+    // set per document type; this is the pool a reviewer can add from, and what an
+    // unclassified document shows - otherwise "unknown", the largest bucket in the corpus,
+    // offers a single Notes box and there is nothing to draw a template on.
+    const ALL_FIELDS = [
+      { id: 'field-container_number',   label: 'Container Number' },
+      { id: 'field-container_size',     label: 'Container Size' },
+      { id: 'field-chassis_number',     label: 'Chassis Number' },
+      { id: 'field-seal_number',        label: 'Seal Number' },
+      { id: 'field-terminal',           label: 'Terminal' },
+      { id: 'field-vessel_voyage',      label: 'Vessel / Voyage' },
+      { id: 'field-steamship_line',     label: 'Steamship Line' },
+      { id: 'field-date',               label: 'Date' },
+      { id: 'field-time',               label: 'Time' },
+      { id: 'field-gate_in',            label: 'Gate In' },
+      { id: 'field-gate_out',           label: 'Gate Out' },
+      { id: 'field-driver_name',        label: 'Driver Name' },
+      { id: 'field-license_plate',      label: 'License Plate' },
+      { id: 'field-transaction_type',   label: 'Transaction Type' },
+      { id: 'field-company',            label: 'Company Name' },
+      { id: 'field-scac',               label: 'SCAC Code' },
+      { id: 'field-reference_number',   label: 'Reference Number' },
+      { id: 'field-booking_number',     label: 'Booking Number' },
+      { id: 'field-invoice_number',     label: 'Invoice Number' },
+      { id: 'field-receipt_number',     label: 'Receipt Number' },
+      { id: 'field-load_number',        label: 'Load Number' },
+      { id: 'field-amount',             label: 'Amount' },
+      { id: 'field-rate',               label: 'Rate' },
+      { id: 'field-weight',             label: 'Weight' },
+      { id: 'field-fuel_type',          label: 'Fuel Type' },
+      { id: 'field-location',           label: 'Location' },
+      { id: 'field-pickup_location',    label: 'Pickup Location' },
+      { id: 'field-delivery_location',  label: 'Delivery Location' },
+      { id: 'field-yard_location',      label: 'Yard Location' },
+      { id: 'field-appointment_date',   label: 'Appointment Date' },
+      { id: 'field-appointment_time',   label: 'Appointment Time' },
+      { id: 'field-notes',              label: 'Notes' },
+    ];
+
     const DOC_FIELDS = {
+      // In the order the LASIE POD prints them, so a reviewer reads down the paper and the
+      // form together.
       pod: [
+        { id: 'field-pickup_location', label: 'Pickup Location' },
+        { id: 'field-delivery_location', label: 'Delivery Location' },
         { id: 'field-container_number', label: 'Container Number' },
-        { id: 'field-seal_number', label: 'Seal Number' },
-        { id: 'field-terminal', label: 'Terminal' },
-        { id: 'field-vessel_voyage', label: 'Vessel / Voyage' },
+        { id: 'field-driver_name', label: 'Driver Name' },
+        { id: 'field-chassis_number', label: 'Chassis Number' },
+        { id: 'field-container_size', label: 'Container Size' },
         { id: 'field-gate_in', label: 'Gate In' },
         { id: 'field-gate_out', label: 'Gate Out' },
-        { id: 'field-driver_name', label: 'Driver Name' },
+        { id: 'field-seal_number', label: 'Seal Number' },
+        { id: 'field-reference_number', label: 'Reference Number' },
+        { id: 'field-booking_number', label: 'Booking Number' },
+        { id: 'field-company', label: 'Company Name' },
+        { id: 'field-scac', label: 'SCAC Code' },
+        { id: 'field-terminal', label: 'Terminal' },
+        { id: 'field-vessel_voyage', label: 'Vessel / Voyage' },
+        { id: 'field-steamship_line', label: 'Steamship Line' },
         { id: 'field-notes', label: 'Notes' },
       ],
       invoice: [
@@ -976,42 +1310,64 @@
         { id: 'field-amount', label: 'Amount' },
         { id: 'field-date', label: 'Date' },
         { id: 'field-time', label: 'Time' },
-        { id: 'field-company', label: 'Company' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-notes', label: 'Notes' },
       ],
       container_eir_in: [
+        { id: 'field-scac', label: 'SCAC Code' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-container_number', label: 'Container Number' },
+        { id: 'field-container_size', label: 'Container Size' },
         { id: 'field-chassis_number', label: 'Chassis Number' },
         { id: 'field-terminal', label: 'Terminal' },
         { id: 'field-vessel_voyage', label: 'Vessel / Voyage' },
+        { id: 'field-steamship_line', label: 'Steamship Line' },
         { id: 'field-gate_in', label: 'Gate In' },
         { id: 'field-driver_name', label: 'Driver Name' },
+        { id: 'field-license_plate', label: 'License Plate' },
+        { id: 'field-transaction_type', label: 'Transaction Type' },
         { id: 'field-seal_number', label: 'Seal Number' },
+        { id: 'field-booking_number', label: 'Booking Number' },
         { id: 'field-notes', label: 'Notes' },
       ],
       container_eir_out: [
+        { id: 'field-scac', label: 'SCAC Code' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-container_number', label: 'Container Number' },
+        { id: 'field-container_size', label: 'Container Size' },
         { id: 'field-chassis_number', label: 'Chassis Number' },
         { id: 'field-terminal', label: 'Terminal' },
+        { id: 'field-steamship_line', label: 'Steamship Line' },
         { id: 'field-gate_out', label: 'Gate Out' },
         { id: 'field-driver_name', label: 'Driver Name' },
+        { id: 'field-license_plate', label: 'License Plate' },
+        { id: 'field-transaction_type', label: 'Transaction Type' },
         { id: 'field-seal_number', label: 'Seal Number' },
+        { id: 'field-booking_number', label: 'Booking Number' },
         { id: 'field-notes', label: 'Notes' },
       ],
       chassis_eir_in: [
+        { id: 'field-scac', label: 'SCAC Code' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-chassis_number', label: 'Chassis Number' },
         { id: 'field-container_number', label: 'Container Number' },
         { id: 'field-terminal', label: 'Terminal' },
         { id: 'field-gate_in', label: 'Gate In' },
         { id: 'field-driver_name', label: 'Driver Name' },
+        { id: 'field-license_plate', label: 'License Plate' },
+        { id: 'field-transaction_type', label: 'Transaction Type' },
         { id: 'field-notes', label: 'Notes' },
       ],
       chassis_eir_out: [
+        { id: 'field-scac', label: 'SCAC Code' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-chassis_number', label: 'Chassis Number' },
         { id: 'field-container_number', label: 'Container Number' },
         { id: 'field-terminal', label: 'Terminal' },
         { id: 'field-gate_out', label: 'Gate Out' },
         { id: 'field-driver_name', label: 'Driver Name' },
+        { id: 'field-license_plate', label: 'License Plate' },
+        { id: 'field-transaction_type', label: 'Transaction Type' },
         { id: 'field-notes', label: 'Notes' },
       ],
       receipt: [
@@ -1028,7 +1384,7 @@
         { id: 'field-reference_number', label: 'Reference Number' },
         { id: 'field-rate', label: 'Rate' },
         { id: 'field-date', label: 'Date' },
-        { id: 'field-company', label: 'Company' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-notes', label: 'Notes' },
       ],
       fuel_receipt: [
@@ -1058,10 +1414,14 @@
         { id: 'field-gate_in', label: 'Gate In' },
         { id: 'field-gate_out', label: 'Gate Out' },
         { id: 'field-driver_name', label: 'Driver Name' },
+        { id: 'field-license_plate', label: 'License Plate' },
+        { id: 'field-transaction_type', label: 'Transaction Type' },
         { id: 'field-chassis_number', label: 'Chassis Number' },
         { id: 'field-notes', label: 'Notes' },
       ],
       load_confirmation: [
+        { id: 'field-scac', label: 'SCAC Code' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-container_number', label: 'Container Number' },
         { id: 'field-load_number', label: 'Load Number' },
         { id: 'field-reference_number', label: 'Reference Number' },
@@ -1074,8 +1434,10 @@
       ],
       terminal_paperwork: [
         { id: 'field-container_number', label: 'Container Number' },
+        { id: 'field-container_size', label: 'Container Size' },
         { id: 'field-terminal', label: 'Terminal' },
         { id: 'field-vessel_voyage', label: 'Vessel / Voyage' },
+        { id: 'field-steamship_line', label: 'Steamship Line' },
         { id: 'field-date', label: 'Date' },
         { id: 'field-time', label: 'Time' },
         { id: 'field-notes', label: 'Notes' },
@@ -1110,11 +1472,13 @@
         { id: 'field-container_number', label: 'Container Number' },
         { id: 'field-date', label: 'Date' },
         { id: 'field-time', label: 'Time' },
-        { id: 'field-company', label: 'Company' },
+        { id: 'field-company', label: 'Company Name' },
         { id: 'field-notes', label: 'Notes' },
       ],
-      new: [],
-      unknown: [
+      // Deliberately the full set: these are the documents most in need of a template.
+      new: 'ALL',
+      unknown: 'ALL',
+      _unknown_was: [
         { id: 'field-notes', label: 'Notes' },
       ],
     };
@@ -1129,7 +1493,10 @@
     const ROW_HEIGHT = 32; // px per row
     const BUFFER_ROWS = 5; // rows to load before hitting bottom
     const LOAD_SIZE = 40; // docs to load per batch
-    let allDocs = []; // store all loaded docs
+    let allDocs = []; // store all loaded docs, in the order shown
+    // Set once a column header is clicked. Until then rows stay in the server's order, which
+    // is what "Ready first" depends on.
+    let userSorted = false;
     let expandedRows = new Set(); // track expanded row job_ids
     let scrollContainer = null;
     let currentOffset = 0; // server-side offset
@@ -1141,7 +1508,7 @@
     function renderVirtualTable(docs, scrollTop = 0) {
       const tbody = document.getElementById('review-tbody');
       if (!docs.length) {
-        tbody.innerHTML = `<tr><td colspan="9" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="11" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>`;
         return;
       }
 
@@ -1150,7 +1517,7 @@
       const endIndex = Math.min(docs.length, Math.ceil((scrollTop + containerHeight) / ROW_HEIGHT) + BUFFER_ROWS);
 
       // Create spacer for rows above
-      let html = `<tr style="height:${startIndex * ROW_HEIGHT}px;"><td colspan="9"></td></tr>`;
+      let html = `<tr style="height:${startIndex * ROW_HEIGHT}px;"><td colspan="11"></td></tr>`;
 
       // Render visible rows
       for (let i = startIndex; i < endIndex; i++) {
@@ -1190,7 +1557,11 @@
               </div>
             </td>
             <td><span class="container-number">${doc.container_number || '—'}</span></td>
+            <td class="text-center">${doc.container_linked
+              ? '<i class="mdi mdi-checkbox-marked linked-check" title="Linked to this container in the TMS"></i>'
+              : '<i class="mdi mdi-checkbox-blank-outline unlinked-check" title="Not linked to a TMS container"></i>'}</td>
             <td>${doc.company || '—'}</td>
+            <td>${fields.terminal || '—'}</td>
             <td><span class="doc-type-badge" onclick="openTypeSelector('${doc.job_id}', '${doc.document_type || ''}')">${doc.document_type || 'unknown'}</span></td>
             <td>${statusBadge}</td>
             <td>${fieldCountHtml}</td>
@@ -1213,7 +1584,7 @@
         if (isExpanded) {
           html += `
           <tr class="detail-row">
-            <td colspan="9">
+            <td colspan="11">
               <div class="field-detail-panel">
                 <div class="field-detail-title">Field Extraction Details</div>
                 <div class="field-badges">${fieldBadges}</div>
@@ -1224,12 +1595,13 @@
       }
 
       // Create spacer for rows below
-      html += `<tr style="height:${(docs.length - endIndex) * ROW_HEIGHT}px;"><td colspan="9"></td></tr>`;
+      html += `<tr style="height:${(docs.length - endIndex) * ROW_HEIGHT}px;"><td colspan="11"></td></tr>`;
 
       tbody.innerHTML = html;
     }
 
     function toggleSort(column) {
+      userSorted = true;
       if (sortColumn === column) {
         sortDir = sortDir === 'asc' ? 'desc' : 'asc';
       } else {
@@ -1256,10 +1628,28 @@
       });
     }
 
+    // Columns read out of a document's extracted fields instead of off the row. The API
+    // promotes container_number and company to the top level; everything else stays nested.
+    const FIELD_COLUMNS = new Set(['terminal']);
+
+    function displayOrder(docs) {
+      return userSorted ? sortDocs(docs) : docs;
+    }
+
+    function onOrderChange() {
+      userSorted = false;
+      sortColumn = null;
+      updateSortIndicators();
+      debouncedLoadReviewDocs();
+    }
+
     function sortDocs(docs) {
+      const valueOf = d => FIELD_COLUMNS.has(sortColumn)
+        ? (d.extracted_fields || {})[sortColumn] || ''
+        : d[sortColumn] || '';
       return [...docs].sort((a, b) => {
-        let aVal = a[sortColumn] || '';
-        let bVal = b[sortColumn] || '';
+        let aVal = valueOf(a);
+        let bVal = valueOf(b);
         if (sortColumn === 'created_at') {
           aVal = new Date(aVal).getTime();
           bVal = new Date(bVal).getTime();
@@ -1288,12 +1678,17 @@
 
       // Cleanup blob URLs and memory when doc modal closes
       document.getElementById('doc-modal').addEventListener('hidden.bs.modal', () => {
-        const frame = document.getElementById('modal-pdf-frame');
-        if (frame && frame.dataset.blobUrl) {
-          URL.revokeObjectURL(frame.dataset.blobUrl);
-          frame.src = 'about:blank';
-          delete frame.dataset.blobUrl;
+        if (modalPreviewUrl) {
+          URL.revokeObjectURL(modalPreviewUrl);
+          modalPreviewUrl = null;
         }
+        disarmZone();
+        clearZoneBoxes();
+        zoneState = freshZoneState();
+        extraFields = [];
+        customFields = [];
+        currentPdfDoc = null;
+        currentImageUrl = null;
         currentDoc = null;
       });
 
@@ -1422,15 +1817,15 @@
         allDocs = [];
         hasMore = true;
         expandedRows.clear();
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>';
+        tbody.innerHTML = '<tr><td colspan="11" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>';
       } else {
         // Sort change: just show spinner at top
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>';
+        tbody.innerHTML = '<tr><td colspan="11" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>';
       }
 
       try {
         const docs = await fetchDocBatch();
-        allDocs = docs;
+        allDocs = displayOrder(docs);
         currentOffset = docs.length;
         hasMore = docs.length === LOAD_SIZE;
 
@@ -1440,7 +1835,7 @@
         if (docs.length === 0) {
           tbody.innerHTML = `
             <tr>
-              <td colspan="9">
+              <td colspan="11">
                 <div class="empty-state">
                   <i class="mdi mdi-file-document-outline"></i>
                   <h5>No documents found</h5>
@@ -1455,7 +1850,7 @@
         renderVirtualTable(allDocs, 0);
       } catch (e) {
         console.error('Load error:', e);
-        tbody.innerHTML = `<tr><td colspan="9" class="text-center text-danger p-3">Error: ${e.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="11" class="text-center text-danger p-3">Error: ${e.message}</td></tr>`;
       }
     }
 
@@ -1478,7 +1873,7 @@
           return;
         }
 
-        allDocs = allDocs.concat(docs);
+        allDocs = displayOrder(allDocs.concat(docs));
         currentOffset += docs.length;
         hasMore = docs.length === LOAD_SIZE;
         document.getElementById('doc-count').textContent = allDocs.length + ' items';
@@ -1505,18 +1900,14 @@
     }
 
     async function fetchDocBatch() {
-      const statusFilter = currentStatusFilter;
-      const typeFilter = currentTypeFilter;
-      let path = `/documents?limit=${LOAD_SIZE}&offset=${currentOffset}`;
-      if (statusFilter !== 'all') {
-        path = `/documents?status_filter=${statusFilter}&limit=${LOAD_SIZE}&offset=${currentOffset}`;
-      }
-      const data = await api('GET', path);
-      let docs = data.documents || [];
-      if (typeFilter) {
-        docs = docs.filter(d => d.document_type === typeFilter);
-      }
-      return docs;
+      const params = new URLSearchParams({ limit: LOAD_SIZE, offset: currentOffset,
+        order: document.getElementById('order-filter').value });
+      if (currentStatusFilter !== 'all') params.set('status_filter', currentStatusFilter);
+      // Filtered on the server: filtering each fetched page here returned a handful of rows
+      // per page, which also read as "no more pages" once a page came back short.
+      if (currentTypeFilter) params.set('document_type', currentTypeFilter);
+      const data = await api('GET', '/documents?' + params);
+      return data.documents || [];
     }
 
     function escapeCsvField(value) {
@@ -1600,31 +1991,58 @@
     const MIN_SCALE = 0.25;
     const MAX_SCALE = 4.0;
 
+    // Put the canvas in its own positioned wrapper, sized exactly to the page.
+    // Overlays anchored to the scroll container drift whenever the canvas is narrower than
+    // the pane, because the container centres its children while an absolute overlay pins to
+    // the left edge. Anchoring to the page itself removes that whole class of bug.
+    function ensureCanvasWrap(canvas) {
+      let wrap = canvas.parentElement;
+      if (!wrap || !wrap.classList.contains('pdf-canvas-wrap')) {
+        wrap = document.createElement('div');
+        wrap.className = 'pdf-canvas-wrap';
+        canvas.parentElement.insertBefore(wrap, canvas);
+        wrap.appendChild(canvas);
+      }
+      return wrap;
+    }
+
+    function ensureZoneOverlay(wrap) {
+      let overlay = wrap.querySelector('.zone-overlay');
+      if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.className = 'zone-overlay';
+        overlay.addEventListener('mousedown', onZoneDown);
+        wrap.appendChild(overlay);
+      }
+      return overlay;
+    }
+
     async function renderPdfPage(pdfDoc, canvasId, scale) {
       const page = await pdfDoc.getPage(1);
       const canvas = document.getElementById(canvasId);
       if (!canvas || !page) return;
 
-      // Find the container (canvas is inside a scrollable container)
-      const container = canvas.parentElement;
+      const wrap = ensureCanvasWrap(canvas);
 
       const viewport = page.getViewport({ scale });
       canvas.width = viewport.width;
       canvas.height = viewport.height;
+      wrap.style.width = viewport.width + 'px';
+      wrap.style.height = viewport.height + 'px';
 
       // Render canvas
       const ctx = canvas.getContext('2d');
       await page.render({ canvasContext: ctx, viewport }).promise;
 
       // Render text layer for selectable text
-      const textLayerDiv = container.querySelector('.text-layer');
+      const textLayerDiv = wrap.querySelector('.text-layer');
       if (textLayerDiv) textLayerDiv.remove();
 
       const textLayer = document.createElement('div');
       textLayer.className = 'text-layer';
       textLayer.style.width = viewport.width + 'px';
       textLayer.style.height = viewport.height + 'px';
-      container.appendChild(textLayer);
+      wrap.appendChild(textLayer);
 
       const textContent = await page.getTextContent();
       await pdfjsLib.renderTextLayer({
@@ -1633,23 +2051,566 @@
         viewport,
       }).promise;
 
+      // Zone boxes are positioned in percentages, so a zoom needs no recomputation at all -
+      // the overlay just has to survive the text layer being torn down and rebuilt.
+      ensureZoneOverlay(wrap);
+      redrawZoneOverlay();
+
       // Update zoom display
       const zoomEl = document.getElementById('pdf-zoom-level');
       if (zoomEl) zoomEl.textContent = Math.round(scale * 100) + '%';
     }
 
-    function pdfZoomIn() {
-      if (!currentPdfDoc) return;
-      currentScale = Math.min(currentScale + 0.25, MAX_SCALE);
+    // Documents uploaded as images have no PDF to hand to PDF.js, but they still need to be
+    // zonable, so draw the bitmap onto the same canvas at the same scale.
+    async function renderImagePage(blobUrl, canvasId, scale) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const wrap = ensureCanvasWrap(canvas);
+
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = blobUrl;
+      });
+
+      // Treat the bitmap as a 72-DPI page so `scale` means the same thing it does for a PDF.
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      wrap.style.width = canvas.width + 'px';
+      wrap.style.height = canvas.height + 'px';
+
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      const textLayerDiv = wrap.querySelector('.text-layer');
+      if (textLayerDiv) textLayerDiv.remove();
+
+      ensureZoneOverlay(wrap);
+      redrawZoneOverlay();
+
+      const zoomEl = document.getElementById('pdf-zoom-level');
+      if (zoomEl) zoomEl.textContent = Math.round(scale * 100) + '%';
+    }
+
+    // ===================== Zone OCR =====================
+    // A reviewer clicks the icon beside a field, drags a box on the page, and that region is
+    // OCR'd straight into the field. The box is remembered per (document type, field), so the
+    // next document of the same type arrives pre-filled.
+    //
+    // All rectangles are normalized fractions of the page. Dividing mouse pixels by the
+    // rendered size cancels the zoom factor, so a box drawn at 400% is the same box at 50%,
+    // and rendering in percentages means zoom needs no recomputation at all.
+
+    let currentImageUrl = null;
+    let zoneState = { armed: null, boxes: {}, templates: {}, showAll: false, provenance: {} };
+    let backfillRunId = null;
+    let backfillTimer = null;
+    let backfillDryRun = false;
+    let backfillDocType = null;
+
+    const FIELD_COLORS = ['#dc2626', '#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777',
+                          '#0891b2', '#65a30d', '#ea580c', '#4f46e5', '#be123c', '#0d9488'];
+
+    function freshZoneState() {
+      return { armed: null, boxes: {}, templates: {}, showAll: zoneState.showAll, provenance: {} };
+    }
+
+    // Stable per-field colour so the same field is the same colour on every document.
+    function fieldColor(name) {
+      let h = 0;
+      for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+      return FIELD_COLORS[h % FIELD_COLORS.length];
+    }
+
+    function fieldLabel(name) {
+      const docType = document.getElementById('edit-document-type').value;
+      const f = (DOC_FIELDS[docType] || []).find(f => f.id === 'field-' + name);
+      return f ? f.label : name.replace(/_/g, ' ');
+    }
+
+    function setFieldProvenance(field, source) {
+      zoneState.provenance[field] = source;
+    }
+
+    // A value the reviewer typed, or one already stored against the document, is never
+    // overwritten by a machine guess. Machine guesses may overwrite each other freely.
+    function canAutoFill(field, input, overwrite) {
+      if (overwrite) return true;
+      if (!input.value.trim()) return true;
+      const p = zoneState.provenance[field];
+      return p === 'zone' || p === 'ocr';
+    }
+
+    function getZoneOverlay() {
+      const canvas = document.getElementById('modal-pdf-canvas');
+      if (!canvas) return null;
+      const wrap = canvas.parentElement;
+      if (!wrap || !wrap.classList.contains('pdf-canvas-wrap')) return null;
+      return wrap.querySelector('.zone-overlay');
+    }
+
+    function redrawZoneOverlay() {
+      const overlay = getZoneOverlay();
+      if (!overlay) return;
+      overlay.querySelectorAll('.zone-box').forEach(el => el.remove());
+
+      // Boxes drawn on this document win over the type's template for the same field.
+      const source = zoneState.showAll
+        ? Object.assign({}, zoneState.templates, zoneState.boxes)
+        : zoneState.boxes;
+
+      Object.entries(source).forEach(([field, rect]) => {
+        const color = zoneState.showAll ? fieldColor(field) : '#dc2626';
+        const box = document.createElement('div');
+        box.className = 'zone-box' + (rect._pending ? ' pending' : '') +
+                        (rect._dimmed ? ' dimmed' : '');
+        box.dataset.field = field;
+        box.style.left = (rect.x * 100) + '%';
+        box.style.top = (rect.y * 100) + '%';
+        box.style.width = (rect.w * 100) + '%';
+        box.style.height = (rect.h * 100) + '%';
+        if (!rect._pending) box.style.borderColor = color;
+
+        if (zoneState.showAll) {
+          const tag = document.createElement('span');
+          tag.className = 'zone-tag';
+          tag.style.background = color;
+          tag.textContent = fieldLabel(field);
+          box.appendChild(tag);
+        }
+        overlay.appendChild(box);
+      });
+    }
+
+    function setZoneBox(field, rect, opts = {}) {
+      zoneState.boxes[field] = Object.assign({}, rect,
+        { _pending: !!opts.pending, _dimmed: !!opts.dimmed });
+      redrawZoneOverlay();
+    }
+
+    function clearZoneBoxes() {
+      zoneState.boxes = {};
+      const overlay = getZoneOverlay();
+      if (overlay) overlay.querySelectorAll('.zone-box, .zone-live').forEach(el => el.remove());
+    }
+
+    function disarmZone() {
+      const overlay = getZoneOverlay();
+      if (overlay) {
+        overlay.classList.remove('arming');
+        overlay.querySelectorAll('.zone-live').forEach(el => el.remove());
+      }
+      document.querySelectorAll('.btn-zone.active').forEach(b => b.classList.remove('active'));
+      zoneState.armed = null;
+    }
+
+    function startZoneDraw(fieldName) {
+      if (zoneState.armed === fieldName) { disarmZone(); return; }
+      disarmZone();
+
+      const overlay = getZoneOverlay();
+      if (!overlay) { alert('Open the document preview first'); return; }
+
+      zoneState.armed = fieldName;
+      overlay.classList.add('arming');
+      const btn = document.querySelector(`.btn-zone[data-field="${fieldName}"]`);
+      if (btn) btn.classList.add('active');
+
+      // The stale box would otherwise sit under the one being drawn.
+      delete zoneState.boxes[fieldName];
+      redrawZoneOverlay();
+    }
+
+    function onZoneDown(e) {
+      if (!zoneState.armed) return;
+      e.preventDefault();
+      const overlay = e.currentTarget;
+      const r = overlay.getBoundingClientRect();
+      const start = { x: e.clientX - r.left, y: e.clientY - r.top };
+
+      const live = document.createElement('div');
+      live.className = 'zone-live';
+      overlay.appendChild(live);
+
+      const move = ev => {
+        const x = Math.max(0, Math.min(ev.clientX - r.left, r.width));
+        const y = Math.max(0, Math.min(ev.clientY - r.top, r.height));
+        live.style.left = Math.min(start.x, x) + 'px';
+        live.style.top = Math.min(start.y, y) + 'px';
+        live.style.width = Math.abs(x - start.x) + 'px';
+        live.style.height = Math.abs(y - start.y) + 'px';
+      };
+
+      const up = ev => {
+        document.removeEventListener('mousemove', move);
+        document.removeEventListener('mouseup', up);
+        live.remove();
+
+        const x = Math.max(0, Math.min(ev.clientX - r.left, r.width));
+        const y = Math.max(0, Math.min(ev.clientY - r.top, r.height));
+        const w = Math.abs(x - start.x), h = Math.abs(y - start.y);
+
+        const field = zoneState.armed;
+        disarmZone();
+        // Ignore a click that was not really a drag.
+        if (w < 8 || h < 8 || !field) return;
+
+        runRegionOcr(field, {
+          x: Math.min(start.x, x) / r.width,
+          y: Math.min(start.y, y) / r.height,
+          w: w / r.width,
+          h: h / r.height,
+        });
+      };
+
+      document.addEventListener('mousemove', move);
+      document.addEventListener('mouseup', up);
+    }
+
+    function showFieldError(field, message) {
+      const input = document.getElementById('field-' + field);
+      if (!input) return;
+      let note = input.parentElement.querySelector('.zone-error');
+      if (!message) { if (note) note.remove(); return; }
+      if (!note) {
+        note = document.createElement('div');
+        note.className = 'zone-error';
+        input.parentElement.appendChild(note);
+      }
+      note.textContent = message;
+    }
+
+    // ISO 6346: a container number's last digit checks the other ten. A misread almost
+    // always breaks it - all 181 numbers in the containers table pass - so a failing one is
+    // flagged for a second look at the scan.
+    const ISO6346_VALUES = (() => {
+      const v = {};
+      let n = 10;
+      for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+        if (n % 11 === 0) n++;
+        v[c] = n++;
+      }
+      return v;
+    })();
+
+    function iso6346Ok(cn) {
+      if (!/^[A-Z]{4}\d{7}$/.test(cn)) return false;
+      let sum = 0;
+      for (let i = 0; i < 10; i++) {
+        sum += (/\d/.test(cn[i]) ? +cn[i] : ISO6346_VALUES[cn[i]]) * 2 ** i;
+      }
+      return sum % 11 % 10 === +cn[10];
+    }
+
+    function checkContainerField() {
+      const input = document.getElementById('field-container_number');
+      if (!input) return;
+      const v = input.value.trim().toUpperCase().replace(/[\s-]/g, '');
+      let msg = '';
+      if (v && !/^[A-Z]{4}\d{7}$/.test(v)) msg = 'Not a container number - 4 letters then 7 digits.';
+      else if (v && !iso6346Ok(v)) msg = 'Check digit does not match - probably misread. Compare with the scan.';
+      input.classList.toggle('is-invalid', !!msg);
+      let note = input.parentElement.querySelector('.field-check');
+      if (!msg) { if (note) note.remove(); return; }
+      if (!note) {
+        note = document.createElement('div');
+        note.className = 'field-check';
+        input.parentElement.appendChild(note);
+      }
+      note.textContent = msg;
+    }
+
+    function setEngineChip(field, engine) {
+      const badge = document.getElementById('conf-' + field);
+      if (!badge) return;
+      let chip = badge.parentElement.querySelector(`.engine-chip[data-field="${field}"]`);
+      if (!engine) { if (chip) chip.remove(); return; }
+      if (!chip) {
+        chip = document.createElement('span');
+        chip.className = 'engine-chip';
+        chip.dataset.field = field;
+        badge.parentElement.insertBefore(chip, badge);
+      }
+      chip.className = 'engine-chip eng-' + engine;
+      chip.textContent = engine === 'vision_llm' ? 'AI' :
+                         engine === 'tesseract' ? 'OCR' :
+                         engine === 'none' ? 'empty' : 'low';
+    }
+
+    async function runRegionOcr(field, rect) {
+      const input = document.getElementById('field-' + field);
+      const btn = document.querySelector(`.btn-zone[data-field="${field}"]`);
+      if (!input || !currentDoc || !currentDoc.doc) return;
+
+      setZoneBox(field, rect, { pending: true });
+      showFieldError(field, '');
+      input.disabled = true;
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+
+      try {
+        const res = await api('POST', `/documents/${currentDoc.doc.job_id}/ocr-region`, {
+          field_name: field,
+          rect: rect,
+          location: currentLocation() || undefined,
+          page_number: 1,
+        });
+
+        input.value = res.value || '';
+        if (field === 'container_number') checkContainerField();
+        setFieldProvenance(field, 'zone');
+        updateConfidenceBadge(field, res.confidence);
+        setEngineChip(field, res.engine);
+        setZoneBox(field, rect);
+
+        if (!res.value) {
+          showFieldError(field, 'Nothing readable in that box - try a slightly larger one.');
+        } else if (!res.template_saved && res.template_note) {
+          showFieldError(field, res.template_note);
+        }
+        if (res.template) zoneState.templates[field] = res.template;
+      } catch (e) {
+        console.error('Zone OCR error:', e);
+        showFieldError(field, 'OCR failed: ' + e.message);
+        setZoneBox(field, rect, { pending: true });
+      } finally {
+        input.disabled = false;
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="mdi mdi-selection-drag"></i>'; }
+      }
+    }
+
+    // A template belongs to a form, and the issuer identifies the form - so zones follow the
+    // Location field, not the document type. One transaction type arrives on several
+    // different forms, which is what made document_type the wrong key.
+    function currentLocation() {
+      const el = document.getElementById('cls-location');
+      return (el && el.value || '').trim().toLowerCase();
+    }
+
+    async function loadZoneTemplates(location) {
+      zoneState.templates = {};
+      if (!location || location === 'unknown' || location === 'new') return;
+      try {
+        const res = await api('GET', `/zones/${encodeURIComponent(location)}`);
+        (res.zones || []).forEach(z => {
+          zoneState.templates[z.field_name] = { x: z.x, y: z.y, w: z.w, h: z.h,
+                                                sample_count: z.sample_count };
+        });
+      } catch (e) {
+        // A type with no zones yet 422s; that is not worth surfacing.
+        console.debug('No zone templates for', location, e.message);
+      }
+    }
+
+    async function applyZones(location, opts = {}) {
+      if (!currentDoc || !currentDoc.doc) return;
+      location = location || currentLocation();
+      if (!location || location === 'unknown' || location === 'new') return;
+
+      await loadZoneTemplates(location);
+      if (!Object.keys(zoneState.templates).length) { redrawZoneOverlay(); return; }
+
+      let res;
+      try {
+        res = await api('POST', `/documents/${currentDoc.doc.job_id}/apply-zones`,
+                        { location: location, page_number: 1 });
+      } catch (e) {
+        console.error('apply-zones failed:', e);
+        return;
+      }
+
+      Object.entries(res.results || {}).forEach(([field, r]) => {
+        const input = document.getElementById('field-' + field);
+        if (!input) return;
+
+        if (r.value && canAutoFill(field, input, opts.overwrite)) {
+          input.value = r.value;
+          setFieldProvenance(field, 'zone');
+          updateConfidenceBadge(field, r.confidence);
+          setEngineChip(field, r.engine);
+          setZoneBox(field, r.rect);
+        } else {
+          // The field is spoken for, but showing where the zone points still tells the
+          // reviewer whether the template is aimed at the right place.
+          setZoneBox(field, r.rect, { dimmed: true });
+        }
+      });
+    }
+
+    function toggleAllZones() {
+      zoneState.showAll = !zoneState.showAll;
+      const btn = document.getElementById('zone-toggle-btn');
+      if (btn) {
+        btn.classList.toggle('btn-outline-secondary', !zoneState.showAll);
+        btn.classList.toggle('btn-secondary', zoneState.showAll);
+        btn.innerHTML = `<i class="mdi mdi-eye${zoneState.showAll ? '' : '-outline'}"></i> Zones`;
+      }
+      renderZoneLegend();
+      redrawZoneOverlay();
+    }
+
+    function renderZoneLegend() {
+      const el = document.getElementById('zone-legend');
+      if (!el) return;
+      if (!zoneState.showAll) { el.style.display = 'none'; return; }
+
+      const fields = Object.keys(
+        Object.assign({}, zoneState.templates, zoneState.boxes)).sort();
+      if (!fields.length) {
+        el.style.display = 'block';
+        el.innerHTML = '<span class="text-muted">No saved zones for this document type yet - '
+                     + 'click the box icon beside a field to create one.</span>';
+        return;
+      }
+      el.style.display = 'flex';
+      el.innerHTML = fields.map(f => {
+        const n = (zoneState.templates[f] || {}).sample_count;
+        return `<span><span class="swatch" style="background:${fieldColor(f)}"></span>`
+             + `${fieldLabel(f)}${n ? ` (${n})` : ''}</span>`;
+      }).join('');
+    }
+
+    // Preserve typed work across a document-type change. Rebuilding the form used to discard
+    // everything, which made correcting a misclassification expensive.
+    async function onDocTypeChange() {
+      const typeSelect = document.getElementById('edit-document-type');
+      const newType = typeSelect.value;
+
+      const keep = {};
+      document.querySelectorAll('#dynamic-fields-container input, #dynamic-fields-container textarea')
+        .forEach(input => {
+          const name = input.dataset.field || input.id.replace('field-', '');
+          const prov = zoneState.provenance[name];
+          // Machine guesses were made for the old type; only human and stored values carry over.
+          if (input.value.trim() && (prov === 'user' || prov === 'db' || !prov)) {
+            keep[name] = { value: input.value, provenance: prov || 'user' };
+          }
+        });
+
+      buildDynamicFields(newType);
+
+      Object.entries(keep).forEach(([name, saved]) => {
+        const input = document.getElementById('field-' + name);
+        if (input) { input.value = saved.value; zoneState.provenance[name] = saved.provenance; }
+      });
+
+      clearZoneBoxes();
+      await applyZones();
+      renderZoneLegend();
+    }
+
+    // ---- Backfill: apply this type's zones across every document already in the queue ----
+
+    async function startBackfill() {
+      const docType = currentLocation();
+      if (!docType || docType === 'unknown' || docType === 'new') {
+        alert('Set the Location first - zones are keyed on the issuer.');
+        return;
+      }
+      if (!Object.keys(zoneState.templates).length) {
+        alert('No saved zones for this type yet - draw at least one box first.');
+        return;
+      }
+      // Always preview first. A document type can cover more than one physical layout, and
+      // a template that fits this document may read nonsense off the others - which is much
+      // easier to judge from a sample than to undo across a thousand records.
+      await runBackfill(docType, { dry_run: true });
+    }
+
+    async function runBackfill(docType, opts) {
+      try {
+        const res = await api('POST', `/zones/${encodeURIComponent(docType)}/backfill`, opts);
+        backfillRunId = res.run_id;
+        backfillDryRun = !!opts.dry_run;
+        backfillDocType = docType;
+        document.getElementById('backfill-status').style.display = 'block';
+        pollBackfill();
+      } catch (e) {
+        alert('Could not start backfill: ' + e.message);
+      }
+    }
+
+    function offerBackfillCommit(status) {
+      const lines = (status.preview || []).slice(0, 12)
+        .map(p => `  ${p.field}: ${p.value}  (${Math.round(p.confidence * 100)}%, ${p.engine})`);
+
+      if (!status.fields_written) {
+        alert(`Preview of "${backfillDocType}": nothing would be written across `
+            + `${status.processed} documents.\n\n`
+            + `${status.skipped_low_confidence || 0} readings were below the confidence floor. `
+            + 'The saved zones probably do not line up with the rest of this type - draw a '
+            + 'box on one of those documents to teach it that layout.');
+        return;
+      }
+
+      const ok = confirm(
+        `Preview of "${backfillDocType}"\n\n`
+        + `${status.fields_written} fields would be filled across ${status.processed} documents `
+        + `(${status.skipped_low_confidence || 0} low-confidence readings skipped).\n\n`
+        + `Sample of what would be written:\n${lines.join('\n')}\n\n`
+        + 'Do these look right? OK writes them; Cancel changes nothing.');
+
+      if (ok) runBackfill(backfillDocType, { dry_run: false });
+    }
+
+    async function pollBackfill() {
+      if (!backfillRunId) return;
+      try {
+        const s = await api('GET', `/zones/backfill/${backfillRunId}`);
+        const pct = s.total ? Math.round((s.processed / s.total) * 100) : 0;
+        document.getElementById('backfill-progress').style.width = pct + '%';
+        document.getElementById('backfill-label').textContent =
+          `${s.dry_run ? 'Previewing' : 'Backfilling'} ${s.document_type}: `
+          + `${s.processed}/${s.total} documents, `
+          + `${s.fields_written} fields ${s.dry_run ? 'would be written' : 'written'} (${s.status})`;
+
+        if (['done', 'failed', 'cancelled'].includes(s.status)) {
+          if (s.error) { console.error('Backfill error:', s.error); alert('Backfill failed: ' + s.error); }
+          const wasDryRun = s.dry_run && s.status === 'done';
+          backfillRunId = null;
+          clearTimeout(backfillTimer);
+          if (wasDryRun) offerBackfillCommit(s);
+          setTimeout(() => {
+            const el = document.getElementById('backfill-status');
+            if (el && !backfillRunId) el.style.display = 'none';
+          }, 8000);
+          return;
+        }
+      } catch (e) {
+        console.error('Backfill poll failed:', e);
+      }
+      backfillTimer = setTimeout(pollBackfill, 2000);
+    }
+
+    async function cancelBackfill() {
+      if (!backfillRunId) return;
+      try { await api('POST', `/zones/backfill/${backfillRunId}/cancel`); } catch (e) { /* ignore */ }
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && zoneState.armed) disarmZone();
+    });
+
+    // ===================== end Zone OCR =====================
+
+    function pdfRerender() {
       const canvasId = currentPdfPage ? 'modal-pdf-canvas' : 'pdf-canvas-standalone';
-      renderPdfPage(currentPdfDoc, canvasId, currentScale);
+      if (currentPdfDoc) return renderPdfPage(currentPdfDoc, canvasId, currentScale);
+      if (currentImageUrl) return renderImagePage(currentImageUrl, canvasId, currentScale);
+    }
+
+    function pdfZoomIn() {
+      if (!currentPdfDoc && !currentImageUrl) return;
+      currentScale = Math.min(currentScale + 0.25, MAX_SCALE);
+      pdfRerender();
     }
 
     function pdfZoomOut() {
-      if (!currentPdfDoc) return;
+      if (!currentPdfDoc && !currentImageUrl) return;
       currentScale = Math.max(currentScale - 0.25, MIN_SCALE);
-      const canvasId = currentPdfPage ? 'modal-pdf-canvas' : 'pdf-canvas-standalone';
-      renderPdfPage(currentPdfDoc, canvasId, currentScale);
+      pdfRerender();
     }
 
     // --- View PDF (standalone modal) ---
@@ -1671,11 +2632,18 @@
         downloadBtn.href = currentPdfBlobUrl;
         downloadBtn.download = (currentDoc?.doc?.filename) || (jobId + '.pdf');
 
-        // Load with PDF.js
         currentPdfPage = null;
-        currentPdfDoc = await pdfjsLib.getDocument(currentPdfBlobUrl).promise;
         currentScale = 1.5;
-        await renderPdfPage(currentPdfDoc, 'pdf-canvas-standalone', currentScale);
+        currentPdfDoc = null;
+        currentImageUrl = null;
+
+        if (blob.type && blob.type.startsWith('image/')) {
+          currentImageUrl = currentPdfBlobUrl;
+          await renderImagePage(currentPdfBlobUrl, 'pdf-canvas-standalone', currentScale);
+        } else {
+          currentPdfDoc = await pdfjsLib.getDocument(currentPdfBlobUrl).promise;
+          await renderPdfPage(currentPdfDoc, 'pdf-canvas-standalone', currentScale);
+        }
 
         pdfModal.show();
       } catch (e) {
@@ -1692,9 +2660,14 @@
         const fields = currentDoc.extracted_fields || [];
 
         currentDoc.doc = doc;
+        zoneState = freshZoneState();
+        extraFields = [];   // added fields belong to the document being reviewed, not the next one
+        customFields = [];
 
         document.getElementById('modal-filename').textContent = doc.filename || 'Unknown';
-        loadPdfPreview(jobId);
+        // Awaited, because the zone pass below needs the canvas to exist before it can draw
+        // boxes on it.
+        await loadPdfPreview(jobId);
 
         let docType = doc.document_type || 'unknown';
         const knownType = DOC_TYPES.find(t => t.value === docType);
@@ -1708,6 +2681,20 @@
           `<option value="${t.value}" ${(docType === t.value) ? 'selected' : ''}>${t.label}</option>`
         ).join('');
 
+        // A stored field outside the type's starting set - one a reviewer added, or one a
+        // re-run found - must still show. Hidden, it was also dropped by the next save,
+        // which rewrites the document's fields from what is on the form.
+        const starting = new Set(fieldsForType(docType).map(f => f.id));
+        fields.forEach(f => {
+          const id = 'field-' + f.field_name;
+          if (!f.field_value || starting.has(id) || id === 'field-notes') return;
+          const known = ALL_FIELDS.find(k => k.id === id);
+          if (known) extraFields.push(known);
+          else customFields.push({ id, custom: true,
+            label: f.field_name.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) });
+          starting.add(id);
+        });
+
         buildDynamicFields(docType);
 
         const fieldConfidenceMap = {};
@@ -1719,6 +2706,7 @@
           if (fieldConfidenceMap[fieldName]) {
             input.value = fieldConfidenceMap[fieldName].field_value || '';
             updateConfidenceBadge(fieldName, fieldConfidenceMap[fieldName].confidence);
+            setFieldProvenance(fieldName, 'db');
           }
         });
 
@@ -1729,48 +2717,122 @@
         document.getElementById('container-matches').innerHTML = '';
 
         modal.show();
+        loadContainerLink(jobId);
+        loadPageNav(doc);
+
+        // Fill whatever is still empty from this type's saved zones. Runs after show() so the
+        // modal is not held closed waiting on OCR.
+        // Runs after loadClassification has had a chance to set the Location field.
+        checkContainerField();
+        loadClassification(jobId).then(() => applyZones().then(() => {
+          renderZoneLegend();
+          checkContainerField();
+        }));
       } catch (e) {
         console.error('View error:', e);
         alert('Failed to load document: ' + e.message);
       }
     }
 
+    // Fields a reviewer has added to this document beyond its type's starting set. Kept
+    // per-document so adding "Seal Number" to one gate ticket does not reshape every other.
+    let extraFields = [];
+
+    function fieldsForType(docType) {
+      const spec = DOC_FIELDS[docType];
+      // 'ALL' means the type has no meaningful starting set - an unclassified document, or a
+      // brand new one - so offer the whole vocabulary rather than a dead end.
+      const base = spec === 'ALL' ? ALL_FIELDS.slice() : (spec || ALL_FIELDS.slice());
+      const seen = new Set(base.map(f => f.id));
+      return base.concat(extraFields.filter(f => !seen.has(f.id)))
+                 .concat(customFields.filter(f => !seen.has(f.id)));
+    }
+
     function buildDynamicFields(docType) {
       const container = document.getElementById('dynamic-fields-container');
       const customTypeRow = document.getElementById('custom-type-row');
-      const fields = DOC_FIELDS[docType] || [];
+      const fields = fieldsForType(docType);
 
       customTypeRow.style.display = docType === 'new' ? 'flex' : 'none';
 
       let html = '';
       fields.forEach(field => {
+        const name = field.id.replace('field-', '');
+        // The zone trigger must be a <button>: saveDocument collects every input and textarea
+        // in this container, and an <input type=button> would be serialized as a field value.
         html += `
           <div class="col-md-6">
             <label class="field-label">
               <span>${field.label}</span>
-              <span id="conf-${field.id.replace('field-', '')}" class="badge bg-secondary confidence-badge">-</span>
+              <span class="d-flex align-items-center gap-1">
+                <button type="button" class="btn-zone" data-field="${name}"
+                        title="Draw a box on the document to read this field"
+                        onclick="startZoneDraw('${name}')"><i class="mdi mdi-selection-drag"></i></button>
+                <span id="conf-${name}" class="badge bg-secondary confidence-badge">-</span>
+              </span>
             </label>
-            <input type="text" class="form-control" id="${field.id}">
+            <input type="text" class="form-control" id="${field.id}" data-field="${name}">
           </div>
         `;
       });
 
-      if (docType !== 'new' && docType !== 'unknown' && !fields.find(f => f.id === 'field-notes')) {
+      if (!fields.find(f => f.id === 'field-notes')) {
         html += `
           <div class="col-12">
             <label class="field-label">
               <span>Notes</span>
-              <span id="conf-notes" class="badge bg-secondary confidence-badge">-</span>
+              <span class="d-flex align-items-center gap-1">
+                <button type="button" class="btn-zone" data-field="notes"
+                        title="Draw a box on the document to read this field"
+                        onclick="startZoneDraw('notes')"><i class="mdi mdi-selection-drag"></i></button>
+                <span id="conf-notes" class="badge bg-secondary confidence-badge">-</span>
+              </span>
             </label>
-            <textarea class="form-control" id="field-notes" rows="2"></textarea>
+            <textarea class="form-control" id="field-notes" rows="2" data-field="notes"></textarea>
           </div>
         `;
       }
 
+      const present = new Set(fields.map(f => f.id));
+      const addable = ALL_FIELDS.filter(f => !present.has(f.id));
+      html += `
+        <div class="col-12 mt-1 d-flex flex-wrap gap-2 align-items-center">
+          ${addable.length ? `
+          <div class="input-group input-group-sm" style="max-width:18rem;">
+            <select class="form-select" id="add-field-select">
+              <option value="">Add a known field…</option>
+              ${addable.map(f => `<option value="${f.id}">${f.label}</option>`).join('')}
+            </select>
+            <button class="btn btn-outline-secondary" type="button" onclick="addFieldToDocument()">
+              <i class="mdi mdi-plus"></i>
+            </button>
+          </div>` : ''}
+          <div class="input-group input-group-sm" style="max-width:24rem;">
+            <input class="form-control" id="custom-field-name" placeholder="New field name">
+            <input class="form-control" id="custom-field-value" placeholder="Value">
+            <button class="btn btn-outline-secondary" type="button" onclick="addCustomField()"
+                    title="Add a field this document needs that the list does not have">
+              <i class="mdi mdi-plus"></i>
+            </button>
+          </div>
+        </div>`;
+
       container.innerHTML = html;
 
+      // Anything the reviewer types is theirs; zone results must never overwrite it.
+      // Delegated once - innerHTML replaces the children but not the container, so binding
+      // per rebuild would stack up a listener for every document type ever selected.
+      if (!container.dataset.provenanceBound) {
+        container.addEventListener('input', e => {
+          const name = e.target.dataset.field;
+          if (name) setFieldProvenance(name, 'user');
+          if (name === 'container_number') checkContainerField();
+        });
+        container.dataset.provenanceBound = '1';
+      }
+
       const typeSelect = document.getElementById('edit-document-type');
-      typeSelect.onchange = () => buildDynamicFields(typeSelect.value);
+      typeSelect.onchange = onDocTypeChange;
     }
 
     function updateConfidenceBadge(fieldName, confidence) {
@@ -1793,21 +2855,35 @@
       }
     }
 
+    let modalPreviewUrl = null;
+
     async function loadPdfPreview(jobId) {
       try {
         const response = await fetch(API_BASE + '/documents/' + jobId + '/file', {
           headers: { 'X-API-Key': API_KEY },
         });
-        if (response.ok) {
-          const blob = await response.blob();
-          const blobUrl = URL.createObjectURL(blob);
-          currentPdfPage = 1;
-          currentPdfDoc = await pdfjsLib.getDocument(blobUrl).promise;
-          currentScale = 1.5;
+        if (!response.ok) return;
+
+        const blob = await response.blob();
+        if (modalPreviewUrl) URL.revokeObjectURL(modalPreviewUrl);
+        modalPreviewUrl = URL.createObjectURL(blob);
+
+        currentPdfPage = 1;
+        currentScale = 1.5;
+        currentPdfDoc = null;
+        currentImageUrl = null;
+
+        // Plenty of documents were uploaded as photos rather than PDFs. They render onto the
+        // same canvas so that zones work identically for both.
+        if (blob.type && blob.type.startsWith('image/')) {
+          currentImageUrl = modalPreviewUrl;
+          await renderImagePage(modalPreviewUrl, 'modal-pdf-canvas', currentScale);
+        } else {
+          currentPdfDoc = await pdfjsLib.getDocument(modalPreviewUrl).promise;
           await renderPdfPage(currentPdfDoc, 'modal-pdf-canvas', currentScale);
         }
       } catch (e) {
-        console.error('PDF load error:', e);
+        console.error('Preview load error:', e);
       }
     }
 
@@ -1827,6 +2903,7 @@
           const badge = document.getElementById('conf-' + field);
           if (input && !input.value) {
             input.value = match[1].trim();
+            setFieldProvenance(field, 'ocr');
             if (badge) {
               badge.textContent = '60%';
               badge.className = 'badge confidence-badge conf-medium';
@@ -1834,6 +2911,249 @@
           }
         }
       });
+    }
+
+    // ===================== Classification =====================
+    // Two independent things about a document: who issued it, and what the transaction was.
+    // The issuer is also the layout, which is what lets zone templates stay honest.
+    // Whatever the reviewer sets here becomes a labelled example the classifier learns from,
+    // so the next document on the same form arrives already filled in.
+
+    const CLS_AXES = ['location', 'equipment', 'direction', 'load_state', 'doc_class'];
+    let clsVocab = null;
+
+    async function loadClassificationVocabulary() {
+      if (clsVocab) return clsVocab;
+      try {
+        clsVocab = await api('GET', '/classification/vocabulary');
+      } catch (e) {
+        console.warn('vocabulary unavailable:', e.message);
+        return null;
+      }
+
+      const opts = (values, blank) =>
+        `<option value="">${blank}</option>` +
+        values.map(v => `<option value="${v}">${v.replace(/_/g, ' ')}</option>`).join('');
+
+      document.getElementById('cls-doc_class').innerHTML = opts(clsVocab.doc_class, '—');
+      document.getElementById('cls-equipment').innerHTML = opts(clsVocab.equipment, '—');
+      document.getElementById('cls-direction').innerHTML = opts(clsVocab.direction, '—');
+      document.getElementById('cls-load_state').innerHTML = opts(clsVocab.load_state, '—');
+      document.getElementById('cls-location-list').innerHTML =
+        clsVocab.locations.map(l => `<option value="${l.value}">${l.count} docs</option>`).join('');
+      document.getElementById('cls-custom-list').innerHTML =
+        (clsVocab.custom_labels || []).map(l => `<option value="${esc(l.value)}">`).join('');
+
+      document.getElementById('cls-doc_class').onchange = updateCustomLabelVisibility;
+      // Correcting the issuer means a different form, so the zones change with it.
+      document.getElementById('cls-location').onchange = () => {
+        clearZoneBoxes();
+        applyZones().then(renderZoneLegend);
+      };
+      return clsVocab;
+    }
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g,
+        c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // A cargo state is a fact about a container; a bare chassis does not have one.
+    function updateCustomLabelVisibility() {
+      const cls = document.getElementById('cls-doc_class').value;
+      document.getElementById('cls-custom-row').style.display =
+        cls === 'business_other' ? 'block' : 'none';
+      const eq = document.getElementById('cls-equipment').value;
+      document.getElementById('cls-load_state').disabled = (eq === 'chassis');
+      if (eq === 'chassis') document.getElementById('cls-load_state').value = '';
+    }
+
+    async function loadClassification(jobId) {
+      await loadClassificationVocabulary();
+      const hint = document.getElementById('cls-suggestion');
+      const badge = document.getElementById('cls-confidence');
+
+      let res;
+      try {
+        res = await api('GET', `/documents/${jobId}/classify`);
+      } catch (e) {
+        hint.textContent = 'Classifier unavailable.';
+        return;
+      }
+
+      // Anything already recorded wins over a fresh guess - it may have been set by a human.
+      const cur = res.current || {};
+      CLS_AXES.forEach(axis => {
+        const el = document.getElementById('cls-' + axis);
+        if (el) el.value = cur[axis] || res[axis] || '';
+      });
+      document.getElementById('cls-custom_label').value = cur.custom_label || '';
+      updateCustomLabelVisibility();
+
+      const pct = Math.round((res.confidence || 0) * 100);
+      badge.textContent = pct + '%';
+      badge.className = 'badge confidence-badge ms-2 ' +
+        (pct >= 75 ? 'conf-high' : pct >= 45 ? 'conf-medium' : 'conf-low');
+
+      const n = (res.neighbours && res.neighbours.location) || [];
+      if (res.needs_manual_review) {
+        hint.className = 'cls-hint needs-review';
+        hint.innerHTML = '<strong>Needs a look.</strong> This does not resemble anything '
+          + 'labelled yet — a new form, or not freight paperwork. Set what it is below and '
+          + 'the classifier will recognise the next one.';
+      } else if (res.matched_by === 'header') {
+        hint.className = 'cls-hint confident';
+        hint.innerHTML = '<strong>POD</strong> — recognised by the LASIE POD header.';
+      } else if (n.length) {
+        hint.className = 'cls-hint confident';
+        hint.innerHTML = `<strong>${esc(res.transaction_label || res.doc_class || 'Classified')}</strong>`
+          + ` — matched from ${n.length} similar document${n.length > 1 ? 's' : ''}: `
+          + n.map(x => `<code>${esc(x.job_id)}</code> ${Math.round(x.similarity * 100)}%`).join(', ')
+          + '. Correct anything wrong and it learns from it.';
+      } else {
+        hint.className = 'cls-hint';
+        hint.innerHTML = 'Nothing labelled yet to compare against. Whatever you set here '
+          + 'becomes the first example.';
+      }
+    }
+
+    async function saveClassification() {
+      if (!currentDoc || !currentDoc.doc) return;
+      const payload = { apply_to_document: true };
+      CLS_AXES.forEach(a => {
+        const v = (document.getElementById('cls-' + a) || {}).value;
+        payload[a] = v ? v : null;
+      });
+      const custom = document.getElementById('cls-custom_label').value.trim();
+      payload.custom_label = custom || null;
+
+      if (!CLS_AXES.some(a => payload[a]) && !payload.custom_label) return;
+
+      try {
+        await api('POST', `/documents/${currentDoc.doc.job_id}/classification`, payload);
+      } catch (e) {
+        // A classification that fails to save must not block saving the document itself.
+        console.warn('Could not save classification:', e.message);
+      }
+    }
+
+    // ===================== end Classification =====================
+
+    function addFieldToDocument() {
+      const sel = document.getElementById('add-field-select');
+      const id = sel && sel.value;
+      if (!id) return;
+      const field = ALL_FIELDS.find(f => f.id === id);
+      if (!field || extraFields.some(f => f.id === id)) return;
+
+      // Preserve what is already typed - buildDynamicFields replaces the whole form.
+      const keep = {};
+      document.querySelectorAll('#dynamic-fields-container input, #dynamic-fields-container textarea')
+        .forEach(i => { if (i.dataset.field && i.value.trim()) keep[i.dataset.field] = i.value; });
+
+      extraFields.push(field);
+      buildDynamicFields(document.getElementById('edit-document-type').value);
+      Object.entries(keep).forEach(([name, v]) => {
+        const el = document.getElementById('field-' + name);
+        if (el) el.value = v;
+      });
+      redrawZoneOverlay();
+    }
+
+    // Fields invented by a reviewer for this document. Anything scanned can carry something
+    // the fixed list has never heard of, and being unable to record it is worse than an
+    // untidy vocabulary.
+    let customFields = [];
+
+    function slugField(name) {
+      return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+    }
+
+    function addCustomField() {
+      const nameEl = document.getElementById('custom-field-name');
+      const valEl = document.getElementById('custom-field-value');
+      const raw = (nameEl.value || '').trim();
+      const slug = slugField(raw);
+      if (!slug) { alert('Give the field a name.'); return; }
+
+      const id = 'field-' + slug;
+      if (document.getElementById(id)) { alert('That field is already on this document.'); return; }
+
+      customFields.push({ id, label: raw, custom: true });
+
+      const keep = {};
+      document.querySelectorAll('#dynamic-fields-container input[data-field], #dynamic-fields-container textarea[data-field]')
+        .forEach(i => { if (i.value.trim()) keep[i.dataset.field] = i.value; });
+      keep[slug] = valEl.value;
+
+      buildDynamicFields(document.getElementById('edit-document-type').value);
+      Object.entries(keep).forEach(([n, v]) => {
+        const el = document.getElementById('field-' + n);
+        if (el) el.value = v;
+      });
+      setFieldProvenance(slug, 'user');
+      redrawZoneOverlay();
+    }
+
+    let completeModal = null;
+
+    function openCompleteDialog() {
+      if (!currentDoc || !currentDoc.doc) return;
+      completeModal = completeModal || new bootstrap.Modal(document.getElementById('complete-modal'));
+      document.getElementById('complete-filename').textContent =
+        currentDoc.doc.filename || currentDoc.doc.job_id;
+      const input = document.getElementById('complete-confirm-input');
+      const btn = document.getElementById('complete-confirm-btn');
+      document.getElementById('complete-error').textContent = '';
+      input.value = '';
+      btn.disabled = true;
+      input.oninput = () => { btn.disabled = input.value.trim().toLowerCase() !== 'complete'; };
+      completeModal.show();
+      setTimeout(() => input.focus(), 300);
+    }
+
+    async function confirmComplete() {
+      const input = document.getElementById('complete-confirm-input');
+      const err = document.getElementById('complete-error');
+      if (input.value.trim().toLowerCase() !== 'complete') {
+        err.textContent = 'Type the word complete to confirm.';
+        return;
+      }
+      const btn = document.getElementById('complete-confirm-btn');
+      btn.disabled = true;
+      try {
+        // Save the values first, then mark the document. If the save fails the document is
+        // not marked, so a source of truth can never be recorded without its data.
+        const next = await nextDocForFlow();
+        await saveDocument({ silent: true, keepOpen: true });
+        await api('POST', `/documents/${currentDoc.doc.job_id}/complete`, { confirm: input.value.trim() });
+        completeModal.hide();
+        listDirty = true;
+        if (next) viewDoc(next.job_id);
+        else modal.hide();
+      } catch (e) {
+        err.textContent = 'Could not complete: ' + e.message;
+        btn.disabled = false;
+      }
+    }
+
+    async function finalizeZoneSamples() {
+      if (!currentDoc || !currentDoc.doc) return;
+      const drawn = Object.keys(zoneState.boxes);
+      if (!drawn.length) return;
+
+      const values = {};
+      drawn.forEach(field => {
+        const input = document.getElementById('field-' + field);
+        if (input) values[field] = input.value.trim();
+      });
+
+      try {
+        await api('POST', `/documents/${currentDoc.doc.job_id}/zone-samples/finalize`, { values });
+      } catch (e) {
+        // Losing the training annotation must never block saving the document itself.
+        console.warn('Could not finalize zone samples:', e.message);
+      }
     }
 
     async function searchContainers() {
@@ -1870,12 +3190,61 @@
     }
 
     function selectContainer(containerNumber) {
-      document.getElementById('field-container_number').value = containerNumber;
+      const input = document.getElementById('field-container_number');
+      if (input) { input.value = containerNumber; checkContainerField(); }
       document.getElementById('container-matches').innerHTML = '';
-      document.getElementById('container-search').value = containerNumber;
+      document.getElementById('container-search').value = '';
+      setContainerLink(containerNumber);
     }
 
-    async function saveDocument() {
+    // The document's link to a TMS container (shared/container_link.py). Made automatically
+    // when the scan names exactly one container the TMS knows; otherwise offered here.
+    async function loadContainerLink(jobId) {
+      const box = document.getElementById('container-link');
+      box.innerHTML = '';
+      let res;
+      try {
+        res = await api('GET', `/documents/${jobId}/container`);
+      } catch (e) {
+        box.innerHTML = '<div class="text-muted small">Container link unavailable.</div>';
+        return;
+      }
+      if (!currentDoc || !currentDoc.doc || currentDoc.doc.job_id !== jobId) return;
+
+      const meta = c => [c.company, c.status, c.terminal].filter(Boolean).map(esc).join(' · ');
+      let html = '';
+      if (res.linked) {
+        html += `<div class="link-card linked"><i class="mdi mdi-link-variant text-success"></i>
+          <strong>${esc(res.linked.container_number)}</strong>
+          <span class="text-muted">${meta(res.linked)}${res.linked_by === 'auto' ? ' · linked automatically' : ''}</span>
+          <button class="btn btn-sm btn-outline-secondary ms-auto" onclick="setContainerLink(null)">Unlink</button></div>`;
+      }
+      res.candidates
+        .filter(c => !res.linked || c.container_number !== res.linked.container_number)
+        .forEach(c => {
+          html += `<div class="link-card"><strong>${esc(c.container_number)}</strong>
+            <span class="text-muted">${c.in_tms ? meta(c) || 'in the TMS' : 'not in the TMS'} · from the ${c.sources.join(' and ')}</span>
+            ${c.in_tms ? `<button class="btn btn-sm btn-primary ms-auto" onclick="setContainerLink('${esc(c.container_number)}')">Link</button>` : ''}</div>`;
+        });
+      if (!html && res.linked_by === 'reviewer') {
+        html = '<div class="text-muted small">Unlinked by a reviewer.</div>';
+      } else if (!html) {
+        html = '<div class="text-muted small">No container number on this document is in the TMS.</div>';
+      }
+      box.innerHTML = html;
+    }
+
+    async function setContainerLink(number) {
+      if (!currentDoc || !currentDoc.doc) return;
+      try {
+        await api('PUT', `/documents/${currentDoc.doc.job_id}/container`, { container_number: number });
+        loadContainerLink(currentDoc.doc.job_id);
+      } catch (e) {
+        alert('Could not link: ' + e.message);
+      }
+    }
+
+    async function saveDocument(opts = {}) {
       if (!currentDoc || !currentDoc.doc) return;
 
       let docType = document.getElementById('edit-document-type').value;
@@ -1893,54 +3262,104 @@
         ocr_text: currentDoc.doc.ocr_text || undefined,
       };
 
-      const visibleInputs = document.querySelectorAll('#dynamic-fields-container input, #dynamic-fields-container textarea');
-      visibleInputs.forEach(input => {
-        const fieldName = input.id.replace('field-', '');
-        if (fieldName !== 'custom_type' && input.value.trim()) {
-          saveData[fieldName] = input.value.trim();
-        }
-      });
+      const customIds = new Set(customFields.map(f => f.id));
+      const custom = {};
+      document.querySelectorAll('#dynamic-fields-container input[data-field], #dynamic-fields-container textarea[data-field]')
+        .forEach(input => {
+          const fieldName = input.dataset.field;
+          if (fieldName === 'custom_type' || !input.value.trim()) return;
+          if (customIds.has('field-' + fieldName)) custom[fieldName] = input.value.trim();
+          else saveData[fieldName] = input.value.trim();
+        });
+      if (Object.keys(custom).length) saveData.custom_fields = custom;
+
+      // Record what the reviewer actually kept for each drawn box, so the training corpus can
+      // later be filtered to readings a human accepted rather than merely saw.
+      await finalizeZoneSamples();
+      await saveClassification();
 
       try {
         await api('POST', `/documents/${currentDoc.doc.job_id}/save`, saveData);
+        if (opts.keepOpen) return;
         modal.hide();
         loadReviewDocs();
         loadStats();
-        alert('Document saved successfully');
+        if (!opts.silent) alert('Document saved successfully');
       } catch (e) {
         console.error('Save error:', e);
+        if (opts.silent) throw e;
         alert('Failed to save: ' + e.message);
       }
     }
 
-    async function saveFieldsOnly() {
-      if (!currentDoc || !currentDoc.doc) return;
+    async function saveFieldsOnly(opts = {}) {
+      if (!currentDoc || !currentDoc.doc) return false;
 
       const saveData = {};
 
-      const visibleInputs = document.querySelectorAll('#dynamic-fields-container input, #dynamic-fields-container textarea');
-      visibleInputs.forEach(input => {
-        const fieldName = input.id.replace('field-', '');
-        if (fieldName !== 'custom_type' && input.value.trim()) {
-          saveData[fieldName] = input.value.trim();
-        }
-      });
+      const customIds = new Set(customFields.map(f => f.id));
+      const custom = {};
+      document.querySelectorAll('#dynamic-fields-container input[data-field], #dynamic-fields-container textarea[data-field]')
+        .forEach(input => {
+          const fieldName = input.dataset.field;
+          if (fieldName === 'custom_type' || !input.value.trim()) return;
+          if (customIds.has('field-' + fieldName)) custom[fieldName] = input.value.trim();
+          else saveData[fieldName] = input.value.trim();
+        });
+      if (Object.keys(custom).length) saveData.custom_fields = custom;
+
+      await finalizeZoneSamples();
+      await saveClassification();
 
       try {
         await api('PATCH', `/documents/${currentDoc.doc.job_id}/fields`, saveData);
-        loadReviewDocs();
-        loadStats();
-        alert('Fields saved');
+        if (opts.quiet) {
+          // Reloading the list under an open document resets it; refresh once it closes.
+          listDirty = true;
+          flashReviewNote('Saved');
+        } else {
+          loadReviewDocs();
+          loadStats();
+          alert('Fields saved');
+        }
+        return true;
       } catch (e) {
         console.error('Save fields error:', e);
         alert('Failed to save fields: ' + e.message);
+        return false;
       }
     }
 
-    async function downloadPdf() {
+    // A multi-page scan is split into one document per page at upload. Show where this page
+    // sits, step to its neighbours, and fetch the whole original.
+    async function loadPageNav(doc) {
+      const nav = document.getElementById('page-nav');
+      nav.innerHTML = '';
+      if (!doc.parent_job_id) return;
+      let res;
+      try {
+        res = await api('GET', `/documents/${doc.job_id}/pages`);
+      } catch (e) {
+        return;
+      }
+      if (!currentDoc || !currentDoc.doc || currentDoc.doc.job_id !== doc.job_id) return;
+      const i = res.pages.findIndex(p => p.job_id === doc.job_id);
+      if (i < 0) return;
+      const prev = res.pages[i - 1], next = res.pages[i + 1];
+      const stem = (doc.filename || '').replace(/_page_\d+\.png$/i, '');
+      nav.innerHTML = `Page ${i + 1} of ${res.pages.length} of one scan
+        <button class="btn btn-sm btn-link p-0 ms-2" ${prev ? `onclick="viewDoc('${prev.job_id}')"` : 'disabled'}
+                title="Previous page"><i class="mdi mdi-chevron-left"></i></button>
+        <button class="btn btn-sm btn-link p-0" ${next ? `onclick="viewDoc('${next.job_id}')"` : 'disabled'}
+                title="Next page"><i class="mdi mdi-chevron-right"></i></button>
+        <button class="btn btn-sm btn-link p-0 ms-2"
+                onclick="downloadPdf('${res.parent_job_id}', '${esc(stem)}.pdf')">Whole scan</button>`;
+    }
+
+    async function downloadPdf(jobIdOverride, filenameOverride) {
       if (!currentDoc || !currentDoc.doc) return;
-      const jobId = currentDoc.doc.job_id;
-      const filename = currentDoc.doc.filename || (jobId + '.pdf');
+      const jobId = jobIdOverride || currentDoc.doc.job_id;
+      const filename = filenameOverride || currentDoc.doc.filename || (jobId + '.pdf');
 
       try {
         const response = await fetch(API_BASE + '/documents/' + jobId + '/file', {
@@ -1974,6 +3393,366 @@
         alert('Failed to update: ' + e.message);
       }
     }
+
+    // ===================== OCR pipeline =====================
+    // Status of everything behind this page (inbox watcher, queue, worker, engines) and
+    // re-running OCR, on one document from the view form or on a slice of the corpus.
+
+    let ocrTypeMeta = null;
+    let pipelineModal = null;
+    let pipelineTimer = null;
+    let lastPipeline = null;
+
+    async function loadOcrTypes() {
+      if (!ocrTypeMeta) ocrTypeMeta = await api('GET', '/ocr-types');
+      return ocrTypeMeta;
+    }
+
+    function timeAgo(iso) {
+      if (!iso) return 'never';
+      const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+      if (s < 90) return Math.round(s) + 's ago';
+      if (s < 5400) return Math.round(s / 60) + 'm ago';
+      if (s < 129600) return Math.round(s / 3600) + 'h ago';
+      return Math.round(s / 86400) + 'd ago';
+    }
+
+    function pipelineHealth(p) {
+      if (!p.worker.online) return 'down';
+      const stuck = (p.scopes.stuck_failed || {}).count || 0;
+      if (stuck || (p.inbox && p.inbox.waiting > 20) || (p.worker.queued || 0) > 200) return 'warn';
+      return 'ok';
+    }
+
+    async function refreshPipelineDot() {
+      try {
+        lastPipeline = await api('GET', '/pipeline/status');
+        document.getElementById('pipeline-dot').className = 'pipeline-dot ' + pipelineHealth(lastPipeline);
+      } catch (e) {
+        document.getElementById('pipeline-dot').className = 'pipeline-dot down';
+      }
+    }
+
+    async function openPipeline() {
+      if (!pipelineModal) {
+        pipelineModal = new bootstrap.Modal(document.getElementById('pipeline-modal'));
+        document.getElementById('pipeline-modal').addEventListener('hidden.bs.modal', () => {
+          clearTimeout(pipelineTimer);
+          pipelineTimer = null;
+        });
+      }
+      pipelineModal.show();
+      try {
+        const meta = await loadOcrTypes();
+        const typeSel = document.getElementById('bulk-type');
+        if (!typeSel.options.length) {
+          typeSel.innerHTML = meta.types.map(t => `<option value="${esc(t.value)}">${esc(t.label)}</option>`).join('');
+          document.getElementById('bulk-scope').innerHTML =
+            meta.scopes.map(s => `<option value="${esc(s.value)}">${esc(s.label)}</option>`).join('');
+        }
+      } catch (e) { console.error('ocr-types:', e); }
+      refreshPipeline();
+    }
+
+    async function refreshPipeline() {
+      clearTimeout(pipelineTimer);
+      try {
+        lastPipeline = await api('GET', '/pipeline/status');
+        renderPipeline(lastPipeline);
+        document.getElementById('pipeline-dot').className = 'pipeline-dot ' + pipelineHealth(lastPipeline);
+      } catch (e) {
+        document.getElementById('pipe-body').innerHTML =
+          `<div class="alert alert-danger small">Could not load pipeline status: ${esc(e.message)}</div>`;
+      }
+      // Faster while something is running, so progress bars move.
+      const busy = lastPipeline && ((lastPipeline.worker.active || []).length
+        || (lastPipeline.runs || []).some(r => ['queued', 'running'].includes(r.status)));
+      pipelineTimer = setTimeout(refreshPipeline, busy ? 3000 : 10000);
+    }
+
+    function tile(k, v, s, cls = '') {
+      return `<div class="pipe-tile ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+    }
+
+    function renderPipeline(p) {
+      const d = p.documents, w = p.worker, inbox = p.inbox || {}, bs = d.by_status;
+      const dot = st => `<span class="pipeline-dot ${st}" style="margin-right:4px"></span>`;
+      const engines = Object.entries(p.engines || {}).map(([k, e]) =>
+        `${dot(e.online ? 'ok' : 'down')}${k === 'vision' ? 'Vision model' : k === 'unlimited_ocr2' ? 'Unlimited OCR 2' : k}`).join('<br>');
+      const stuck = p.scopes.stuck_failed || { count: 0 };
+      const inboxNote = inbox.error ? esc(inbox.error)
+        : `${inbox.files || 0} files · last activity ${timeAgo(inbox.last_activity)}`;
+
+      document.getElementById('pipe-checked').textContent = 'updated ' + new Date(p.checked_at).toLocaleTimeString();
+
+      let html = '<div class="pipe-grid">'
+        + tile('Worker', `${dot(w.online ? 'ok' : 'down')}${w.online ? 'Online' : 'Offline'}`,
+               `${(w.active || []).length} running · ${w.queued ?? '?'} queued`)
+        + tile('Inbox', inbox.waiting ?? '—', `waiting to upload<br>${inboxNote}`)
+        + tile('OCR\'d, unreviewed', (bs.ocr || 0) + (bs.review || 0),
+               `${d.processed_24h} processed in 24h · last ${timeAgo(d.last_processed)}`)
+        + tile('Queued / processing', (bs.queued || 0) + (bs.pending || 0) + (bs.processing || 0),
+               `${d.added_24h} added in 24h`)
+        + tile('Stuck or failed', stuck.count,
+               stuck.count ? `<a href="#" onclick="quickRetryStuck();return false;">Run the worker on these</a>` : 'nothing stuck',
+               stuck.count ? 'border-warning' : '')
+        + tile('Verified', (bs.verified || 0) + (bs.completed || 0), `of ${d.total} documents`)
+        + tile('Engines', '', engines || '—')
+        + '</div>';
+
+      if ((w.active || []).length) {
+        html += '<div class="pipe-section">Running now</div><table class="table table-sm pipe-table bg-white mb-0"><tbody>'
+          + w.active.map(t => `<tr><td>${esc((t.task || '').replace('tasks.', ''))}</td>`
+            + `<td class="font-monospace">${esc(t.arg || '')}</td><td class="text-muted">${timeAgo(t.started)}</td></tr>`).join('')
+          + '</tbody></table>';
+      }
+
+      const runs = p.runs || [];
+      if (runs.length || (p.zone_backfills || []).length) {
+        html += '<div class="pipe-section">Re-runs</div><table class="table table-sm pipe-table bg-white mb-0"><tbody>';
+        for (const r of runs) {
+          const pct = r.total ? Math.round(r.processed / r.total * 100) : (r.status === 'done' ? 100 : 0);
+          const live = ['queued', 'running'].includes(r.status);
+          html += `<tr><td>${esc(r.ocr_type_label)}</td><td>${esc(r.scope_label)}</td>`
+            + `<td style="width:30%"><div class="backfill-bar"><div style="width:${pct}%"></div></div></td>`
+            + `<td>${r.processed}/${r.total} · ${r.changed} updated${r.errors ? ` · <span class="text-danger">${r.errors} errors</span>` : ''}</td>`
+            + `<td>${esc(r.status)}${r.error ? ` <span class="text-danger" title="${esc(r.error)}">⚠</span>` : ''}</td>`
+            + `<td class="text-muted">${timeAgo(r.created_at)}</td>`
+            + `<td>${live ? `<button class="btn btn-link btn-sm p-0 text-danger" onclick="cancelRun('${r.run_id}')">Cancel</button>` : ''}</td></tr>`;
+        }
+        for (const b of p.zone_backfills || []) {
+          html += `<tr><td>Zone backfill</td><td>${esc(b.document_type)}</td><td colspan="2">${b.processed}/${b.total}</td><td>${esc(b.status)}</td><td></td><td></td></tr>`;
+        }
+        html += '</tbody></table>';
+      }
+
+      const fails = p.recent_failures || [];
+      if (fails.length) {
+        html += '<div class="pipe-section">Recent errors</div><table class="table table-sm pipe-table bg-white mb-0"><tbody>'
+          + fails.map(f => `<tr><td><a href="#" onclick="pipelineModal.hide();viewDoc('${esc(f.job_id)}');return false;">${esc(f.filename)}</a></td>`
+            + `<td>${esc(f.status)}</td><td class="text-danger small">${esc(f.error)}</td><td class="text-muted">${timeAgo(f.at)}</td></tr>`).join('')
+          + '</tbody></table>';
+      }
+
+      document.getElementById('pipe-body').innerHTML = html;
+      updateBulkHint();
+    }
+
+    function bulkEstimate() {
+      const type = document.getElementById('bulk-type').value;
+      const scope = document.getElementById('bulk-scope').value;
+      const limit = parseInt(document.getElementById('bulk-limit').value, 10);
+      const meta = ocrTypeMeta && ocrTypeMeta.types.find(t => t.value === type);
+      const count = lastPipeline && lastPipeline.scopes[scope] ? lastPipeline.scopes[scope].count : null;
+      const n = count == null ? null : (limit > 0 ? Math.min(limit, count) : count);
+      // Assume about 1.3 pages a document; multi-page PDFs are split at upload.
+      const secs = n != null && meta ? n * 1.3 * meta.seconds_per_page : null;
+      return { type, scope, limit, meta, n, secs };
+    }
+
+    function fmtDuration(s) {
+      if (s < 90) return Math.round(s) + ' seconds';
+      if (s < 5400) return Math.round(s / 60) + ' minutes';
+      return (s / 3600).toFixed(1) + ' hours';
+    }
+
+    function updateBulkHint() {
+      const e = bulkEstimate();
+      const el = document.getElementById('bulk-hint');
+      if (!el || !e.meta) return;
+      const scopeMeta = ocrTypeMeta.scopes.find(s => s.value === e.scope);
+      el.innerHTML = `${esc(e.meta.description)} ${esc(scopeMeta ? scopeMeta.description : '')}`
+        + (e.n != null ? `<br><b>${e.n} documents</b>, roughly ${fmtDuration(e.secs)}.` : '');
+    }
+
+    async function startBulkReprocess(preset) {
+      if (preset) {
+        document.getElementById('bulk-type').value = preset.type;
+        document.getElementById('bulk-scope').value = preset.scope;
+        document.getElementById('bulk-limit').value = '';
+      }
+      const e = bulkEstimate();
+      if (!e.n) { alert('No documents match that selection.'); return; }
+      const scopeLabel = document.getElementById('bulk-scope').selectedOptions[0].text;
+      if (!confirm(`Re-run ${e.meta.label} on ${e.n} documents (${scopeLabel})?\n\n`
+          + `Estimated time: ${fmtDuration(e.secs)}. It runs in the background and can be cancelled.\n`
+          + 'OCR text and classification are replaced; fields that already have values are kept.')) return;
+      try {
+        await api('POST', '/reprocess', {
+          ocr_type: e.type, scope: e.scope, limit: e.limit > 0 ? e.limit : null,
+        });
+        refreshPipeline();
+      } catch (err) {
+        alert('Could not start: ' + err.message);
+      }
+    }
+
+    // "Run the worker on documents": the stuck and failed ones, through the ingest engine.
+    function quickRetryStuck() {
+      startBulkReprocess({ type: 'tesseract', scope: 'stuck_failed' });
+    }
+
+    async function cancelRun(runId) {
+      try { await api('POST', `/reprocess/${runId}/cancel`); } catch (e) { /* already finished */ }
+      refreshPipeline();
+    }
+
+    // --- Re-run on the open document ---
+    let rerunPolling = null;
+
+    async function renderRerunMenu() {
+      try {
+        const meta = await loadOcrTypes();
+        document.getElementById('rerun-types').innerHTML = meta.types.map(t =>
+          `<button type="button" class="dropdown-item rounded py-2" style="white-space:normal" onclick="rerunDoc('${esc(t.value)}')">`
+          + `<div class="fw-semibold small">${esc(t.label)}</div>`
+          + `<div class="text-muted" style="font-size:0.72rem">${esc(t.description)}</div></button>`).join('');
+      } catch (e) {
+        document.getElementById('rerun-types').innerHTML = '<div class="small text-danger px-2">Could not load OCR types</div>';
+      }
+    }
+
+    async function rerunDoc(ocrType, force = false) {
+      const jobId = currentDoc && currentDoc.doc ? currentDoc.doc.job_id : null;
+      if (!jobId || rerunPolling) return;
+      bootstrap.Dropdown.getOrCreateInstance(document.getElementById('rerun-btn')).hide();
+      const overwrite = document.getElementById('rerun-overwrite').checked;
+      const label = (ocrTypeMeta.types.find(t => t.value === ocrType) || {}).label || ocrType;
+      const statusEl = document.getElementById('rerun-status');
+      const btn = document.getElementById('rerun-btn');
+
+      let task;
+      try {
+        task = await api('POST', `/documents/${jobId}/reprocess`,
+                         { ocr_type: ocrType, overwrite_fields: overwrite, force });
+      } catch (e) {
+        if (!force && e.message.includes('409')) {
+          if (confirm('This document has already been reviewed. Re-running OCR replaces its '
+                      + 'reviewed text and classification. Continue?')) return rerunDoc(ocrType, true);
+          return;
+        }
+        alert('Could not start re-run: ' + e.message);
+        return;
+      }
+
+      btn.disabled = true;
+      const started = Date.now();
+      rerunPolling = true;
+      const poll = async () => {
+        // Stop quietly if the reviewer has moved to another document.
+        if (!currentDoc || !currentDoc.doc || currentDoc.doc.job_id !== jobId) {
+          rerunPolling = null; btn.disabled = false; statusEl.textContent = ''; return;
+        }
+        statusEl.textContent = `${label}… ${Math.round((Date.now() - started) / 1000)}s`;
+        let s;
+        try { s = await api('GET', `/tasks/${task.task_id}`); } catch (e) { s = { state: 'PENDING' }; }
+        if (s.state === 'SUCCESS') {
+          rerunPolling = null; btn.disabled = false;
+          const r = s.result || {};
+          if (r.status === 'skipped') {
+            statusEl.textContent = `${label}: skipped (${r.reason})`;
+            return;
+          }
+          await viewDoc(jobId);
+          statusEl.textContent = `${label}: done · ${r.fields_written || 0} fields filled`
+            + (r.needs_manual_review ? ' · needs review' : '');
+          loadReviewDocs(); loadStats();
+          return;
+        }
+        if (s.state === 'FAILURE') {
+          rerunPolling = null; btn.disabled = false;
+          statusEl.textContent = `${label}: failed`;
+          alert(`${label} failed: ${s.error || 'unknown error'}`);
+          return;
+        }
+        setTimeout(poll, 1500);
+      };
+      poll();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderRerunMenu();
+      refreshPipelineDot();
+      setInterval(() => { if (!pipelineTimer) refreshPipelineDot(); }, 60000);
+      document.getElementById('doc-modal').addEventListener('hidden.bs.modal', () => {
+        document.getElementById('rerun-status').textContent = '';
+      });
+    });
+    // ===================== end OCR pipeline =====================
+
+    // ===================== Review flow =====================
+    // Working down the queue without the list in between: save and open the next document,
+    // step back and forth without saving, all from the keyboard. "Next" is the next row of
+    // the list as shown, so it follows the chosen order and filters.
+    let listDirty = false;
+    let reviewNoteTimer = null;
+
+    function flashReviewNote(msg) {
+      const el = document.getElementById('review-note');
+      el.textContent = msg;
+      clearTimeout(reviewNoteTimer);
+      reviewNoteTimer = setTimeout(() => { el.textContent = ''; }, 2500);
+    }
+
+    function neighbourDoc(step) {
+      if (!currentDoc || !currentDoc.doc) return null;
+      const i = allDocs.findIndex(d => d.job_id === currentDoc.doc.job_id);
+      return i < 0 ? null : allDocs[i + step] || null;
+    }
+
+    async function nextDocForFlow() {
+      let next = neighbourDoc(1);
+      if (!next && hasMore) {
+        await loadMoreDocs();
+        next = neighbourDoc(1);
+      }
+      return next;
+    }
+
+    async function openNeighbour(step) {
+      const d = step > 0 ? await nextDocForFlow() : neighbourDoc(step);
+      if (!d) {
+        flashReviewNote(step > 0 ? 'Last document in the list' : 'First document in the list');
+        return;
+      }
+      viewDoc(d.job_id);
+    }
+
+    async function saveAndNext() {
+      const next = await nextDocForFlow();
+      if (!(await saveFieldsOnly({ quiet: true }))) return;
+      if (next) viewDoc(next.job_id);
+      else { flashReviewNote('Saved - that was the last document'); }
+    }
+
+    document.addEventListener('keydown', e => {
+      if (!currentDoc || !document.getElementById('doc-modal').classList.contains('show')) return;
+      if (document.getElementById('complete-modal').classList.contains('show')) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveFieldsOnly({ quiet: true });
+      } else if (mod && e.key === 'Enter') {
+        e.preventDefault();
+        saveAndNext();
+      } else if (e.altKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        openNeighbour(1);
+      } else if (e.altKey && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        openNeighbour(-1);
+      }
+    });
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('doc-modal').addEventListener('hidden.bs.modal', () => {
+        if (!listDirty) return;
+        listDirty = false;
+        loadReviewDocs();
+        loadStats();
+      });
+    });
+    // ===================== end Review flow =====================
   </script>
 </body>
 </html>

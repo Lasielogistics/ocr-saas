@@ -277,6 +277,26 @@
 </style>
 </head>
 <body>
+  <!-- Sign-in gate. Every edit on this page writes to a shared table and is now recorded in
+       container_history; without a signed-in user those entries say what changed but not who,
+       which defeats the point of keeping them. -->
+  <div id="auth-gate" style="display:none;position:fixed;inset:0;z-index:9999;background:#f4f6fa;
+       align-items:center;justify-content:center;font-family:inherit;">
+    <form id="auth-form" style="background:#fff;padding:2rem;border-radius:12px;width:340px;
+          box-shadow:0 6px 24px rgba(0,0,0,.12);">
+      <h2 style="margin:0 0 .35rem;font-size:1.15rem;">Containers Dashboard</h2>
+      <p style="margin:0 0 1.2rem;color:#6c757d;font-size:.85rem;">
+        Sign in so your changes are recorded against your name.</p>
+      <input id="auth-email" type="email" required placeholder="Email" autocomplete="username"
+             style="width:100%;padding:.6rem;margin-bottom:.6rem;border:1px solid #ccc;border-radius:6px;">
+      <input id="auth-password" type="password" required placeholder="Password"
+             autocomplete="current-password"
+             style="width:100%;padding:.6rem;margin-bottom:.9rem;border:1px solid #ccc;border-radius:6px;">
+      <button id="auth-submit" type="submit" class="btn btn-add" style="width:100%;">Sign in</button>
+      <div id="auth-error" style="color:#b02a37;font-size:.82rem;margin-top:.7rem;display:none;"></div>
+    </form>
+  </div>
+
   <div id="layout" class="layout">
     <main class="content">
       <h1>Containers Dashboard</h1>
@@ -296,6 +316,12 @@
         <button id="add-btn" class="btn btn-add">➕ Add Container</button>
         <button id="export-csv" class="btn btn-filter" style="background:#28a745;">📥 Export</button>
         <button id="help-btn" class="btn btn-filter" style="background:#6c757d;">? Help</button>
+        <span id="auth-who" style="display:none;align-items:center;gap:.4rem;font-size:0.8rem;
+              color:#495057;background:#e9ecef;padding:2px 8px;border-radius:6px;border:1px solid #ccc;">
+          <span id="auth-who-email"></span>
+          <button id="auth-signout" class="btn" style="padding:0 .4rem;font-size:.75rem;background:#6c757d;"
+                  title="Sign out">Sign out</button>
+        </span>
         <button id="autorefresh-btn" class="btn btn-filter" style="background:#6c757d;">🔄 Auto</button>
         <select id="page-size" style="padding:0.4rem;border-radius:6px;border:1px solid #ccc;">
           <option value="25">25/page</option>
@@ -1263,8 +1289,63 @@ fontSizeSelect.onchange = e => {
   table.querySelectorAll('th').forEach(th => th.style.width = 'auto');
 };
 
-// Initialize — load filter options from full database first, then load paginated data
-loadFilterOptions().then(() => load());
+// ── Sign-in gate ─────────────────────────────────────────────────────
+// Until now this page talked to Supabase as the anon key, so every write was anonymous:
+// container_history could record what changed and when, but never who. Signing in swaps that
+// key for the user's own token on every query, which is what makes auth.uid() -- and so
+// changed_by -- actually mean something. supabase-js persists the session, so this is a
+// once-per-browser step, not once per visit.
+const authGate    = document.getElementById('auth-gate');
+const authForm    = document.getElementById('auth-form');
+const authError   = document.getElementById('auth-error');
+const authWho     = document.getElementById('auth-who');
+const authWhoMail = document.getElementById('auth-who-email');
+
+let appStarted = false;
+function startApp() {
+  if (appStarted) return;            // getSession and onAuthStateChange can both land
+  appStarted = true;
+  loadFilterOptions().then(() => load());
+}
+
+function showSignedIn(user) {
+  authGate.style.display = 'none';
+  authWho.style.display = 'inline-flex';
+  authWhoMail.textContent = user.email || 'signed in';
+  startApp();
+}
+
+function showSignedOut() {
+  authWho.style.display = 'none';
+  authGate.style.display = 'flex';
+}
+
+authForm.onsubmit = async e => {
+  e.preventDefault();
+  const btn = document.getElementById('auth-submit');
+  authError.style.display = 'none';
+  btn.disabled = true; btn.textContent = 'Signing in…';
+  const { data, error } = await supabaseClient.auth.signInWithPassword({
+    email: document.getElementById('auth-email').value.trim(),
+    password: document.getElementById('auth-password').value,
+  });
+  btn.disabled = false; btn.textContent = 'Sign in';
+  if (error) {
+    authError.textContent = error.message;
+    authError.style.display = 'block';
+    return;
+  }
+  showSignedIn(data.user);
+};
+
+document.getElementById('auth-signout').onclick = async () => {
+  await supabaseClient.auth.signOut();
+  location.reload();          // cheapest way to drop every row already on screen
+};
+
+supabaseClient.auth.getSession().then(({ data: { session } }) => {
+  if (session) showSignedIn(session.user); else showSignedOut();
+});
   </script>
   <script src="/sidebar.js"></script>
   <script src="/chat-widget.js"></script>

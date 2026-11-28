@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Driver Pay — LASIE TMS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <style>
+    :root {
+      --sidebar-width: 240px;
+      --primary: #1f6feb;
+      --primary-hover: #1854d4;
+      --success: #1a7f37;
+      --warning: #bf8700;
+      --error: #cf222e;
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --text: #0d1117;
+      --muted: #57606a;
+      --border: #d0d7de;
+      --row-even: #f6f8fa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body { font-family: 'Source Sans 3', sans-serif; background: var(--bg); color: var(--text); overflow: hidden; font-size: 14px; }
+    h1, h2, h3, h4, h5 { font-family: 'Poppins', sans-serif; font-weight: 600; }
+
+    .content { margin-left: var(--sidebar-width); padding: 1.5rem 2rem 1.5rem 2rem; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-shrink: 0; }
+    .page-header h1 { font-size: 1.6rem; font-weight: 700; }
+    .user-bar { display: flex; align-items: center; gap: 0.75rem; font-size: 0.875rem; color: var(--muted); }
+    .user-bar .role-badge { padding: 0.2rem 0.6rem; border-radius: 12px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; }
+    .role-admin { background: #fff0f0; color: #cf222e; }
+    .role-accounting { background: #f0f0ff; color: #8250df; }
+    .role-dispatch { background: #f0fff0; color: #1a7f37; }
+    .role-viewer { background: #f6f8fa; color: var(--muted); }
+
+    .tab-bar { display: flex; gap: 0.25rem; margin-bottom: 1rem; flex-shrink: 0; border-bottom: 1px solid var(--border); }
+    .tab-btn { padding: 0.55rem 1.1rem; border: none; background: none; cursor: pointer; font-family: 'Poppins', sans-serif; font-weight: 600; font-size: 0.85rem; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+    .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+    .toolbar { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 0.75rem; flex-shrink: 0; flex-wrap: wrap; }
+    select.filter-select { padding: 0.45rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.875rem; background: var(--card); cursor: pointer; }
+    .btn { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.45rem 0.9rem; border: none; border-radius: 8px; font-size: 0.8rem; font-weight: 600; cursor: pointer; font-family: 'Poppins', sans-serif; transition: all 0.2s; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-error { background: var(--error); color: #fff; }
+    .btn-secondary { background: #eaeef2; color: var(--text); }
+    .btn-secondary:hover { background: #d0d7de; }
+
+    .table-card { background: var(--card); border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); flex: 1; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+    .table-scroll { flex: 1; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    thead th { background: var(--bg); padding: 0.55rem 0.75rem; text-align: left; font-size: 0.72rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--border); white-space: nowrap; position: sticky; top: 0; z-index: 2; }
+    tbody td { padding: 0.55rem 0.75rem; font-size: 0.84rem; border-bottom: 1px solid #eaeef2; white-space: nowrap; }
+    tbody tr:nth-child(even) td { background: var(--row-even); }
+    tbody tr:hover td { background: #eaeef2; }
+    .num { text-align: right; font-weight: 600; font-family: 'Poppins', sans-serif; }
+    th.num { text-align: right; }
+    .empty-state { text-align: center; padding: 3rem; color: var(--muted); }
+    .status-badge { display: inline-block; padding: 0.18rem 0.55rem; border-radius: 12px; font-size: 0.72rem; font-weight: 600; text-transform: capitalize; }
+    .badge-open      { background: #e8f0fe; color: var(--primary); }
+    .badge-finalized { background: #fff3cd; color: var(--warning); }
+    .badge-paid      { background: #e8f8ec; color: var(--success); }
+    .pill { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 10px; font-size: 0.7rem; font-weight: 600; background: #eaeef2; }
+    .pill-on  { background: #e8f8ec; color: var(--success); }
+    .pill-off { background: #fde8e8; color: var(--error); }
+
+    .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(13,17,23,0.6); justify-content: center; align-items: center; z-index: 2000; }
+    .modal-overlay.show { display: flex; }
+    .modal { background: var(--card); border-radius: 14px; width: 640px; max-width: 95vw; max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 16px 48px rgba(0,0,0,0.15); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); }
+    .modal-header h2 { font-size: 1.05rem; }
+    .modal-close { font-size: 1.6rem; color: var(--muted); cursor: pointer; line-height: 1; background: none; border: none; }
+    .modal-body { padding: 1.25rem 1.5rem; overflow-y: auto; flex: 1; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 0.6rem; padding: 0.9rem 1.5rem; border-top: 1px solid var(--border); }
+
+    .form-group { margin-bottom: 0.75rem; }
+    .form-group label { display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.3rem; }
+    .form-control { width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.875rem; font-family: inherit; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    .detail-line { display: flex; justify-content: space-between; padding: 0.35rem 0; border-bottom: 1px solid #eaeef2; font-size: 0.84rem; }
+  </style>
+</head>
+<body>
+
+<div id="sidebar-container"></div>
+
+<div class="content">
+  <div class="page-header">
+    <div>
+      <h1>Driver Pay</h1>
+      <div class="user-bar" id="user-bar"></div>
+    </div>
+    <button class="btn btn-success" id="btn-new" onclick="primaryAction()">+ New</button>
+  </div>
+
+  <div class="tab-bar">
+    <button class="tab-btn" id="tab-drivers" onclick="setTab('drivers')">Drivers</button>
+    <button class="tab-btn active" id="tab-loads" onclick="setTab('loads')">Loads</button>
+    <button class="tab-btn" id="tab-settlements" onclick="setTab('settlements')">Settlements</button>
+  </div>
+
+  <div class="toolbar">
+    <select class="filter-select" id="filter-driver"><option value="">All Drivers</option></select>
+    <select class="filter-select" id="filter-settled" style="display:none">
+      <option value="false" selected>Unsettled</option>
+      <option value="true">Settled</option>
+      <option value="">All</option>
+    </select>
+    <button class="btn btn-secondary" onclick="refresh()">Refresh</button>
+    <span style="font-size:0.8rem;color:var(--muted)" id="tab-hint"></span>
+  </div>
+
+  <div class="table-card">
+    <div class="table-scroll">
+      <table>
+        <thead id="thead"></thead>
+        <tbody id="tbody"><tr><td class="empty-state">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="edit-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modal-title"></h2>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-footer" id="modal-footer"></div>
+  </div>
+</div>
+
+<script src="sidebar.js"></script>
+<script src="auth.js?v=2"></script>
+<script>
+let currentTab = 'loads';
+let drivers = [];
+let loads = [];
+let settlements = [];
+let containerMatches = {};
+let canEdit = false;
+let canDelete = false;
+
+const fmt = n => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2 });
+const payTypeLabel = { flat_per_container: 'Flat / container', percentage: '% of gross', per_load: 'Per load' };
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (!initAuth()) return;
+  const user = getUser();
+  document.getElementById('user-bar').innerHTML = `
+    <span>${user.email}</span>
+    <span class="role-badge role-${user.role}">${user.role}</span>
+    <span style="cursor:pointer;color:var(--primary)" onclick="logout()">Logout</span>
+  `;
+  canEdit = user.role === 'admin' || user.role === 'accounting';
+  canDelete = user.role === 'admin';
+  document.getElementById('btn-new').style.display = canEdit ? '' : 'none';
+
+  document.getElementById('filter-driver').addEventListener('change', render);
+  document.getElementById('filter-settled').addEventListener('change', refresh);
+
+  refresh();
+});
+
+async function refresh() {
+  try {
+    const settled = document.getElementById('filter-settled').value;
+    let loadsUrl = '/driver-loads?limit=300';
+    if (settled !== '') loadsUrl += `&settled=${settled}`;
+    [drivers, loads, settlements] = await Promise.all([
+      apiFetch('/drivers'),
+      apiFetch(loadsUrl),
+      apiFetch('/settlements?limit=100'),
+    ]);
+    const df = document.getElementById('filter-driver');
+    const prev = df.value;
+    df.innerHTML = '<option value="">All Drivers</option>' +
+      drivers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+    df.value = prev;
+    render();
+  } catch (err) {
+    document.getElementById('tbody').innerHTML = `<tr><td class="empty-state" style="color:var(--error)">${err.message}</td></tr>`;
+  }
+}
+
+function setTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  document.getElementById('filter-settled').style.display = tab === 'loads' ? '' : 'none';
+  document.getElementById('btn-new').textContent =
+    tab === 'drivers' ? '+ New Driver' : tab === 'loads' ? '+ Add Load' : '+ New Settlement';
+  render();
+}
+
+function primaryAction() {
+  if (currentTab === 'drivers') editDriver(null);
+  else if (currentTab === 'loads') editLoad(null);
+  else newSettlement();
+}
+
+function render() {
+  const driverFilter = document.getElementById('filter-driver').value;
+  const thead = document.getElementById('thead');
+  const tbody = document.getElementById('tbody');
+  document.getElementById('tab-hint').textContent =
+    currentTab === 'loads' ? 'Add each completed load; create a settlement to pay them out' : '';
+
+  if (currentTab === 'drivers') {
+    thead.innerHTML = '<tr><th>Name</th><th>Phone</th><th>Pay Type</th><th class="num">Rate</th><th>Active</th><th style="width:140px">Actions</th></tr>';
+    const rows = drivers.filter(d => !driverFilter || d.id === driverFilter);
+    tbody.innerHTML = rows.length ? rows.map(d => `
+      <tr>
+        <td style="font-weight:600">${d.name}</td>
+        <td>${d.phone || '—'}</td>
+        <td>${payTypeLabel[d.pay_type] || d.pay_type}</td>
+        <td class="num">${d.pay_type === 'percentage' ? (d.pay_rate * 100).toFixed(0) + '%' : fmt(d.pay_rate)}</td>
+        <td><span class="pill ${d.is_active ? 'pill-on' : 'pill-off'}">${d.is_active ? 'active' : 'inactive'}</span></td>
+        <td>${canEdit ? `<button class="btn btn-secondary" style="font-size:0.72rem;padding:0.25rem 0.6rem" onclick="editDriver('${d.id}')">Edit</button>` : ''}</td>
+      </tr>`).join('')
+      : '<tr><td colspan="6" class="empty-state">No drivers yet. Add your first driver.</td></tr>';
+
+  } else if (currentTab === 'loads') {
+    thead.innerHTML = '<tr><th>Date</th><th>Driver</th><th>Description</th><th>Container</th><th>Invoice</th><th class="num">Gross</th><th class="num">Pay</th><th>Settled</th><th style="width:130px">Actions</th></tr>';
+    const rows = loads.filter(l => !driverFilter || l.driver_id === driverFilter);
+    tbody.innerHTML = rows.length ? rows.map(l => `
+      <tr>
+        <td>${l.work_date}</td>
+        <td style="font-weight:600">${l.driver_name}</td>
+        <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis">${l.description || '—'}</td>
+        <td>${l.container_number || '—'}</td>
+        <td>${l.invoice_number || '—'}</td>
+        <td class="num">${l.gross_amount != null ? fmt(l.gross_amount) : '—'}</td>
+        <td class="num">${fmt(l.pay_amount)}</td>
+        <td>${l.settlement_id ? '✓' : '—'}</td>
+        <td>${canEdit && !l.settlement_id ? `
+          <button class="btn btn-secondary" style="font-size:0.72rem;padding:0.25rem 0.6rem" onclick="editLoad('${l.id}')">Edit</button>
+          <button class="btn btn-error" style="font-size:0.72rem;padding:0.25rem 0.6rem" onclick="deleteLoad('${l.id}')">Del</button>` : ''}</td>
+      </tr>`).join('')
+      : '<tr><td colspan="9" class="empty-state">No loads found for this filter.</td></tr>';
+
+  } else {
+    thead.innerHTML = '<tr><th>#</th><th>Driver</th><th>Period</th><th>Status</th><th class="num">Total Pay</th><th>Paid</th><th style="width:230px">Actions</th></tr>';
+    const rows = settlements.filter(s => !driverFilter || s.driver_id === driverFilter);
+    tbody.innerHTML = rows.length ? rows.map(s => `
+      <tr>
+        <td style="font-weight:600;color:var(--primary)">${s.settlement_number}</td>
+        <td>${s.driver_name}</td>
+        <td>${s.period_start} → ${s.period_end}</td>
+        <td><span class="status-badge badge-${s.status}">${s.status}</span></td>
+        <td class="num">${fmt(s.total_pay)}</td>
+        <td>${s.paid_date || '—'}</td>
+        <td>${settlementActions(s)}</td>
+      </tr>`).join('')
+      : '<tr><td colspan="7" class="empty-state">No settlements yet.</td></tr>';
+  }
+}
+
+function settlementActions(s) {
+  let html = `<button class="btn btn-secondary" style="font-size:0.7rem;padding:0.22rem 0.55rem" onclick="viewSettlement('${s.id}')">View</button>
+    <button class="btn btn-secondary" style="font-size:0.7rem;padding:0.22rem 0.55rem" onclick="downloadPdf('${s.id}','${s.settlement_number}')">PDF</button>`;
+  if (!canEdit) return html;
+  if (s.status === 'open')
+    html += ` <button class="btn btn-primary" style="font-size:0.7rem;padding:0.22rem 0.55rem" onclick="setStatus('${s.id}','finalized')">Finalize</button>`;
+  if (s.status === 'finalized')
+    html += ` <button class="btn btn-success" style="font-size:0.7rem;padding:0.22rem 0.55rem" onclick="markPaid('${s.id}')">Mark Paid</button>`;
+  if (s.status !== 'paid' && canDelete)
+    html += ` <button class="btn btn-error" style="font-size:0.7rem;padding:0.22rem 0.55rem" onclick="deleteSettlement('${s.id}')">Del</button>`;
+  return html;
+}
+
+// ── Drivers ──────────────────────────────────────────────────────────────────
+
+function editDriver(id) {
+  const d = id ? drivers.find(x => x.id === id) : null;
+  showModal(d ? `Edit ${d.name}` : 'New Driver', `
+    <div class="form-group"><label>Name</label><input id="f-name" class="form-control" value="${d?.name || ''}" /></div>
+    <div class="form-grid">
+      <div class="form-group"><label>Phone</label><input id="f-phone" class="form-control" value="${d?.phone || ''}" /></div>
+      <div class="form-group"><label>Email</label><input id="f-email" class="form-control" value="${d?.email || ''}" /></div>
+    </div>
+    <div class="form-grid">
+      <div class="form-group"><label>Pay Type</label>
+        <select id="f-paytype" class="form-control">
+          <option value="flat_per_container" ${d?.pay_type === 'flat_per_container' ? 'selected' : ''}>Flat $ per container</option>
+          <option value="percentage" ${d?.pay_type === 'percentage' ? 'selected' : ''}>% of gross</option>
+          <option value="per_load" ${d?.pay_type === 'per_load' ? 'selected' : ''}>Flat $ per load</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Rate ($ or fraction e.g. 0.30)</label>
+        <input id="f-rate" type="number" step="0.0001" class="form-control" value="${d?.pay_rate ?? ''}" /></div>
+    </div>
+    <div class="form-group"><label>Notes</label><input id="f-notes" class="form-control" value="${d?.notes || ''}" /></div>
+    <div class="form-group"><label><input type="checkbox" id="f-active" ${d === null || d.is_active ? 'checked' : ''} /> Active</label></div>
+  `, `saveDriver('${id || ''}')`);
+}
+
+async function saveDriver(id) {
+  const payload = {
+    name: document.getElementById('f-name').value.trim(),
+    phone: document.getElementById('f-phone').value.trim() || null,
+    email: document.getElementById('f-email').value.trim() || null,
+    pay_type: document.getElementById('f-paytype').value,
+    pay_rate: parseFloat(document.getElementById('f-rate').value) || 0,
+    notes: document.getElementById('f-notes').value.trim() || null,
+    is_active: document.getElementById('f-active').checked,
+  };
+  if (!payload.name) { alert('Name is required.'); return; }
+  try {
+    if (id) await apiFetch(`/drivers/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+    else await apiFetch('/drivers', { method: 'POST', body: JSON.stringify(payload) });
+    closeModal();
+    refresh();
+  } catch (err) { alert(err.message); }
+}
+
+// ── Loads ────────────────────────────────────────────────────────────────────
+
+function editLoad(id) {
+  const l = id ? loads.find(x => x.id === id) : null;
+  const today = new Date().toISOString().split('T')[0];
+  const driverOpts = drivers.filter(d => d.is_active || l?.driver_id === d.id).map(d =>
+    `<option value="${d.id}" ${l?.driver_id === d.id ? 'selected' : ''}>${d.name}</option>`).join('');
+  showModal(l ? 'Edit Load' : 'Add Load', `
+    <div class="form-grid">
+      <div class="form-group"><label>Driver</label><select id="f-driver" class="form-control" ${l ? 'disabled' : ''}>${driverOpts}</select></div>
+      <div class="form-group"><label>Work Date</label><input type="date" id="f-date" class="form-control" value="${l?.work_date || today}" /></div>
+    </div>
+    <div class="form-group"><label>Description</label><input id="f-desc" class="form-control" value="${l?.description || ''}" placeholder="e.g. APM pickup → warehouse" /></div>
+    <div class="form-group"><label>Container (type to search)</label>
+      <input id="f-container" class="form-control" list="container-list" autocomplete="off" placeholder="${l?.container_number ? 'Linked: ' + l.container_number + ' (type to change)' : 'optional'}" />
+      <datalist id="container-list"></datalist>
+    </div>
+    <div class="form-grid">
+      <div class="form-group"><label>Gross Amount (for % drivers)</label><input id="f-gross" type="number" step="0.01" class="form-control" value="${l?.gross_amount ?? ''}" /></div>
+      <div class="form-group"><label>Pay Amount (blank = auto)</label><input id="f-pay" type="number" step="0.01" class="form-control" value="${l?.pay_amount ?? ''}" /></div>
+    </div>
+  `, `saveLoad('${id || ''}')`);
+
+  containerMatches = {};
+  const input = document.getElementById('f-container');
+  input.dataset.existingId = l?.container_id || '';
+  let timer;
+  input.addEventListener('input', e => {
+    input.dataset.existingId = '';
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const q = e.target.value.trim();
+      if (q.length < 3) return;
+      try {
+        const results = await apiFetch(`/containers/search?q=${encodeURIComponent(q)}`);
+        containerMatches = {};
+        document.getElementById('container-list').innerHTML = results.map(c => {
+          containerMatches[c.container_number] = c.id;
+          return `<option value="${c.container_number}"></option>`;
+        }).join('');
+      } catch {}
+    }, 250);
+  });
+}
+
+async function saveLoad(id) {
+  const input = document.getElementById('f-container');
+  const typed = input.value.trim();
+  let containerId = input.dataset.existingId || null;
+  if (typed) {
+    containerId = containerMatches[typed] || null;
+    if (!containerId) { alert(`Container "${typed}" not found — pick from suggestions or leave blank.`); return; }
+  }
+  const payRaw = document.getElementById('f-pay').value;
+  const payload = {
+    work_date: document.getElementById('f-date').value,
+    description: document.getElementById('f-desc').value.trim() || null,
+    container_id: containerId,
+    gross_amount: parseFloat(document.getElementById('f-gross').value) || null,
+    pay_amount: payRaw !== '' ? parseFloat(payRaw) : null,
+  };
+  try {
+    if (id) {
+      await apiFetch(`/driver-loads/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+    } else {
+      payload.driver_id = document.getElementById('f-driver').value;
+      if (!payload.driver_id) { alert('Pick a driver (create one on the Drivers tab first).'); return; }
+      await apiFetch('/driver-loads', { method: 'POST', body: JSON.stringify(payload) });
+    }
+    closeModal();
+    refresh();
+  } catch (err) { alert(err.message); }
+}
+
+async function deleteLoad(id) {
+  if (!confirm('Delete this load?')) return;
+  try { await apiFetch(`/driver-loads/${id}`, { method: 'DELETE' }); refresh(); }
+  catch (err) { alert(err.message); }
+}
+
+// ── Settlements ──────────────────────────────────────────────────────────────
+
+function newSettlement() {
+  const driverOpts = drivers.filter(d => d.is_active).map(d =>
+    `<option value="${d.id}">${d.name}</option>`).join('');
+  const today = new Date();
+  const weekAgo = new Date(Date.now() - 6 * 86400000);
+  const fmtD = d => d.toISOString().split('T')[0];
+  showModal('New Settlement', `
+    <p style="font-size:0.82rem;color:var(--muted);margin-bottom:0.75rem">
+      All of this driver's unsettled loads inside the period are attached automatically.</p>
+    <div class="form-group"><label>Driver</label><select id="f-driver" class="form-control">${driverOpts}</select></div>
+    <div class="form-grid">
+      <div class="form-group"><label>Period Start</label><input type="date" id="f-start" class="form-control" value="${fmtD(weekAgo)}" /></div>
+      <div class="form-group"><label>Period End</label><input type="date" id="f-end" class="form-control" value="${fmtD(today)}" /></div>
+    </div>
+  `, 'saveSettlement()');
+}
+
+async function saveSettlement() {
+  const payload = {
+    driver_id: document.getElementById('f-driver').value,
+    period_start: document.getElementById('f-start').value,
+    period_end: document.getElementById('f-end').value,
+  };
+  if (!payload.driver_id) { alert('Pick a driver.'); return; }
+  try {
+    const s = await apiFetch('/settlements', { method: 'POST', body: JSON.stringify(payload) });
+    closeModal();
+    await refresh();
+    setTab('settlements');
+    viewSettlement(s.id);
+  } catch (err) { alert(err.message); }
+}
+
+async function viewSettlement(id) {
+  try {
+    const s = await apiFetch(`/settlements/${id}`);
+    const loadsHtml = s.loads.length ? s.loads.map(l => `
+      <div class="detail-line">
+        <span>${l.work_date} · ${l.description || l.container_number || 'load'}${l.container_number ? ' · ' + l.container_number : ''}</span>
+        <span style="display:flex;gap:0.6rem;align-items:center"><b>${fmt(l.pay_amount)}</b>
+          ${s.status === 'open' && canEdit ? `<button class="btn btn-error" style="font-size:0.65rem;padding:0.15rem 0.45rem" onclick="detachLoad('${s.id}','${l.id}')">remove</button>` : ''}</span>
+      </div>`).join('') : '<div class="empty-state" style="padding:1rem">No loads attached</div>';
+    const adjHtml = s.adjustments.map(a => `
+      <div class="detail-line">
+        <span>${a.description}</span>
+        <span style="display:flex;gap:0.6rem;align-items:center"><b style="color:${a.amount < 0 ? 'var(--error)' : 'var(--success)'}">${fmt(a.amount)}</b>
+          ${s.status === 'open' && canEdit ? `<button class="btn btn-error" style="font-size:0.65rem;padding:0.15rem 0.45rem" onclick="deleteAdj('${s.id}','${a.id}')">remove</button>` : ''}</span>
+      </div>`).join('');
+    showModal(`${s.settlement_number} — ${s.driver_name}`, `
+      <div style="margin-bottom:0.75rem">
+        <span class="status-badge badge-${s.status}">${s.status}</span>
+        <span style="font-size:0.82rem;color:var(--muted);margin-left:0.5rem">${s.period_start} → ${s.period_end}</span>
+        ${s.paid_date ? `<span style="font-size:0.82rem;color:var(--success);margin-left:0.5rem">paid ${s.paid_date}${s.payment_reference ? ' · ' + s.payment_reference : ''}</span>` : ''}
+      </div>
+      <h4 style="font-size:0.85rem;margin-bottom:0.4rem">Loads</h4>
+      ${loadsHtml}
+      <h4 style="font-size:0.85rem;margin:0.8rem 0 0.4rem">Adjustments</h4>
+      ${adjHtml || '<div style="font-size:0.8rem;color:var(--muted)">None</div>'}
+      ${s.status === 'open' && canEdit ? `
+        <div class="form-grid" style="margin-top:0.6rem">
+          <div class="form-group"><label>Adjustment description</label><input id="adj-desc" class="form-control" placeholder="e.g. Cash advance" /></div>
+          <div class="form-group"><label>Amount (negative = deduction)</label><input id="adj-amount" type="number" step="0.01" class="form-control" /></div>
+        </div>
+        <button class="btn btn-secondary" style="font-size:0.75rem" onclick="addAdj('${s.id}')">+ Add Adjustment</button>` : ''}
+      <div class="detail-line" style="margin-top:0.9rem;border-top:2px solid var(--border);font-size:1rem">
+        <b>Total Pay</b><b>${fmt(s.total_pay)}</b>
+      </div>
+    `, null);
+    document.getElementById('modal-footer').innerHTML = `
+      <button class="btn btn-secondary" onclick="downloadPdf('${s.id}','${s.settlement_number}')">Download PDF</button>
+      <button class="btn btn-secondary" onclick="closeModal()">Close</button>
+    `;
+  } catch (err) { alert(err.message); }
+}
+
+async function addAdj(id) {
+  const desc = document.getElementById('adj-desc').value.trim();
+  const amount = parseFloat(document.getElementById('adj-amount').value);
+  if (!desc || isNaN(amount)) { alert('Description and amount required.'); return; }
+  try {
+    await apiFetch(`/settlements/${id}/adjustments`, { method: 'POST', body: JSON.stringify({ description: desc, amount }) });
+    await refresh(); viewSettlement(id);
+  } catch (err) { alert(err.message); }
+}
+
+async function deleteAdj(id, adjId) {
+  try {
+    await apiFetch(`/settlements/${id}/adjustments/${adjId}`, { method: 'DELETE' });
+    await refresh(); viewSettlement(id);
+  } catch (err) { alert(err.message); }
+}
+
+async function detachLoad(id, loadId) {
+  try {
+    await apiFetch(`/settlements/${id}/loads/${loadId}`, { method: 'DELETE' });
+    await refresh(); viewSettlement(id);
+  } catch (err) { alert(err.message); }
+}
+
+async function setStatus(id, status) {
+  if (!confirm(`Mark settlement as ${status}? ${status === 'finalized' ? 'Loads will be locked.' : ''}`)) return;
+  try {
+    await apiFetch(`/settlements/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+    refresh();
+  } catch (err) { alert(err.message); }
+}
+
+async function markPaid(id) {
+  const today = new Date().toISOString().split('T')[0];
+  const ref = prompt('Payment reference (check # / Zelle confirmation):', '');
+  if (ref === null) return;
+  try {
+    await apiFetch(`/settlements/${id}/status`, { method: 'PATCH',
+      body: JSON.stringify({ status: 'paid', paid_date: today, payment_reference: ref || null }) });
+    refresh();
+  } catch (err) { alert(err.message); }
+}
+
+async function deleteSettlement(id) {
+  if (!confirm('Delete this settlement? Its loads go back to the unsettled queue.')) return;
+  try { await apiFetch(`/settlements/${id}`, { method: 'DELETE' }); refresh(); }
+  catch (err) { alert(err.message); }
+}
+
+async function downloadPdf(id, number) {
+  try {
+    const res = await fetch(`${API_BASE}/settlements/${id}/pdf`, {
+      headers: { 'Authorization': `Bearer ${getToken()}` },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `Settlement-${number}.pdf`; a.click();
+    URL.revokeObjectURL(url);
+  } catch (err) { alert(err.message); }
+}
+
+// ── Modal helpers ────────────────────────────────────────────────────────────
+
+function showModal(title, bodyHtml, saveFn) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').innerHTML = bodyHtml;
+  document.getElementById('modal-footer').innerHTML = saveFn ? `
+    <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+    <button class="btn btn-success" onclick="${saveFn}">Save</button>` : '';
+  document.getElementById('edit-modal').classList.add('show');
+}
+
+function closeModal() { document.getElementById('edit-modal').classList.remove('show'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+</script>
+</body>
+</html>

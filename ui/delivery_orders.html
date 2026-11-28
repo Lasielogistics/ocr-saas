@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Delivery Orders - TMS</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <link href="https://cdn.materialdesignicons.com/5.4.55/css/materialdesignicons.min.css" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+  <style>
+    /* Same look as ocr_review.html: tokens, stat cards, table card and the split review modal. */
+    :root {
+      --primary: #4f46e5;
+      --primary-dark: #3730a3;
+      --primary-light: #818cf8;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --info: #3b82f6;
+      --gray-50: #f9fafb;
+      --gray-100: #f3f4f6;
+      --gray-200: #e5e7eb;
+      --gray-300: #d1d5db;
+      --gray-400: #9ca3af;
+      --gray-500: #6b7280;
+      --gray-600: #4b5563;
+      --gray-700: #374151;
+      --gray-800: #1f2937;
+      --gray-900: #111827;
+      --sidebar-width: 260px;
+      --sidebar-collapsed: 72px;
+    }
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: linear-gradient(135deg, #f0f4ff 0%, #fafbff 100%);
+      min-height: 100vh;
+      color: var(--gray-700);
+      overflow: hidden;
+    }
+    .main-content {
+      padding: 0.75rem 1.5rem;
+      margin-left: var(--sidebar-width);
+      transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    body.sidebar-collapsed .main-content { margin-left: var(--sidebar-collapsed); }
+
+    .page-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 0.75rem; flex-shrink: 0;
+    }
+    .page-title {
+      display: flex; align-items: center; gap: 0.75rem;
+      font-size: 1.35rem; font-weight: 700; color: var(--gray-800);
+    }
+    .page-title-icon {
+      width: 42px; height: 42px; border-radius: 12px;
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+      color: white; display: flex; align-items: center; justify-content: center; font-size: 1.3rem;
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
+    }
+    .btn-refresh {
+      background: white; border: 1px solid var(--gray-200); border-radius: 10px;
+      padding: 0.5rem 1rem; font-weight: 500; color: var(--gray-600);
+      display: flex; align-items: center; gap: 0.5rem; transition: all 0.2s;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .btn-refresh:hover { border-color: var(--primary); color: var(--primary); transform: translateY(-1px); }
+    .btn-upload {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+      color: white; border: none; border-radius: 10px; padding: 0.5rem 1rem; font-weight: 600;
+      display: flex; align-items: center; gap: 0.5rem; box-shadow: 0 2px 8px rgba(79,70,229,0.3);
+    }
+    .btn-upload:hover { color: white; transform: translateY(-1px); }
+
+    /* Drop zone */
+    .drop-zone {
+      border: 2px dashed var(--gray-300); border-radius: 12px; background: white;
+      padding: 0.9rem 1rem; margin-bottom: 0.75rem; flex-shrink: 0; cursor: pointer;
+      display: flex; align-items: center; gap: 0.9rem; transition: all 0.2s;
+    }
+    .drop-zone:hover, .drop-zone.over { border-color: var(--primary); background: #eef2ff; }
+    .drop-zone i { font-size: 1.8rem; color: var(--primary); }
+    .drop-zone .dz-title { font-weight: 600; color: var(--gray-800); }
+    .drop-zone .dz-sub { font-size: 0.78rem; color: var(--gray-500); }
+    #upload-log { display: flex; flex-direction: column; gap: 0.25rem; margin: -0.35rem 0 0.6rem; flex-shrink: 0; }
+    #upload-log:empty { display: none; }
+    .upload-line { font-size: 0.78rem; padding: 0.3rem 0.6rem; border-radius: 8px; background: white;
+                   border: 1px solid var(--gray-200); display: flex; gap: 0.5rem; align-items: center; }
+    .upload-line.err { border-color: #fecaca; background: #fef2f2; color: #b91c1c; }
+    .upload-line.ok { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
+
+    /* Stats */
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.625rem;
+      margin-bottom: 0.75rem; flex-shrink: 0;
+    }
+    .stat-card {
+      background: white; border-radius: 12px; padding: 0.75rem 1rem; cursor: pointer;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.03);
+      border: 1px solid var(--gray-100); transition: all 0.25s; position: relative; overflow: hidden;
+    }
+    .stat-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+    .stat-card.reading::before { background: linear-gradient(90deg, var(--info), #60a5fa); }
+    .stat-card.review::before { background: linear-gradient(90deg, var(--warning), #fbbf24); }
+    .stat-card.confirmed::before { background: linear-gradient(90deg, var(--success), #34d399); }
+    .stat-card.failed::before { background: linear-gradient(90deg, var(--danger), #f87171); }
+    .stat-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.08); }
+    .stat-card.active { border-color: var(--primary); }
+    .stat-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.375rem; }
+    .stat-card-label { font-size: 0.65rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gray-500); }
+    .stat-card-icon { width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.9rem; }
+    .stat-card.reading .stat-card-icon { background: #dbeafe; color: var(--info); }
+    .stat-card.review .stat-card-icon { background: #fef3c7; color: var(--warning); }
+    .stat-card.confirmed .stat-card-icon { background: #d1fae5; color: var(--success); }
+    .stat-card.failed .stat-card-icon { background: #fee2e2; color: var(--danger); }
+    .stat-card-value { font-size: 1.5rem; font-weight: 700; color: var(--gray-800); line-height: 1; }
+    .stat-card-trend { font-size: 0.65rem; color: var(--gray-500); margin-top: 0.2rem; }
+
+    /* Table */
+    .table-card {
+      background: white; border-radius: 12px; border: 1px solid var(--gray-100);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04); flex: 1; min-height: 0;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .table-header {
+      display: flex; justify-content: space-between; align-items: center; gap: 0.75rem;
+      padding: 0.6rem 1rem; border-bottom: 1px solid var(--gray-100); flex-wrap: wrap;
+    }
+    .table-title { font-weight: 700; color: var(--gray-800); }
+    .table-scroll { flex: 1; overflow: auto; min-height: 0; }
+    .do-table { width: 100%; font-size: 0.82rem; }
+    .do-table th {
+      position: sticky; top: 0; background: var(--gray-50); z-index: 1;
+      font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--gray-500);
+      padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--gray-200); white-space: nowrap;
+    }
+    .do-table td { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--gray-100); vertical-align: middle; }
+    .do-table tbody tr { cursor: pointer; }
+    .do-table tbody tr:hover { background: #f5f7ff; }
+    .do-table .mono { font-family: 'SF Mono', Consolas, monospace; font-size: 0.78rem; }
+    .do-table .sub { font-size: 0.7rem; color: var(--gray-500); }
+    .do-table .nowrap { white-space: nowrap; }
+    .do-table .customer { max-width: 220px; }
+    .badge-status {
+      display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.2rem 0.5rem;
+      border-radius: 6px; font-size: 0.7rem; font-weight: 600; white-space: nowrap;
+    }
+    .st-queued, .st-processing { background: #dbeafe; color: #2563eb; }
+    .st-review { background: #fef3c7; color: #b45309; }
+    .st-confirmed { background: #d1fae5; color: #059669; }
+    .st-failed { background: #fee2e2; color: #dc2626; }
+    .type-chip { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+                 padding: 0.12rem 0.4rem; border-radius: 4px; }
+    .type-import { background: #e0e7ff; color: #4338ca; }
+    .type-export { background: #fce7f3; color: #be185d; }
+    .empty-state { padding: 3rem; text-align: center; color: var(--gray-500); }
+    .empty-state i { font-size: 3rem; opacity: 0.5; }
+    .spin { animation: spin 0.9s linear infinite; display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Review modal */
+    .modal-content { border: none; border-radius: 20px; overflow: hidden; }
+    .modal-header {
+      background: linear-gradient(135deg, var(--gray-800) 0%, var(--gray-700) 100%);
+      color: white; padding: 1rem 1.5rem; border: none;
+    }
+    .modal-title { font-weight: 700; font-size: 1.1rem; }
+    .btn-close { filter: invert(1); opacity: 0.7; }
+    .modal-body { padding: 0; display: flex; }
+    .doc-modal-split {
+      display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 100%;
+      height: calc(100vh - 72px); width: 100%; overflow: hidden;
+    }
+    @media (max-width: 900px) {
+      .doc-modal-split { grid-template-columns: 1fr; grid-template-rows: 45% 55%; }
+      .main-content { margin-left: var(--sidebar-collapsed); padding: 0.5rem 0.75rem; }
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+      .col-hide-sm { display: none; }
+    }
+    .pdf-panel { background: var(--gray-100); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+    .pdf-header {
+      background: white; padding: 0.7rem 1.25rem; border-bottom: 1px solid var(--gray-200);
+      display: flex; align-items: center; gap: 0.5rem; font-weight: 600; color: var(--gray-600);
+    }
+    /* align-items:flex-start plus auto margins, not align-items:center: a centred page wider
+       than the pane overflows to the left, where it can't be scrolled to. */
+    #preview { flex: 1; overflow: auto; padding: 1rem; display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; }
+    #preview canvas { box-shadow: 0 2px 12px rgba(0,0,0,0.12); background: white; flex: 0 0 auto; margin: 0 auto; }
+    .edit-panel { padding: 1.25rem 1.5rem; overflow-y: auto; height: 100%; min-height: 0; }
+    .edit-section { margin-bottom: 1.4rem; }
+    .edit-section-title {
+      font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em;
+      color: var(--gray-400); margin-bottom: 0.6rem; display: flex; align-items: center; gap: 0.5rem;
+    }
+    .field-label {
+      font-size: 0.78rem; font-weight: 600; color: var(--gray-600); margin-bottom: 0.25rem;
+      display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
+    }
+    .edited-tag { font-size: 0.6rem; font-weight: 700; text-transform: uppercase; color: #2563eb;
+                  background: #dbeafe; border-radius: 4px; padding: 0 0.3rem; display: none; }
+    .field-wrap.edited .edited-tag { display: inline; }
+    .field-wrap .form-control, .field-wrap .form-select { font-size: 0.85rem; }
+    .field-wrap textarea.form-control { resize: vertical; min-height: 2.4rem; }
+    .field-hint { font-size: 0.7rem; color: var(--gray-500); margin-top: 0.15rem; }
+    .field-hint.warn { color: #b45309; }
+    .field-hint.bad { color: #dc2626; font-weight: 600; }
+    .read-info { font-size: 0.75rem; color: var(--gray-500); }
+    .page-note { font-size: 0.72rem; color: #b45309; background: #fffbeb; border-left: 3px solid #d97706;
+                 padding: 0.35rem 0.6rem; border-radius: 0 6px 6px 0; margin-top: 0.4rem; }
+    .order-type .btn { font-size: 0.8rem; padding: 0.3rem 0.9rem; }
+    .cont-table { width: 100%; font-size: 0.8rem; }
+    .cont-table th { font-size: 0.65rem; text-transform: uppercase; color: var(--gray-500); font-weight: 600; padding: 0 0.25rem 0.25rem; }
+    .cont-table td { padding: 0.15rem 0.25rem; vertical-align: top; }
+    .cont-table .form-control { font-size: 0.8rem; padding: 0.3rem 0.45rem; }
+    .cont-table .bad { border-color: #dc2626; }
+    .pairs { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .pair { font-size: 0.72rem; border: 1px solid var(--gray-200); border-radius: 6px; padding: 0.2rem 0.45rem;
+            background: var(--gray-50); cursor: pointer; max-width: 100%; text-align: left; }
+    .pair:hover { border-color: var(--primary); background: #eef2ff; }
+    .pair b { color: var(--gray-500); font-weight: 600; margin-right: 0.25rem; }
+    .ocr-text-box {
+      background: var(--gray-50); border: 1px solid var(--gray-200); border-radius: 10px; padding: 0.75rem;
+      font-family: 'SF Mono', Consolas, monospace; font-size: 0.72rem; max-height: 260px; overflow: auto;
+      white-space: pre-wrap; word-break: break-word; color: var(--gray-600);
+    }
+    .state-box { padding: 2rem 1rem; text-align: center; color: var(--gray-500); }
+    .state-box i { font-size: 2.2rem; }
+    .btn-save {
+      background: linear-gradient(135deg, var(--success) 0%, #059669 100%); color: white; border: none;
+      border-radius: 10px; padding: 0.55rem 1.1rem; font-weight: 600; box-shadow: 0 2px 8px rgba(16,185,129,0.3);
+    }
+    .btn-save:hover { color: white; transform: translateY(-1px); }
+    .btn-save.secondary { background: white; color: #059669; border: 1px solid #10b981; box-shadow: none; }
+    .btn-fail {
+      background: white; color: var(--danger); border: 1px solid var(--danger); border-radius: 10px;
+      padding: 0.55rem 1.1rem; font-weight: 600;
+    }
+    .btn-fail:hover { background: var(--danger); color: white; }
+    .action-bar {
+      position: sticky; bottom: -1.25rem; background: white; padding: 0.75rem 0 1.25rem;
+      border-top: 1px solid var(--gray-200); display: flex; gap: 0.5rem; justify-content: flex-end; flex-wrap: wrap;
+    }
+    #save-msg { font-size: 0.78rem; margin-right: auto; align-self: center; }
+  </style>
+</head>
+<body>
+  <div id="sidebar-container"></div>
+
+  <div class="main-content">
+    <div class="page-header">
+      <div class="page-title">
+        <div class="page-title-icon"><i class="mdi mdi-truck-delivery-outline"></i></div>
+        <div>
+          <div>Delivery Orders</div>
+          <small class="text-muted fw-normal" style="font-size: 0.85rem;">Upload a customer's delivery order or booking, PDF or photo, then confirm what was read</small>
+        </div>
+      </div>
+      <div class="d-flex gap-2">
+        <button class="btn-upload" onclick="document.getElementById('file-input').click()">
+          <i class="mdi mdi-upload"></i> Upload
+        </button>
+        <button class="btn-refresh" onclick="loadOrders()"><i class="mdi mdi-refresh"></i> Refresh</button>
+      </div>
+    </div>
+
+    <input type="file" id="file-input" multiple accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.bmp,.webp,image/*,application/pdf" hidden>
+    <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <i class="mdi mdi-file-upload-outline"></i>
+      <div>
+        <div class="dz-title">Drop delivery orders here, or click to choose</div>
+        <div class="dz-sub">PDF, JPG, PNG, TIFF or WebP, several at once. Every page is read by Unlimited OCR 2, about 30 seconds a page.</div>
+      </div>
+    </div>
+    <div id="upload-log"></div>
+
+    <div class="stats-grid">
+      <div class="stat-card reading" data-filter="queued,processing">
+        <div class="stat-card-header"><span class="stat-card-label">Reading</span><div class="stat-card-icon"><i class="mdi mdi-text-recognition"></i></div></div>
+        <div class="stat-card-value" id="stat-reading">0</div>
+        <div class="stat-card-trend">Queued or being read</div>
+      </div>
+      <div class="stat-card review" data-filter="review">
+        <div class="stat-card-header"><span class="stat-card-label">Needs review</span><div class="stat-card-icon"><i class="mdi mdi-clipboard-check-outline"></i></div></div>
+        <div class="stat-card-value" id="stat-review">0</div>
+        <div class="stat-card-trend">Read, waiting to be confirmed</div>
+      </div>
+      <div class="stat-card confirmed" data-filter="confirmed">
+        <div class="stat-card-header"><span class="stat-card-label">Confirmed</span><div class="stat-card-icon"><i class="mdi mdi-check-decagram"></i></div></div>
+        <div class="stat-card-value" id="stat-confirmed">0</div>
+        <div class="stat-card-trend">Checked by a person</div>
+      </div>
+      <div class="stat-card failed" data-filter="failed">
+        <div class="stat-card-header"><span class="stat-card-label">Failed</span><div class="stat-card-icon"><i class="mdi mdi-alert-circle-outline"></i></div></div>
+        <div class="stat-card-value" id="stat-failed">0</div>
+        <div class="stat-card-trend">Could not be read</div>
+      </div>
+    </div>
+
+    <div class="table-card">
+      <div class="table-header">
+        <div class="table-title">Orders <span class="text-muted fw-normal small" id="order-count"></span></div>
+        <div class="d-flex gap-2 align-items-center">
+          <select class="form-select form-select-sm" id="status-filter" style="width:auto;">
+            <option value="">All statuses</option>
+            <option value="queued,processing">Reading</option>
+            <option value="review">Needs review</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="failed">Failed</option>
+          </select>
+          <input class="form-control form-control-sm" id="search" placeholder="Search customer, booking, B/L, container…" style="width:260px;">
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table class="do-table">
+          <thead>
+            <tr>
+              <th>Document</th>
+              <th>Customer</th>
+              <th>Type</th>
+              <th>Booking / B/L</th>
+              <th class="col-hide-sm">Containers</th>
+              <th class="col-hide-sm">Cut-off / LFD</th>
+              <th>Status</th>
+              <th class="col-hide-sm">Uploaded</th>
+            </tr>
+          </thead>
+          <tbody id="orders-body">
+            <tr><td colspan="8" class="empty-state"><i class="mdi mdi-loading spin"></i></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Review modal -->
+  <div class="modal fade" id="do-modal" tabindex="-1">
+    <div class="modal-dialog modal-fullscreen">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title"><i class="mdi mdi-truck-check-outline me-2"></i>Delivery Order Review</h5>
+          <span id="modal-status" class="ms-3"></span>
+          <div class="ms-auto d-flex gap-2 align-items-center">
+            <button type="button" class="btn btn-light btn-sm" id="reread-btn" onclick="rereadOrder()" title="Read the document again with Unlimited OCR 2">
+              <i class="mdi mdi-text-recognition"></i> Re-read
+            </button>
+            <button type="button" class="btn btn-light btn-sm" onclick="downloadOriginal()">
+              <i class="mdi mdi-download"></i> Original
+            </button>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+        </div>
+        <div class="modal-body">
+          <div class="doc-modal-split">
+            <div class="pdf-panel">
+              <div class="pdf-header">
+                <button class="btn btn-sm btn-outline-secondary" onclick="zoom(-0.25)" title="Zoom out">−</button>
+                <span id="zoom-level" class="px-1">100%</span>
+                <button class="btn btn-sm btn-outline-secondary" onclick="zoom(0.25)" title="Zoom in">+</button>
+                <i class="mdi mdi-file-document-outline ms-2"></i> <span id="preview-name" class="text-truncate">Document</span>
+              </div>
+              <div id="preview"></div>
+            </div>
+            <div class="edit-panel" id="edit-panel"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';</script>
+  <script>
+    // --- Config ---
+    const API_BASE = '/api/v1';
+    const API_KEY = 'ocr_test_key_123';
+
+    // Form layout. Keys match TEXT_FIELDS in shared/delivery_orders.py. A stop's label depends
+    // on the order type: an export's first stop is an empty pick-up, an import's a terminal.
+    const SECTIONS = [
+      { title: 'Customer', fields: [
+        { key: 'customer', label: 'Customer', col: 6, list: 'client-list' },
+        { key: 'customer_contact', label: 'Contact', col: 6 },
+        { key: 'customer_email', label: 'Email', col: 6 },
+        { key: 'customer_phone', label: 'Phone', col: 6 },
+      ]},
+      { title: 'References', fields: [
+        { key: 'booking_number', label: 'Booking #', col: 6, mono: true },
+        { key: 'bill_of_lading', label: 'Master B/L', col: 6, mono: true },
+        { key: 'house_bill', label: 'House B/L', col: 6, mono: true },
+        { key: 'reference_number', label: 'Customer ref / PO', col: 6, mono: true },
+      ]},
+      { title: 'Shipment', fields: [
+        { key: 'steamship_line', label: 'Steamship line', col: 6 },
+        { key: 'vessel_voyage', label: 'Vessel / voyage', col: 6 },
+        { key: 'equipment', label: 'Equipment', col: 4, placeholder: 'e.g. 40HC X 1' },
+        { key: 'weight', label: 'Weight', col: 4 },
+        { key: 'hazmat', label: 'Hazmat', col: 4 },
+        { key: 'commodity', label: 'Commodity', col: 12 },
+        { key: 'shipper', label: 'Shipper', col: 6, area: true },
+        { key: 'consignee', label: 'Consignee', col: 6, area: true },
+      ]},
+      { title: 'Stops', fields: [
+        { key: 'pickup_location', label: { import: 'Pick up at (terminal)', export: 'Empty pick up', '': 'Pick up at' }, col: 12, area: true },
+        { key: 'delivery_location', label: { import: 'Deliver to', export: 'Load at (shipper)', '': 'Deliver to / load at' }, col: 12, area: true },
+        { key: 'return_location', label: { import: 'Return empty to', export: 'Loaded return to', '': 'Return to' }, col: 12, area: true },
+      ]},
+      { title: 'Dates', fields: [
+        { key: 'last_free_day', label: 'Last free day', col: 4 },
+        { key: 'earliest_return_date', label: 'Early return (ERD)', col: 4 },
+        { key: 'appointment', label: 'Appointment', col: 4 },
+        { key: 'port_cutoff', label: 'Port cut-off', col: 4 },
+        { key: 'doc_cutoff', label: 'Doc cut-off', col: 4 },
+        { key: 'etd', label: 'ETD', col: 4 },
+        { key: 'eta', label: 'ETA', col: 4 },
+      ]},
+      { title: 'Notes', fields: [
+        { key: 'notes', label: 'Remarks / special instructions', col: 12, area: true },
+      ]},
+    ];
+    const CONTAINER_KEYS = ['container_number', 'size_type', 'seal_number', 'weight'];
+
+    let orders = [];
+    let clients = [];
+    let current = null;        // the order open in the modal
+    let containers = [];       // its containers, as edited
+    let lastField = null;      // the input a clicked "also on the document" value goes into
+    let dirty = false;
+    let listPoll = null, orderPoll = null;
+    let preview = { kind: null, pdf: null, img: null, scale: 1, blobUrl: null };
+    const modal = new bootstrap.Modal(document.getElementById('do-modal'));
+
+    // --- Helpers ---
+    async function api(method, path, data = null) {
+      const options = { method, headers: { 'Content-Type': 'application/json', 'X-API-Key': API_KEY } };
+      if (data) options.body = JSON.stringify(data);
+      const res = await fetch(API_BASE + path, options);
+      if (!res.ok) {
+        let detail = await res.text();
+        try { detail = JSON.parse(detail).detail || detail; } catch (e) {}
+        throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+      }
+      return res.json();
+    }
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    }
+    function when(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' +
+             d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    }
+    function currentUser() {
+      try {
+        const u = JSON.parse(localStorage.getItem('tms_user') || 'null');
+        return u ? (u.email || u.user?.email || u.name || u.full_name || '') : '';
+      } catch (e) { return ''; }
+    }
+    const STATUS_LABEL = { queued: 'Queued', processing: 'Reading', review: 'Needs review', confirmed: 'Confirmed', failed: 'Failed' };
+    function statusBadge(o) {
+      const icon = { queued: 'mdi-timer-sand', processing: 'mdi-loading spin', review: 'mdi-eye-outline',
+                     confirmed: 'mdi-check', failed: 'mdi-alert' }[o.status] || '';
+      return `<span class="badge-status st-${o.status}"><i class="mdi ${icon}"></i>${STATUS_LABEL[o.status] || o.status}</span>`;
+    }
+
+    // Containers carry a check digit (ISO 6346), so a misread number almost always fails it.
+    function iso6346Ok(v) {
+      v = (v || '').toUpperCase();
+      if (!/^[A-Z]{4}\d{7}$/.test(v)) return false;
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      const vals = [10,12,13,14,15,16,17,18,19,20,21,23,24,25,26,27,28,29,30,31,32,34,35,36,37,38];
+      let total = 0;
+      for (let i = 0; i < 10; i++) {
+        const ch = v[i];
+        total += (/[A-Z]/.test(ch) ? vals[letters.indexOf(ch)] : +ch) * 2 ** i;
+      }
+      return total % 11 % 10 === +v[10];
+    }
+
+    // --- Upload ---
+    const dropZone = document.getElementById('drop-zone');
+    document.getElementById('file-input').addEventListener('change', e => {
+      uploadFiles([...e.target.files]);
+      e.target.value = '';
+    });
+    ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => {
+      if (!e.dataTransfer?.types?.includes('Files')) return;
+      e.preventDefault();
+      dropZone.classList.add('over');
+    }));
+    ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => {
+      if (ev === 'dragleave' && e.relatedTarget) return;
+      dropZone.classList.remove('over');
+    }));
+    document.addEventListener('drop', e => {
+      if (!e.dataTransfer?.files?.length) return;
+      e.preventDefault();
+      uploadFiles([...e.dataTransfer.files]);
+    });
+
+    function logLine(text, cls = '') {
+      const el = document.createElement('div');
+      el.className = 'upload-line ' + cls;
+      el.innerHTML = text;
+      document.getElementById('upload-log').prepend(el);
+      setTimeout(() => el.remove(), cls === 'err' ? 20000 : 8000);
+      return el;
+    }
+
+    async function uploadFiles(files) {
+      for (const file of files) {
+        const line = logLine(`<i class="mdi mdi-loading spin"></i> Uploading ${esc(file.name)}…`);
+        try {
+          const form = new FormData();
+          form.append('file', file);
+          const res = await fetch(API_BASE + '/delivery-orders', { method: 'POST', headers: { 'X-API-Key': API_KEY }, body: form });
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(body.detail || res.statusText);
+          line.remove();
+          if (body.duplicate) {
+            logLine(`<i class="mdi mdi-content-duplicate"></i> ${esc(file.name)} was already uploaded (${esc(STATUS_LABEL[body.status] || body.status)}). <a href="#" onclick="openOrder('${body.id}');return false;">Open it</a>`);
+          } else {
+            logLine(`<i class="mdi mdi-check"></i> ${esc(file.name)} uploaded. It is being read and will show as Needs review when done.`, 'ok');
+          }
+        } catch (e) {
+          line.remove();
+          logLine(`<i class="mdi mdi-alert"></i> ${esc(file.name)}: ${esc(e.message)}`, 'err');
+        }
+      }
+      loadOrders();
+    }
+
+    // --- List ---
+    async function loadOrders() {
+      try {
+        const data = await api('GET', '/delivery-orders');
+        orders = data.orders;
+        const c = data.counts || {};
+        document.getElementById('stat-reading').textContent = (c.queued || 0) + (c.processing || 0);
+        document.getElementById('stat-review').textContent = c.review || 0;
+        document.getElementById('stat-confirmed').textContent = c.confirmed || 0;
+        document.getElementById('stat-failed').textContent = c.failed || 0;
+        renderOrders();
+      } catch (e) {
+        document.getElementById('orders-body').innerHTML =
+          `<tr><td colspan="8" class="empty-state text-danger">Could not load orders: ${esc(e.message)}</td></tr>`;
+      }
+      // Keep the list moving while anything is still being read.
+      clearTimeout(listPoll);
+      if (orders.some(o => o.status === 'queued' || o.status === 'processing')) {
+        listPoll = setTimeout(loadOrders, 4000);
+      }
+    }
+
+    function visibleOrders() {
+      const status = document.getElementById('status-filter').value;
+      const q = document.getElementById('search').value.trim().toLowerCase();
+      return orders.filter(o => {
+        if (status && !status.split(',').includes(o.status)) return false;
+        if (!q) return true;
+        return [o.filename, o.customer, o.booking_number, o.bill_of_lading, o.house_bill,
+                o.reference_number, ...(o.containers || [])].some(v => (v || '').toLowerCase().includes(q));
+      });
+    }
+
+    function renderOrders() {
+      const rows = visibleOrders();
+      document.getElementById('order-count').textContent = `(${rows.length})`;
+      document.querySelectorAll('.stat-card').forEach(card =>
+        card.classList.toggle('active', card.dataset.filter === document.getElementById('status-filter').value));
+      const body = document.getElementById('orders-body');
+      if (!rows.length) {
+        body.innerHTML = `<tr><td colspan="8" class="empty-state"><i class="mdi mdi-truck-outline d-block mb-2"></i>${
+          orders.length ? 'No orders match.' : 'No delivery orders yet. Drop one above to start.'}</td></tr>`;
+        return;
+      }
+      body.innerHTML = rows.map(o => {
+        const refs = [o.booking_number && `BKG ${esc(o.booking_number)}`, o.bill_of_lading && `B/L ${esc(o.bill_of_lading)}`,
+                      o.house_bill && `HBL ${esc(o.house_bill)}`].filter(Boolean);
+        const conts = (o.containers || []).filter(Boolean);
+        const dates = [o.port_cutoff && `Cut-off ${esc(o.port_cutoff)}`, o.last_free_day && `LFD ${esc(o.last_free_day)}`].filter(Boolean);
+        const status = statusBadge(o) +
+          ((o.status === 'processing' || o.status === 'queued') && o.progress ? `<div class="sub">${esc(o.progress)}</div>` : '') +
+          (o.status === 'failed' && o.error_message ? `<div class="sub text-danger text-truncate" style="max-width:220px;" title="${esc(o.error_message)}">${esc(o.error_message)}</div>` : '');
+        return `<tr onclick="openOrder('${o.id}')">
+          <td><div class="text-truncate" style="max-width:260px;" title="${esc(o.filename)}"><i class="mdi ${/\.pdf$/i.test(o.filename) ? 'mdi-file-pdf-box text-danger' : 'mdi-file-image text-primary'} me-1"></i>${esc(o.filename)}</div>
+              <div class="sub">${o.page_count ? o.page_count + (o.page_count > 1 ? ' pages' : ' page') : ''}</div></td>
+          <td class="customer">${esc(o.customer) || '<span class="text-muted">—</span>'}</td>
+          <td>${o.order_type ? `<span class="type-chip type-${o.order_type}">${o.order_type}</span>` : ''}</td>
+          <td class="mono nowrap">${refs.join('<br>') || '<span class="text-muted">—</span>'}</td>
+          <td class="mono nowrap col-hide-sm">${conts.length ? conts.slice(0, 3).map(esc).join('<br>') + (conts.length > 3 ? `<div class="sub">+${conts.length - 3} more</div>` : '') : esc(o.equipment)}</td>
+          <td class="col-hide-sm nowrap">${dates.join('<br>')}</td>
+          <td>${status}</td>
+          <td class="col-hide-sm sub nowrap">${when(o.created_at)}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    document.getElementById('status-filter').addEventListener('change', renderOrders);
+    document.getElementById('search').addEventListener('input', renderOrders);
+    document.querySelectorAll('.stat-card').forEach(card => card.addEventListener('click', () => {
+      const sel = document.getElementById('status-filter');
+      sel.value = sel.value === card.dataset.filter ? '' : card.dataset.filter;
+      renderOrders();
+    }));
+
+    // --- Review modal ---
+    async function openOrder(id) {
+      if (dirty && current && current.id !== id && !confirm('Discard your unsaved changes to this order?')) return;
+      dirty = false;
+      clearTimeout(orderPoll);
+      const firstOpen = !current || current.id !== id;
+      try {
+        current = await api('GET', `/delivery-orders/${id}`);
+      } catch (e) {
+        alert('Could not open the order: ' + e.message);
+        return;
+      }
+      document.getElementById('modal-status').innerHTML = statusBadge(current);
+      document.getElementById('preview-name').textContent = current.filename;
+      document.getElementById('reread-btn').disabled = current.status === 'confirmed' ||
+        current.status === 'queued' || current.status === 'processing';
+      if (!document.getElementById('do-modal').classList.contains('show')) modal.show();
+      if (firstOpen) loadPreview(id);
+      renderPanel();
+      if (current.status === 'queued' || current.status === 'processing') {
+        orderPoll = setTimeout(() => openOrder(id), 3000);
+      }
+    }
+
+    function renderPanel() {
+      const panel = document.getElementById('edit-panel');
+      const o = current;
+      if (o.status === 'queued' || o.status === 'processing') {
+        panel.innerHTML = `<div class="state-box"><i class="mdi mdi-text-recognition spin d-block mb-2"></i>
+          <div class="fw-semibold">${esc(o.progress || 'Waiting to be read')}</div>
+          <div class="small mt-1">Unlimited OCR 2 takes about 30 seconds a page. The fields appear here when it's done.</div></div>`;
+        return;
+      }
+      if (o.status === 'failed') {
+        panel.innerHTML = `<div class="state-box"><i class="mdi mdi-alert-circle-outline text-danger d-block mb-2"></i>
+          <div class="fw-semibold">This document could not be read</div>
+          <div class="small mt-1 text-danger">${esc(o.error_message || '')}</div>
+          <div class="d-flex gap-2 justify-content-center mt-3">
+            <button class="btn btn-outline-primary btn-sm" onclick="rereadOrder()"><i class="mdi mdi-text-recognition"></i> Try again</button>
+            <button class="btn-fail btn-sm" onclick="deleteOrder()"><i class="mdi mdi-delete"></i> Delete</button>
+          </div></div>`;
+        return;
+      }
+
+      const f = o.fields || {};
+      const ex = o.extracted || {};
+      containers = (f.containers || []).map(c => ({ ...c }));
+      const pages = o.pages || [];
+      const engines = [...new Set(pages.map(p => p.engine === 'unlimited_ocr2' ? 'Unlimited OCR 2' : 'RapidOCR'))];
+      const notes = pages.filter(p => p.note).map(p =>
+        `<div class="page-note">Page ${p.page}: ${esc(p.note)}. It was read with RapidOCR instead; check it closely.</div>`).join('');
+      const truncated = o.page_count > pages.length ? `<div class="page-note">Only the first ${pages.length} of ${o.page_count} pages were read.</div>` : '';
+      const confirmed = o.status === 'confirmed'
+        ? `<div class="alert alert-success py-2 small mb-3"><i class="mdi mdi-check-decagram"></i> Confirmed${o.confirmed_by ? ' by ' + esc(o.confirmed_by) : ''} ${when(o.confirmed_at)}. Edits you save here keep it confirmed.</div>` : '';
+
+      let html = `${confirmed}
+        <div class="edit-section">
+          <div class="edit-section-title">Document</div>
+          <div class="fw-bold text-break">${esc(o.filename)}</div>
+          <div class="read-info">Read by ${esc(engines.join(' + ') || '—')}${o.read_seconds ? ` in ${Math.round(o.read_seconds)}s` : ''} · ${pages.length} page${pages.length === 1 ? '' : 's'}${pages.some(p => p.flattened) ? ' · photo straightened first' : ''} · uploaded ${when(o.created_at)}</div>
+          ${notes}${truncated}
+          <div class="mt-2 d-flex align-items-center gap-2">
+            <span class="field-label mb-0">Order type</span>
+            <div class="btn-group order-type" role="group">
+              <input type="radio" class="btn-check" name="order_type" id="ot-import" value="import" ${f.order_type === 'import' ? 'checked' : ''}>
+              <label class="btn btn-outline-primary" for="ot-import">Import</label>
+              <input type="radio" class="btn-check" name="order_type" id="ot-export" value="export" ${f.order_type === 'export' ? 'checked' : ''}>
+              <label class="btn btn-outline-primary" for="ot-export">Export</label>
+            </div>
+            <span class="edited-tag" id="ot-edited" style="${(f.order_type || '') !== (ex.order_type || '') ? 'display:inline' : ''}">edited</span>
+          </div>
+        </div>`;
+
+      for (const section of SECTIONS) {
+        html += `<div class="edit-section"><div class="edit-section-title">${section.title}</div><div class="row g-2">`;
+        for (const fd of section.fields) {
+          const value = f[fd.key] ?? '';
+          const label = typeof fd.label === 'string' ? fd.label : (fd.label[f.order_type || ''] || fd.label['']);
+          const input = fd.area
+            ? `<textarea class="form-control" id="f-${fd.key}" rows="2">${esc(value)}</textarea>`
+            : `<input class="form-control${fd.mono ? ' font-monospace' : ''}" id="f-${fd.key}" value="${esc(value)}"${fd.list ? ` list="${fd.list}"` : ''}${fd.placeholder ? ` placeholder="${esc(fd.placeholder)}"` : ''}>`;
+          html += `<div class="col-md-${fd.col} field-wrap" data-key="${fd.key}">
+            <label class="field-label" for="f-${fd.key}"><span id="lbl-${fd.key}">${esc(label)}</span><span class="edited-tag">edited</span></label>
+            ${input}<div class="field-hint" id="hint-${fd.key}"></div></div>`;
+        }
+        html += `</div></div>`;
+        if (section.title === 'Shipment') {
+          html += `<div class="edit-section"><div class="edit-section-title">Containers
+              <button type="button" class="btn btn-sm btn-link p-0 ms-auto" onclick="addContainer()"><i class="mdi mdi-plus"></i> Add container</button></div>
+            <div id="containers-box"></div></div>`;
+        }
+      }
+
+      const pairs = (ex.pairs || []).filter(p => !p.field);
+      if (pairs.length) {
+        html += `<div class="edit-section"><div class="edit-section-title">Also on the document</div>
+          <div class="field-hint mb-2">Read but not matched to a field. Click a value to put it in the last field you were in.</div>
+          <div class="pairs">${pairs.map((p, i) => `<button type="button" class="pair" data-i="${i}"><b>${esc(p.label)}</b>${esc(p.value)}</button>`).join('')}</div></div>`;
+      }
+      html += `<div class="edit-section"><div class="edit-section-title">Text read from the document
+          <button type="button" class="btn btn-sm btn-link p-0 ms-auto" onclick="document.getElementById('ocr-text').classList.toggle('d-none')">show / hide</button></div>
+        <div class="ocr-text-box d-none" id="ocr-text">${esc(pages.map(p => (pages.length > 1 ? `=== Page ${p.page} ===\n` : '') + p.text).join('\n\n'))}</div></div>
+        <div class="action-bar">
+          <span id="save-msg"></span>
+          <button type="button" class="btn-fail" onclick="deleteOrder()"><i class="mdi mdi-delete me-1"></i>Delete</button>
+          <button type="button" class="btn-save secondary" onclick="saveOrder()" title="Ctrl+S"><i class="mdi mdi-content-save me-1"></i>Save</button>
+          <button type="button" class="btn-save" id="confirm-btn" onclick="confirmOrder(false)"><i class="mdi mdi-check me-1"></i>Confirm</button>
+          <button type="button" class="btn-save" id="confirm-next-btn" onclick="confirmOrder(true)" title="Ctrl+Enter"><i class="mdi mdi-check-all me-1"></i>Confirm &amp; next</button>
+        </div>`;
+      panel.innerHTML = html;
+      panel.scrollTop = 0;
+
+      panel.querySelectorAll('.pair').forEach(btn => btn.addEventListener('click', () => {
+        if (!lastField) { flash('Click into a field first, then the value to put in it.', 'text-warning'); return; }
+        lastField.value = pairs[+btn.dataset.i].value;
+        lastField.dispatchEvent(new Event('input', { bubbles: true }));
+        lastField.focus();
+      }));
+      panel.querySelectorAll('.field-wrap input, .field-wrap textarea').forEach(el => {
+        el.addEventListener('focus', () => { lastField = el; });
+        el.addEventListener('input', () => { dirty = true; markEdited(el.closest('.field-wrap').dataset.key); });
+      });
+      panel.querySelectorAll('input[name="order_type"]').forEach(el => el.addEventListener('change', () => {
+        dirty = true;
+        relabelStops();
+        document.getElementById('ot-edited').style.display = el.value !== (ex.order_type || '') ? 'inline' : 'none';
+      }));
+      renderContainers();
+      updateHints();
+    }
+
+    function markEdited(key) {
+      const wrap = document.querySelector(`.field-wrap[data-key="${key}"]`);
+      const el = document.getElementById('f-' + key);
+      if (!wrap || !el) return;
+      wrap.classList.toggle('edited', el.value.trim() !== ((current.extracted || {})[key] || '').trim());
+      updateHints();
+    }
+
+    function relabelStops() {
+      const type = document.querySelector('input[name="order_type"]:checked')?.value || '';
+      for (const fd of SECTIONS.flatMap(s => s.fields)) {
+        if (typeof fd.label === 'string') continue;
+        document.getElementById('lbl-' + fd.key).textContent = fd.label[type] || fd.label[''];
+      }
+    }
+
+    function updateHints() {
+      const customer = document.getElementById('f-customer');
+      const hint = document.getElementById('hint-customer');
+      if (customer && hint) {
+        const v = customer.value.trim().toLowerCase();
+        const known = clients.some(c => c.toLowerCase() === v);
+        hint.className = 'field-hint' + (v && !known ? ' warn' : '');
+        hint.textContent = !v ? '' : known ? 'Matches a client.' : 'Not in your client list yet.';
+      }
+    }
+
+    function renderContainers() {
+      const box = document.getElementById('containers-box');
+      if (!box) return;
+      const extracted = new Set(((current.extracted || {}).containers || []).map(c => c.container_number));
+      if (!containers.length) {
+        box.innerHTML = `<div class="field-hint">No container numbers on the document${
+          document.getElementById('f-equipment')?.value ? ' (it gives equipment only, above)' : ''}. Add them once they're assigned.</div>`;
+        return;
+      }
+      box.innerHTML = `<table class="cont-table"><thead><tr><th>Container #</th><th>Size / type</th><th>Seal</th><th>Weight</th><th></th></tr></thead><tbody>${
+        containers.map((c, i) => {
+          const ok = iso6346Ok(c.container_number);
+          return `<tr>
+            <td><input class="form-control font-monospace${c.container_number && !ok ? ' bad' : ''}" data-i="${i}" data-k="container_number" value="${esc(c.container_number)}">
+              ${c.container_number && !ok ? '<div class="field-hint bad">Check digit fails: likely misread</div>' : ''}
+              ${c.container_number && !extracted.has(c.container_number) ? '<div class="field-hint">added</div>' : ''}</td>
+            <td><input class="form-control" data-i="${i}" data-k="size_type" value="${esc(c.size_type)}"></td>
+            <td><input class="form-control font-monospace" data-i="${i}" data-k="seal_number" value="${esc(c.seal_number)}"></td>
+            <td><input class="form-control" data-i="${i}" data-k="weight" value="${esc(c.weight)}"></td>
+            <td><button type="button" class="btn btn-sm btn-link text-danger p-1" onclick="removeContainer(${i})" title="Remove"><i class="mdi mdi-close"></i></button></td>
+          </tr>`;
+        }).join('')}</tbody></table>`;
+      box.querySelectorAll('input').forEach(el => {
+        el.addEventListener('focus', () => { lastField = el; });
+        el.addEventListener('input', () => {
+          dirty = true;
+          containers[+el.dataset.i][el.dataset.k] = el.value;
+        });
+        if (el.dataset.k === 'container_number') el.addEventListener('change', () => {
+          containers[+el.dataset.i].container_number = el.value.replace(/[\s-]/g, '').toUpperCase();
+          renderContainers();
+        });
+      });
+    }
+    function addContainer() {
+      containers.push({ container_number: '', size_type: '', seal_number: '', weight: '' });
+      dirty = true;
+      renderContainers();
+      document.querySelector(`#containers-box input[data-i="${containers.length - 1}"]`)?.focus();
+    }
+    function removeContainer(i) {
+      containers.splice(i, 1);
+      dirty = true;
+      renderContainers();
+    }
+
+    function collectFields() {
+      const out = { order_type: document.querySelector('input[name="order_type"]:checked')?.value || '' };
+      for (const fd of SECTIONS.flatMap(s => s.fields)) {
+        out[fd.key] = document.getElementById('f-' + fd.key).value.trim();
+      }
+      out.containers = containers.filter(c => CONTAINER_KEYS.some(k => (c[k] || '').trim()));
+      return out;
+    }
+
+    function flash(text, cls = 'text-success') {
+      const el = document.getElementById('save-msg');
+      if (!el) return;
+      el.className = cls;
+      el.textContent = text;
+      clearTimeout(flash.t);
+      flash.t = setTimeout(() => { el.textContent = ''; }, 6000);
+    }
+
+    async function saveOrder() {
+      if (!current || !['review', 'confirmed'].includes(current.status)) return;
+      try {
+        await api('PUT', `/delivery-orders/${current.id}`, { fields: collectFields() });
+        dirty = false;
+        flash('Saved');
+        loadOrders();
+      } catch (e) { flash(e.message, 'text-danger'); }
+    }
+
+    async function confirmOrder(next) {
+      if (!current || !['review', 'confirmed'].includes(current.status)) return;
+      const fields = collectFields();
+      const bad = fields.containers.filter(c => c.container_number && !iso6346Ok(c.container_number));
+      if (bad.length && !confirm(`${bad.map(c => c.container_number).join(', ')} fail${bad.length === 1 ? 's' : ''} the container check digit. Confirm anyway?`)) return;
+      try {
+        await api('POST', `/delivery-orders/${current.id}/confirm`, { fields, confirmed_by: currentUser() });
+        dirty = false;
+        const id = current.id;
+        await loadOrders();
+        if (next) {
+          const queue = orders.filter(o => o.status === 'review' && o.id !== id);
+          if (queue.length) { openOrder(queue[queue.length - 1].id); return; }
+          modal.hide();
+          logLine('<i class="mdi mdi-check-all"></i> That was the last order waiting for review.', 'ok');
+          return;
+        }
+        openOrder(id);
+      } catch (e) { flash(e.message, 'text-danger'); }
+    }
+
+    async function rereadOrder() {
+      if (!current) return;
+      if (current.status === 'review' && !confirm('Read the document again? The fields are replaced by the new read, and any edits here are lost.')) return;
+      try {
+        await api('POST', `/delivery-orders/${current.id}/reread`);
+        dirty = false;
+        openOrder(current.id);
+        loadOrders();
+      } catch (e) { alert(e.message); }
+    }
+
+    async function deleteOrder() {
+      if (!current || !confirm(`Delete ${current.filename}? The uploaded file and everything read from it are removed.`)) return;
+      try {
+        await api('DELETE', `/delivery-orders/${current.id}`);
+        dirty = false;
+        modal.hide();
+        loadOrders();
+      } catch (e) { alert(e.message); }
+    }
+
+    // --- Preview ---
+    async function loadPreview(id) {
+      const box = document.getElementById('preview');
+      box.innerHTML = '<div class="state-box"><i class="mdi mdi-loading spin"></i></div>';
+      if (preview.blobUrl) URL.revokeObjectURL(preview.blobUrl);
+      preview = { kind: null, pdf: null, img: null, scale: preview.scale || 1, blobUrl: null };
+      try {
+        const res = await fetch(`${API_BASE}/delivery-orders/${id}/file`, { headers: { 'X-API-Key': API_KEY } });
+        if (!res.ok) throw new Error(res.status === 404 ? 'file not found' : res.statusText);
+        const blob = await res.blob();
+        if (current?.id !== id) return;
+        preview.blobUrl = URL.createObjectURL(blob);
+        if (blob.type === 'application/pdf') {
+          preview.kind = 'pdf';
+          preview.pdf = await pdfjsLib.getDocument(preview.blobUrl).promise;
+        } else if (blob.type === 'image/tiff') {
+          // Browsers can't draw TIFF; the read text is still on the right.
+          box.innerHTML = '<div class="state-box">TIFF files can\'t be previewed in the browser. Use <b>Original</b> to open it.</div>';
+          return;
+        } else {
+          preview.kind = 'img';
+          preview.img = await new Promise((resolve, reject) => {
+            const im = new Image();
+            im.onload = () => resolve(im);
+            im.onerror = () => reject(new Error('could not display the image'));
+            im.src = preview.blobUrl;
+          });
+        }
+        await renderPreview();
+      } catch (e) {
+        box.innerHTML = `<div class="state-box text-danger">Could not load the document: ${esc(e.message)}</div>`;
+      }
+    }
+
+    async function renderPreview() {
+      const box = document.getElementById('preview');
+      const width = box.clientWidth - 32;
+      if (width <= 0) return;   // modal not shown yet; shown.bs.modal renders it
+      // The file arriving and the modal opening both render; only the latest may draw, or a
+      // multi-page PDF comes out twice.
+      const run = preview.run = (preview.run || 0) + 1;
+      box.innerHTML = '';
+      if (preview.kind === 'pdf') {
+        for (let n = 1; n <= preview.pdf.numPages; n++) {
+          const page = await preview.pdf.getPage(n);
+          if (run !== preview.run) return;
+          // scale 1 = fit the pane's width
+          const fit = width / page.getViewport({ scale: 1 }).width;
+          const viewport = page.getViewport({ scale: fit * preview.scale * (window.devicePixelRatio || 1) });
+          const canvas = document.createElement('canvas');
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          canvas.style.width = (viewport.width / (window.devicePixelRatio || 1)) + 'px';
+          box.appendChild(canvas);
+          await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        }
+      } else if (preview.kind === 'img') {
+        const img = preview.img;
+        const canvas = document.createElement('canvas');
+        const cssWidth = width * preview.scale;
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        canvas.style.width = cssWidth + 'px';
+        canvas.getContext('2d').drawImage(img, 0, 0);
+        box.appendChild(canvas);
+      }
+      document.getElementById('zoom-level').textContent = Math.round(preview.scale * 100) + '%';
+    }
+
+    function zoom(step) {
+      if (!preview.kind) return;
+      preview.scale = Math.min(4, Math.max(0.5, preview.scale + step));
+      renderPreview();
+    }
+
+    function downloadOriginal() {
+      if (!preview.blobUrl || !current) return;
+      const a = document.createElement('a');
+      a.href = preview.blobUrl;
+      a.download = current.filename;
+      a.click();
+    }
+
+    // --- Keyboard and lifecycle ---
+    document.addEventListener('keydown', e => {
+      if (!document.getElementById('do-modal').classList.contains('show')) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveOrder(); }
+      else if (mod && e.key === 'Enter') { e.preventDefault(); confirmOrder(true); }
+    });
+    document.getElementById('do-modal').addEventListener('hide.bs.modal', e => {
+      if (dirty && !confirm('Close without saving your changes?')) { e.preventDefault(); return; }
+      dirty = false;
+    });
+    document.getElementById('do-modal').addEventListener('hidden.bs.modal', () => {
+      clearTimeout(orderPoll);
+      current = null;
+      lastField = null;
+    });
+    document.getElementById('do-modal').addEventListener('shown.bs.modal', () => {
+      if (preview.kind) renderPreview();   // the pane had no width while the modal was hidden
+    });
+    window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      loadOrders();
+      try {
+        clients = (await api('GET', '/delivery-orders/clients')).clients;
+        const list = document.createElement('datalist');
+        list.id = 'client-list';
+        list.innerHTML = clients.map(c => `<option value="${esc(c)}">`).join('');
+        document.body.appendChild(list);
+      } catch (e) { console.warn('client list', e); }
+      const open = new URLSearchParams(location.search).get('id');
+      if (open) openOrder(open);
+
+      const sidebarScript = document.createElement('script');
+      sidebarScript.src = '/sidebar.js';
+      document.body.appendChild(sidebarScript);
+    });
+  </script>
+</body>
+</html>

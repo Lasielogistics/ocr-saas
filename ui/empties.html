@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Empty Receiving — LASIE TMS</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <style>
+    body { margin:0; font-family:'Segoe UI',sans-serif; background:#f9f9fb; }
+    .content { padding:1.5rem 2rem; }
+    .muted-small { font-size:.8rem; color:#6c757d; }
+    .card { border-radius:12px; }
+    .card-header { background:#fff; border-bottom:1px solid #eef0f3; }
+    .src-meta { font-size:.78rem; color:#6c757d; }
+    .src-meta a { color:#0d6efd; cursor:pointer; text-decoration:none; }
+    .src-meta a:hover { text-decoration:underline; }
+
+    table.grid { font-size:.78rem; border-collapse:separate; border-spacing:2px; }
+    table.grid th { font-size:.7rem; color:#6c757d; font-weight:600; text-align:center; white-space:nowrap; padding:2px 4px; }
+    table.grid th.line { text-align:left; color:#1e2a38; font-size:.8rem; padding-right:10px; }
+    table.grid td { text-align:center; min-width:34px; padding:3px 4px; border-radius:4px; font-weight:600; white-space:nowrap; }
+    tr.dim th.line, tr.dim td { opacity:.25; }
+    tr.hl th.line { color:#0d6efd; }
+    td.sel { outline:2px solid #0d6efd; }
+
+    .s-open   { background:#d1e7dd; color:#0f5132; }
+    .s-dual   { background:#fff3cd; color:#664d03; }
+    .s-single { background:#cfe2ff; color:#084298; }
+    .s-closed { background:#f1f3f5; color:#adb5bd; }
+    .s-na     { background:transparent; color:#ced4da; font-weight:400; }
+    .s-tba    { background:#e2d9f3; color:#59359a; }
+    .s-other  { background:#fde2cf; color:#8a3c00; }
+    .chip { display:inline-block; padding:.12rem .45rem; border-radius:999px; font-size:.72rem; font-weight:600; }
+    .legend .chip { margin-right:.25rem; }
+
+    /* One chart: steamship lines down, terminals across, sizes under each terminal. */
+    .matrix-wrap { overflow:auto; max-height:78vh; border:1px solid #e9ecef; border-radius:10px; background:#fff; }
+    table.matrix { border-collapse:separate; border-spacing:0; font-size:.75rem; }
+    table.matrix th, table.matrix td { border-bottom:1px solid #f1f3f5; padding:3px 3px; text-align:center; white-space:nowrap; }
+    table.matrix thead th { position:sticky; background:#fff; z-index:2; }
+    table.matrix thead tr.r1 th { top:0; height:44px; }
+    table.matrix thead tr.r2 th { top:44px; height:22px; }
+    table.matrix thead tr.r3 th { top:66px; }
+    table.matrix th.line { position:sticky; left:0; background:#fff; z-index:1; text-align:left; padding:3px 10px 3px 8px;
+                           font-size:.8rem; color:#1e2a38; min-width:150px; }
+    table.matrix thead th.line { z-index:3; }
+    table.matrix .tstart { border-left:2px solid #dee2e6; }
+    table.matrix th.term { font-size:.82rem; color:#1e2a38; }
+    table.matrix th.term small { display:block; font-weight:400; font-size:.65rem; color:#8a94a3; }
+    table.matrix th.term.off, table.matrix td.off { background:repeating-linear-gradient(45deg,#f8f9fa,#f8f9fa 4px,#f1f3f5 4px,#f1f3f5 8px); color:#adb5bd; }
+    table.matrix th.size { font-size:.65rem; color:#6c757d; font-weight:600; }
+    table.matrix th.gate { font-size:.62rem; font-weight:500; color:#6c757d; }
+    .seg { display:inline-flex; gap:1px; }
+    .seg span { display:inline-block; min-width:15px; height:18px; line-height:18px; border-radius:3px; font-size:.62rem; font-weight:700; }
+    .seg span.miss { background:transparent; color:#dee2e6; }
+    tr.dim th.line, tr.dim td { opacity:.25; }
+    tr.hl th.line { color:#0d6efd; }
+    table.matrix tbody th.line { cursor:pointer; }
+    table.matrix tbody th.line:hover { color:#0d6efd; text-decoration:underline; }
+    table.matrix th.term.acc { background:#e8f5ee; box-shadow:inset 0 3px 0 #198754; }
+    table.matrix th.term.noacc { color:#8a94a3; }
+    /* Alternating row colours (the sticky line-name cell too, so it matches when scrolled);
+       a picked line and the row under the mouse sit on top. Not-captured columns keep their stripes. */
+    table.matrix tbody tr:nth-child(even) td:not(.off),
+    table.matrix tbody tr:nth-child(even) th.line { background:#d3dce8; }
+    table.matrix tbody tr.hl td:not(.off), table.matrix tbody tr.hl th.line { background:#bcd3f7; }
+    table.matrix tbody tr:hover td:not(.off), table.matrix tbody tr:hover th.line { background:#c4d8f5; }
+    .late { background:#fff3cd; color:#664d03; border-radius:6px; padding:.35rem .6rem; font-size:.78rem; }
+    .err  { background:#f8d7da; color:#842029; border-radius:6px; padding:.35rem .6rem; font-size:.78rem; }
+    .quick td { padding:.3rem .5rem; vertical-align:middle; }
+    .nav-tabs .nav-link { font-size:.9rem; }
+
+    @media print {
+      #sidebar-container, .no-print, .nav-tabs { display:none !important; }
+      .content { padding:0; margin:0 !important; }
+      body { background:#fff; margin:0 !important; padding:0 !important; }
+      .card { box-shadow:none; border:1px solid #ccc; break-inside:avoid; }
+      td[class^="s-"], .chip { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    }
+  </style>
+</head>
+<body>
+<div id="sidebar-container"></div>
+
+<div class="content">
+  <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2 no-print">
+    <h2 class="mb-0">Empty Receiving</h2>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <button class="btn btn-sm btn-outline-secondary" onclick="shiftDay(-1)" title="Previous day">‹</button>
+      <input type="date" id="eDate" class="form-control form-control-sm" style="width:auto;">
+      <button class="btn btn-sm btn-outline-secondary" onclick="shiftDay(1)" title="Next day">›</button>
+      <button class="btn btn-sm btn-outline-secondary" onclick="setDay(todayIso())">Today</button>
+      <select id="eLine" class="form-select form-select-sm" style="width:auto;"></select>
+      <select id="eSize" class="form-select form-select-sm" style="width:auto;"></select>
+      <select id="eShift" class="form-select form-select-sm" style="width:auto;">
+        <option value="">Both shifts</option><option value="1st">1st shift</option><option value="2nd">2nd shift</option><option value="3rd">3rd shift</option>
+      </select>
+      <div class="form-check form-switch mb-0 ms-1">
+        <input class="form-check-input" type="checkbox" id="eSpecial">
+        <label class="form-check-label muted-small" for="eSpecial">Special equipment</label>
+      </div>
+      <button class="btn btn-sm btn-primary" id="captureBtn" onclick="captureNow()">Capture now</button>
+    </div>
+  </div>
+  <div class="muted-small mb-3 no-print" id="eStatus">
+    Each terminal's posted schedule is captured every hour (4 am–11 pm), with a screenshot as proof.
+  </div>
+
+  <ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><a class="nav-link active" href="#" data-tab="day" onclick="showTab('day');return false;">By terminal</a></li>
+    <li class="nav-item"><a class="nav-link" href="#" data-tab="evidence" onclick="showTab('evidence');return false;">Dispute evidence</a></li>
+    <li class="nav-item"><a class="nav-link" href="#" data-tab="sources" onclick="showTab('sources');return false;">Sources</a></li>
+  </ul>
+
+  <!-- By terminal -->
+  <div id="tab-day">
+    <div class="legend muted-small mb-2">
+      <span class="chip s-open">Open</span><span class="chip s-dual">Dual only</span><span class="chip s-single">Single only</span>
+      <span class="chip s-closed">Closed</span><span class="chip s-tba">TBA</span><span class="chip s-other">See note</span>
+      <span class="ms-2">Dual = you must bring an empty in and take a load out in the same visit.</span>
+    </div>
+    <div id="dayCards"></div>
+  </div>
+
+  <!-- Sources: where each column comes from, with proof, versions and problems -->
+  <div id="tab-sources" style="display:none;">
+    <h6 class="mb-2" id="daySourcesTitle">Sources for this day</h6>
+    <div id="daySources"></div>
+  </div>
+
+  <!-- Dispute evidence -->
+  <div id="tab-evidence" style="display:none;">
+    <div class="card mb-3 no-print">
+      <div class="card-body">
+        <div class="muted-small mb-2">
+          Pick the container's shipping line and size and the days it was out. This shows what each terminal
+          posted for each day, from the last capture taken before that day ended, with the screenshot behind it.
+        </div>
+        <div class="d-flex gap-2 flex-wrap align-items-end">
+          <div><label class="muted-small d-block">Shipping line</label><select id="vLine" class="form-select form-select-sm" style="width:auto;"></select></div>
+          <div><label class="muted-small d-block">Size</label><select id="vSize" class="form-select form-select-sm" style="width:auto;"></select></div>
+          <div><label class="muted-small d-block">From</label><input type="date" id="vFrom" class="form-control form-control-sm"></div>
+          <div><label class="muted-small d-block">To</label><input type="date" id="vTo" class="form-control form-control-sm"></div>
+          <div><label class="muted-small d-block">Container (optional)</label><input type="text" id="vContainer" class="form-control form-control-sm" placeholder="e.g. TGHU1234567" style="width:150px;"></div>
+          <button class="btn btn-sm btn-primary" onclick="runLookup()">Show evidence</button>
+          <button class="btn btn-sm btn-outline-secondary" onclick="window.print()">Print / save PDF</button>
+          <button class="btn btn-sm btn-outline-secondary" onclick="copySummary()">Copy summary</button>
+        </div>
+      </div>
+    </div>
+    <div id="evidenceOut"></div>
+  </div>
+</div>
+
+<div class="modal fade" id="verModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header py-2"><div class="modal-title fw-semibold" id="verTitle"></div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body" id="verBody"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="fileModal" tabindex="-1">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <div class="modal-title fw-semibold small" id="fileTitle"></div>
+        <a class="btn btn-sm btn-outline-secondary ms-auto me-2" id="fileFull" target="_blank" rel="noopener">Open in new tab</a>
+        <a class="btn btn-sm btn-primary me-2" id="fileDownload">Download</a>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-2" id="fileBody"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="auth.js?v=2"></script>
+<script src="sidebar.js"></script>
+<script>
+if (!initAuth()) throw new Error('not authed');
+
+const MAIN_SIZES = ['20', '40', '40HC', '45'];
+const SIZE_ORDER = ['20', '40', '40HC', '45', '20RF', '40RF', 'OT', '20OT', '40OT', 'FR', '20FR', '40FR', 'SPECIAL'];
+const SIZE_LABEL = { '20': "20'", '40': "40'", '40HC': "40' HC", '45': "45'", '20RF': "20' RF", '40RF': "40' RF",
+                     'OT': 'Open top', 'FR': 'Flat rack', 'SPECIAL': 'Special' };
+const LINE_NAMES = { ONE: 'ONE', YML: 'Yang Ming', HMM: 'HMM (Hyundai)', ZIM: 'ZIM', WHL: 'Wan Hai', HLC: 'Hapag-Lloyd',
+                     MSC: 'MSC', MAERSK: 'Maersk', EMC: 'Evergreen', COSCO: 'COSCO', OOCL: 'OOCL', CMA: 'CMA CGM', APL: 'APL', ANL: 'ANL', CUL: 'China United (CUL)',
+                     SML: 'SM Line', MATSON: 'Matson' };
+const STATUS_TEXT = { open: 'Open', dual: 'Dual', single: 'Single', closed: 'Closed', na: '—', tba: 'TBA', other: '?' };
+const SHORT = { open: '✓', dual: 'D', single: 'S', closed: '✕', na: '', tba: 'TBA', other: '!' };
+
+let data = null;          // /empties/overview
+let lastLookup = null;
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+function todayIso() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
+}
+// Always Pacific time: evidence must read the same wherever it is opened or printed.
+function fmtTime(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric',
+                                                 hour: 'numeric', minute: '2-digit' }) + ' PT';
+}
+function fmtDay(d) {
+  return new Date(d + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+}
+function sizeKey(s) { const i = SIZE_ORDER.indexOf(s); return i < 0 ? 100 : i; }
+function sizeLabel(s) { return SIZE_LABEL[s] || s; }
+function lineLabel(l) { return LINE_NAMES[l] || l; }
+
+// ── Files (behind Bearer auth): fetched, then shown in an in-page viewer ──────
+// with a Download button carrying a real file name (a bare blob: tab has neither).
+const fileCache = {};
+async function fetchFile(id, kind) {
+  const key = id + '/' + kind;
+  if (!fileCache[key]) {
+    fileCache[key] = (async () => {
+      const r = await fetch(API_BASE + '/empties/captures/' + id + '/file/' + kind,
+                            { headers: { Authorization: 'Bearer ' + getToken() } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const cd = r.headers.get('Content-Disposition') || '';
+      const m = cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+      return { url: URL.createObjectURL(await r.blob()), name: m ? decodeURIComponent(m[1]) : 'capture-' + id };
+    })().catch(e => { delete fileCache[key]; throw e; });
+  }
+  return fileCache[key];
+}
+
+const KIND_LABEL = { screenshot: 'Page screenshot', image: 'Schedule image', document: 'Schedule PDF' };
+async function openFile(id, kind, caption) {
+  const body = document.getElementById('fileBody');
+  document.getElementById('fileTitle').textContent = (caption ? caption + ' — ' : '') + KIND_LABEL[kind];
+  body.innerHTML = '<div class="text-muted p-3">Loading…</div>';
+  const dl = document.getElementById('fileDownload'), full = document.getElementById('fileFull');
+  dl.removeAttribute('href'); full.removeAttribute('href');
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('fileModal')).show();
+  try {
+    const f = await fetchFile(id, kind);
+    body.innerHTML = kind === 'document'
+      ? '<iframe src="' + f.url + '" style="width:100%;height:78vh;border:0;"></iframe>'
+      : '<img src="' + f.url + '" alt="" style="max-width:100%;display:block;margin:0 auto;">';
+    dl.href = f.url; dl.download = f.name;
+    full.href = f.url;
+  } catch (e) {
+    body.innerHTML = '<div class="err">Could not load the file: ' + esc(e.message) + '</div>';
+  }
+}
+
+// The proof image for a capture: the schedule itself when the terminal posts a document
+// (APM's PDF, rendered), otherwise the page screenshot.
+function proofLink(c, caption) {
+  const cap = esc(JSON.stringify(caption || ''));
+  if (c.has_image) return '<a onclick="openFile(' + c.id + ",'image'," + cap + ')">Schedule image</a>';
+  if (c.has_screenshot) return '<a onclick="openFile(' + c.id + ",'screenshot'," + cap + ')">Screenshot</a>';
+  return '';
+}
+function pdfLink(c, caption) {
+  return c.has_document ? '<a onclick="openFile(' + c.id + ",'document'," + esc(JSON.stringify(caption || '')) + ')">PDF</a>' : '';
+}
+
+// When the terminal made its own document (APM's PDF metadata) — proof independent of our capture time.
+function docMade(c) {
+  if (!c || !c.document_created) return '';
+  const mod = c.document_modified && c.document_modified !== c.document_created
+    ? ', last edited ' + fmtTime(c.document_modified) : '';
+  return 'PDF created by the terminal ' + fmtTime(c.document_created) + mod;
+}
+
+function capLinks(c, src) {
+  if (!c) return '';
+  const caption = (src ? src.terminal + ' ' + (src.kind === 'gate' ? 'gate' : src.kind === 'vessel' ? 'vessel schedule' : 'empty receiving') + ' · ' : '')
+    + 'captured ' + fmtTime(c.captured_at);
+  const parts = [proofLink(c, caption), pdfLink(c, caption)].filter(Boolean);
+  parts.push('<a href="' + esc(c.page_url) + '" target="_blank" rel="noopener">Terminal page ↗</a>');
+  return parts.join(' · ');
+}
+
+// ── By terminal ────────────────────────────────────────────────────────────
+async function load() {
+  const day = document.getElementById('eDate').value;
+  document.getElementById('dayCards').innerHTML = '<div class="text-muted">Loading…</div>';
+  try {
+    data = await apiFetch('/empties/overview?date=' + day);
+  } catch (e) {
+    document.getElementById('dayCards').innerHTML = '<div class="err">' + esc(e.message) + '</div>';
+    return;
+  }
+  fillFilters();
+  render();
+  loadStatus();
+}
+
+function allRows() {
+  return (data ? data.sources : []).filter(s => s.kind === 'empty').flatMap(s => s.rows);
+}
+
+function fillFilters() {
+  const lines = [...new Set(allRows().map(r => r.line).filter(Boolean))].sort((a, b) => lineLabel(a).localeCompare(lineLabel(b)));
+  const sizes = [...new Set(allRows().map(r => r.size).filter(Boolean))].sort((a, b) => sizeKey(a) - sizeKey(b) || a.localeCompare(b));
+  for (const [id, list, all, lab] of [['eLine', lines, 'All lines', lineLabel], ['eSize', sizes, 'All sizes', sizeLabel],
+                                      ['vLine', lines, 'Pick a line', lineLabel], ['vSize', sizes, 'Any size', sizeLabel]]) {
+    const el = document.getElementById(id);
+    const keep = el.value;
+    const merged = [...new Set([...list, ...(keep ? [keep] : [])])];
+    el.innerHTML = '<option value="">' + all + '</option>' +
+      merged.map(v => '<option value="' + esc(v) + '"' + (v === keep ? ' selected' : '') + '>' + esc(lab(v)) + '</option>').join('');
+  }
+}
+
+const SHIFTS = ['1st', '2nd', '3rd'];
+const ACCEPTING = new Set(['open', 'dual', 'single']);
+const SHIFT_NUM = { '1st': '1', '2nd': '2', '3rd': '3' };
+
+function render() {
+  const line = document.getElementById('eLine').value;
+  const size = document.getElementById('eSize').value;
+  const shiftSel = document.getElementById('eShift').value;
+  const special = document.getElementById('eSpecial').checked;
+  const day = data.date;
+  const byKey = Object.fromEntries(data.sources.map(s => [s.key, s]));
+  const terms = data.terminals.map(t => ({ ...t, src: t.empty ? byKey[t.empty] : null, gateSrc: t.gate ? byKey[t.gate] : null }));
+
+  // Columns: sizes each tracked terminal actually lists for this day (the four main sizes
+  // always, so the grid lines up; special equipment only with the toggle).
+  for (const t of terms) {
+    const rows = t.src ? t.src.rows : [];
+    let sizes = [...new Set(rows.map(r => r.size).filter(Boolean))];
+    sizes = [...new Set([...MAIN_SIZES, ...sizes.filter(z => special || z === size)])];
+    if (size) sizes = sizes.filter(z => z === size);
+    t.sizes = t.src ? sizes.sort((a, b) => sizeKey(a) - sizeKey(b) || a.localeCompare(b)) : [];
+    t.map = {};
+    for (const r of rows) {
+      const k = r.line + '|' + r.size;
+      (t.map[k] = t.map[k] || {})[r.shift] = r;
+    }
+    t.shifts = shiftSel ? [shiftSel] : SHIFTS.filter(sh => rows.some(r => r.shift === sh)).slice(0, 3);
+    if (!t.shifts.length) t.shifts = shiftSel ? [shiftSel] : ['1st', '2nd'];
+  }
+  const lines = [...new Set(terms.flatMap(t => t.src ? t.src.rows.map(r => r.line) : []).filter(Boolean))]
+    .sort((a, b) => lineLabel(a).localeCompare(lineLabel(b)));
+
+  // With a line picked, terminals taking it (any open / dual / single cell in the sizes and
+  // shifts on screen) move left; then "see note"/TBA, then closed, then not listed, then
+  // not captured. Dispatch's order is kept within each group.
+  // By default, terminals with nothing for this day (not captured, or no rows) go to the end.
+  const cols = [...terms];
+  const hasData = t => !!(t.src && t.src.rows.length);
+  cols.sort((a, b) => hasData(b) - hasData(a));
+  if (line) {
+    for (const [i, t] of cols.entries()) {
+      const st = t.src ? t.sizes.flatMap(z => t.shifts.map(sh => (t.map[line + '|' + z] || {})[sh])).filter(Boolean).map(r => r.status) : null;
+      t.ord = i;
+      t.tier = !st ? 4 : st.some(x => ACCEPTING.has(x)) ? 0 : st.some(x => x === 'other' || x === 'tba') ? 1 : st.length ? 2 : 3;
+    }
+    cols.sort((a, b) => a.tier - b.tier || a.ord - b.ord);
+  }
+
+  let h = '<div class="matrix-wrap"><table class="matrix"><thead>';
+  // Row 1: terminal names
+  h += '<tr class="r1"><th class="line" rowspan="3">Steamship line<div class="muted-small fw-normal">' + esc(fmtDay(day)) + '</div></th>';
+  for (const t of cols) {
+    if (!t.src) {
+      const g = t.gateSrc && t.gateSrc.rows.length
+        ? '<small>Gate ' + esc(t.gateSrc.rows.slice().sort((a, b) => a.shift.localeCompare(b.shift))
+            .map(r => SHIFT_NUM[r.shift] + (r.status === 'open' ? '✓' : r.status === 'closed' ? '✕' : '?')).join(' ')) + '</small>' : '';
+      h += '<th class="term off tstart" rowspan="3" title="' + esc(t.name + ': ' + (t.why || 'not captured')) + '">' + esc(t.label)
+        + '<small>empties not captured</small>' + g + '</th>';
+      continue;
+    }
+    const c = t.src.capture;
+    const late = c && new Date(c.captured_at).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }) > day;
+    const acc = line ? (t.tier === 0 ? ' acc' : ' noacc') : '';
+    h += '<th class="term tstart' + acc + '" colspan="' + t.sizes.length + '" title="' + esc(t.name
+      + (line ? (t.tier === 0 ? ' takes ' : ' is not taking ') + lineLabel(line) + ' empties for what is shown' : '')) + '">' + esc(t.label)
+      + '<small>' + (c ? (late ? '⚠ captured after ' : '') + esc(fmtTime(c.captured_at)) : 'nothing for this day')
+      + (t.src.latest_error ? ' · <span class="text-danger">last check failed</span>' : '') + '</small></th>';
+  }
+  h += '</tr>';
+  // Row 2: gate hours where a terminal posts them
+  h += '<tr class="r2">';
+  for (const t of cols) {
+    if (!t.src) continue;
+    const g = t.gateSrc && t.gateSrc.rows.length
+      ? 'Gate ' + t.gateSrc.rows.slice().sort((a, b) => a.shift.localeCompare(b.shift))
+          .map(r => SHIFT_NUM[r.shift] + (r.status === 'open' ? '✓' : r.status === 'closed' ? '✕' : '?')).join(' ')
+      : '';
+    h += '<th class="gate tstart" colspan="' + t.sizes.length + '">' + esc(g) + '</th>';
+  }
+  h += '</tr>';
+  // Row 3: sizes
+  h += '<tr class="r3">';
+  for (const t of cols) {
+    if (!t.src) continue;
+    h += t.sizes.map((z, i) => '<th class="size' + (i === 0 ? ' tstart' : '') + '">' + esc(sizeLabel(z)) + '</th>').join('');
+  }
+  h += '</tr></thead><tbody>';
+
+  if (!lines.length) h += '<tr><td colspan="99" class="text-muted p-3">Nothing captured for ' + esc(fmtDay(day)) + '.</td></tr>';
+  for (const l of lines) {
+    const cls = line ? (l === line ? 'hl' : 'dim') : '';
+    const raws = [...new Set(terms.flatMap(t => t.src ? t.src.rows.filter(r => r.line === l).map(r => t.label + ': ' + r.line_raw) : []))];
+    h += '<tr class="' + cls + '"><th class="line" data-line="' + esc(l) + '" title="' + esc(raws.join('\n')
+      + '\n\nClick to move the terminals taking ' + lineLabel(l) + ' to the left') + '">' + esc(lineLabel(l)) + '</th>';
+    for (const t of cols) {
+      if (!t.src) { h += '<td class="off tstart"></td>'; continue; }
+      t.sizes.forEach((z, i) => {
+        const cell = t.map[l + '|' + z];
+        const first = i === 0 ? ' tstart' : '';
+        if (!cell) { h += '<td class="' + first.trim() + '"><span class="text-muted" style="opacity:.35">·</span></td>'; return; }
+        const tip = [t.name, lineLabel(l) + ' ' + sizeLabel(z)]
+          .concat(t.shifts.map(sh => sh + ' shift: ' + (cell[sh] ? cell[sh].raw : 'not listed'))).join('\n');
+        h += '<td class="' + first.trim() + '" title="' + esc(tip) + '"><span class="seg">'
+          + t.shifts.map(sh => {
+              const r = cell[sh];
+              if (!r) return '<span class="miss">' + SHIFT_NUM[sh] + '</span>';
+              return '<span class="s-' + esc(r.status || 'other') + '">' + (t.shifts.length > 1 ? SHIFT_NUM[sh] : (SHORT[r.status] || '!')) + '</span>';
+            }).join('') + '</span></td>';
+      });
+    }
+    h += '</tr>';
+  }
+  h += '</tbody></table></div>'
+    + '<div class="muted-small mt-1">' + (line ? '<b>' + esc(lineLabel(line)) + ':</b> terminals taking it (green) are moved to the left; click the line again to put them back. '
+        : 'Click a steamship line to move the terminals taking it to the left. ')
+    + 'Each cell shows the shifts (1, 2, 3) coloured by status; hover a cell for the terminal\'s exact wording. '
+    + 'A dot means the terminal doesn\'t list that line. Striped columns are terminals we can\'t capture yet. '
+    + 'Screenshots, versions and problems for each terminal are on the <a href="#" onclick="showTab(\'sources\');return false;">Sources</a> tab.</div>';
+  document.getElementById('dayCards').innerHTML = h;
+  document.getElementById('daySourcesTitle').textContent = 'Sources for ' + fmtDay(day);
+  renderSources(terms, day);
+}
+
+// Proof for each column: when it was captured, links, history, problems.
+function renderSources(terms, day) {
+  const rows = [];
+  const seen = new Set();
+  for (const t of terms) {
+    for (const [src, what] of [[t.src, 'Empty receiving'], [t.gateSrc, 'Gate hours']]) {
+      if (!src || seen.has(src.key)) continue;
+      seen.add(src.key);
+      const c = src.capture;
+      const capDay = c ? new Date(c.captured_at).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }) : null;
+      rows.push('<tr><td class="fw-semibold">' + esc(t.label) + '</td><td>' + what + '</td><td class="src-meta">'
+        + (c ? 'Captured ' + esc(fmtTime(c.captured_at))
+              + (c.seen_count > 1 ? ', still posted ' + esc(fmtTime(c.last_seen_at)) + ' (' + c.seen_count + ' checks)' : '')
+              + ' · ' + capLinks(c, src) + ' · <a onclick="showVersions(\'' + src.key + '\')">All versions</a>'
+              + (docMade(c) ? '<br>' + esc(docMade(c)) : '')
+              + (capDay > day ? '<div class="late mt-1">Captured after this day.</div>' : '')
+              + (c.parse_note ? '<div class="late mt-1">' + esc(c.parse_note) + '</div>' : '')
+           : 'Nothing captured for this day.')
+        + (src.latest_error ? '<div class="err mt-1">Last check failed: ' + esc(src.latest_error) + '</div>' : '')
+        + '</td></tr>');
+    }
+  }
+  const vessel = data.sources.find(s => s.kind === 'vessel');
+  if (vessel && vessel.capture) rows.push('<tr><td class="fw-semibold">APM</td><td>Vessel schedule</td><td class="src-meta">Daily screenshot · '
+    + capLinks(vessel.capture, vessel) + '</td></tr>');
+  for (const t of terms.filter(t => !t.src)) {
+    rows.push('<tr class="text-muted"><td class="fw-semibold">' + esc(t.label) + '</td><td>Not captured</td><td class="small">' + esc(t.why || '') + '</td></tr>');
+  }
+  document.getElementById('daySources').innerHTML = '<div class="card"><div class="card-body p-0"><table class="table table-sm mb-0 align-top"><tbody>'
+    + rows.join('') + '</tbody></table></div></div>';
+}
+
+async function showVersions(key) {
+  const day = data.date;
+  const s = data.sources.find(x => x.key === key);
+  document.getElementById('verTitle').textContent = s.terminal + ' · ' + s.name + ' — versions covering ' + fmtDay(day);
+  document.getElementById('verBody').innerHTML = 'Loading…';
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('verModal')).show();
+  try {
+    const h = await apiFetch('/empties/history?source=' + key + '&date=' + day);
+    const line = document.getElementById('eLine').value, size = document.getElementById('eSize').value;
+    document.getElementById('verBody').innerHTML = h.versions.length ? h.versions.slice().reverse().map(v => {
+      const rs = v.rows.filter(r => !line || r.line === line).filter(r => !size || r.size === size);
+      return '<div class="border rounded p-2 mb-2"><div class="small"><b>' + esc(fmtTime(v.captured_at)) + '</b>'
+        + (v.seen_count > 1 ? ' → still posted ' + esc(fmtTime(v.last_seen_at)) + ' (' + v.seen_count + ' checks)' : '')
+        + ' · ' + capLinks(v, s) + (docMade(v) ? '<br><span class="text-muted">' + esc(docMade(v)) + '</span>' : '') + '</div>'
+        + (line ? '<div class="mt-1">' + (rs.length ? rs.map(r => '<span class="chip s-' + esc(r.status || 'other') + ' me-1" title="' + esc(r.raw) + '">'
+            + esc(sizeLabel(r.size) + ' ' + r.shift + ' ' + (STATUS_TEXT[r.status] || r.raw)) + '</span>').join('') : '<span class="text-muted small">line not listed</span>') + '</div>'
+               : '<div class="small text-muted">' + v.rows.length + ' rows for this day</div>')
+        + '</div>';
+    }).join('') : '<div class="text-muted">No captures cover this day.</div>';
+  } catch (e) { document.getElementById('verBody').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
+}
+
+// ── Dispute evidence ─────────────────────────────────────────────────────────
+async function runLookup() {
+  const line = document.getElementById('vLine').value;
+  const size = document.getElementById('vSize').value;
+  const from = document.getElementById('vFrom').value, to = document.getElementById('vTo').value || from;
+  if (!line || !from) { alert('Pick a shipping line and a From date.'); return; }
+  const out = document.getElementById('evidenceOut');
+  out.innerHTML = '<div class="text-muted">Loading…</div>';
+  try {
+    lastLookup = await apiFetch('/empties/lookup?line=' + encodeURIComponent(line) + (size ? '&size=' + encodeURIComponent(size) : '')
+      + '&date_from=' + from + '&date_to=' + to);
+  } catch (e) { out.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; return; }
+  const L = lastLookup;
+  const cont = document.getElementById('vContainer').value.trim().toUpperCase();
+  const termList = (data ? data.terminals : []).filter(t => t.empty);
+  const terms = termList.map(t => t.code);
+  const tlabel = Object.fromEntries(termList.map(t => [t.code, t.label]));
+  let html = '<div class="card"><div class="card-body">'
+    + '<h5 class="mb-1">Empty return evidence — ' + esc(lineLabel(L.line)) + (L.size ? ' ' + esc(sizeLabel(L.size)) : '') + (cont ? ' · ' + esc(cont) : '') + '</h5>'
+    + '<div class="muted-small mb-3">' + esc(fmtDay(L.date_from)) + ' – ' + esc(fmtDay(L.date_to))
+    + ' · terminal postings captured by LASIE TMS from each terminal\'s public website. Printed ' + esc(fmtTime(new Date().toISOString())) + '.</div>'
+    + '<table class="table table-sm align-middle"><thead><tr><th>Day</th>'
+    + terms.map(t => '<th>' + esc(tlabel[t]) + '</th>').join('') + '<th>Gates</th><th>Any terminal open?</th></tr></thead><tbody>';
+  for (const d of L.days) {
+    let anyOpen = false, anyData = false, missing = [];
+    html += '<tr><td class="fw-semibold text-nowrap">' + esc(fmtDay(d.date)) + '</td>';
+    for (const t of terms) {
+      const e = d.terminals.find(x => x.terminal === t && x.kind === 'empty');
+      if (!e) { missing.push(t); html += '<td class="text-muted small">not captured</td>'; continue; }
+      anyData = true;
+      const rs = e.rows.slice().sort((a, b) => sizeKey(a.size) - sizeKey(b.size) || a.shift.localeCompare(b.shift));
+      if (rs.some(r => ['open', 'dual', 'single'].includes(r.status))) anyOpen = true;
+      html += '<td>' + (rs.length ? rs.map(r => '<span class="chip s-' + esc(r.status || 'other') + ' me-1 mb-1" title="' + esc(r.raw) + '">'
+          + (L.size ? '' : esc(sizeLabel(r.size)) + ' ') + esc(r.shift) + ' ' + esc(STATUS_TEXT[r.status] || r.raw) + '</span>').join('')
+          : '<span class="small text-muted">line not listed</span>')
+        + '<div class="src-meta">' + esc(fmtTime(e.capture.captured_at))
+        + [proofLink(e.capture, t + ' empty receiving for ' + fmtDay(d.date) + ' · captured ' + fmtTime(e.capture.captured_at)),
+           pdfLink(e.capture, t + ' empty receiving for ' + fmtDay(d.date))].filter(Boolean).map(x => ' · ' + x).join('')
+        + (e.captured_after_day ? ' <span class="late">captured after this day</span>' : '')
+        + (e.capture.document_created ? '<br>' + esc(docMade(e.capture)) : '') + '</div></td>';
+    }
+    const gates = d.terminals.filter(x => x.kind === 'gate');
+    html += '<td class="small">' + (gates.length ? gates.map(g => esc(g.terminal) + ': ' + g.rows.sort((a, b) => a.shift.localeCompare(b.shift))
+        .map(r => esc(r.shift) + ' ' + esc(STATUS_TEXT[r.status] || r.raw)).join(', ')
+        + (g.captured_after_day ? ' <span class="text-muted">(captured after)</span>' : '')).join('<br>') : '—') + '</td>';
+    html += '<td>' + (!anyData ? '<span class="text-muted small">no data</span>'
+        : anyOpen ? '<span class="chip s-open">Yes</span>'
+        : missing.length ? '<span class="chip s-tba">Closed where captured</span><div class="src-meta">no capture for ' + esc(missing.map(m => tlabel[m] || m).join(', ')) + '</div>'
+        : '<span class="chip s-closed" style="color:#842029;background:#f8d7da;">No — nowhere to return</span>') + '</td></tr>';
+  }
+  html += '</tbody></table><div class="muted-small">Open = accepting this line\'s empties; Dual = only with a load out in the same visit; '
+    + 'Closed = not accepting. Times are when the TMS captured the terminal\'s posting; screenshots are kept on the server. '
+    + 'Not captured at all: ' + esc((data ? data.terminals : []).filter(t => !t.empty).map(t => t.label).join(', ')) + '.</div></div></div>';
+  out.innerHTML = html;
+}
+
+function copySummary() {
+  if (!lastLookup) { alert('Run "Show evidence" first.'); return; }
+  const L = lastLookup;
+  const cont = document.getElementById('vContainer').value.trim().toUpperCase();
+  const lines = ['Empty return availability — ' + lineLabel(L.line) + (L.size ? ' ' + sizeLabel(L.size) : '') + (cont ? ' — ' + cont : ''), ''];
+  for (const d of L.days) {
+    const parts = d.terminals.filter(t => t.kind === 'empty').map(t => {
+      const st = t.rows.map(r => (L.size ? '' : sizeLabel(r.size) + ' ') + r.shift + ' ' + (STATUS_TEXT[r.status] || r.raw)).join(', ');
+      return t.terminal + ': ' + (st || 'line not listed') + ' (captured ' + fmtTime(t.capture.captured_at) + (t.captured_after_day ? ', after the day' : '')
+        + (t.capture.document_created ? '; ' + docMade(t.capture) : '') + ')';
+    });
+    lines.push(fmtDay(d.date) + ' — ' + (parts.join('; ') || 'not captured'));
+  }
+  navigator.clipboard.writeText(lines.join('\n')).then(() => alert('Summary copied.'), () => alert(lines.join('\n')));
+}
+
+// ── Status / capture now ──────────────────────────────────────────────────────
+let pollTimer = null;
+async function loadStatus() {
+  try {
+    const st = await apiFetch('/empties/status');
+    const times = Object.values(st.sources).map(s => s.checked_at).filter(Boolean).sort();
+    const failed = Object.entries(st.sources).filter(([, s]) => !s.ok).map(([k]) => k);
+    const el = document.getElementById('eStatus');
+    el.innerHTML = 'Each terminal\'s posted schedule is captured every hour (4 am–11 pm), with a screenshot as proof. '
+      + (times.length ? 'Last check ' + esc(fmtTime(times[times.length - 1])) + '.' : '')
+      + (failed.length ? ' <span class="text-danger">Failing: ' + esc(failed.join(', ')) + '.</span>' : '')
+      + (st.pending ? ' <b>Capture ' + (st.pending.started_at ? 'running' : 'queued') + '…</b>' : '');
+    const btn = document.getElementById('captureBtn');
+    btn.disabled = !!st.pending;
+    btn.textContent = st.pending ? 'Capturing…' : 'Capture now';
+    clearTimeout(pollTimer);
+    if (st.pending) pollTimer = setTimeout(async () => {
+      const again = await apiFetch('/empties/status').catch(() => null);
+      if (again && !again.pending) load(); else loadStatus();
+    }, 10000);
+  } catch (e) { /* status is best effort */ }
+}
+
+async function captureNow() {
+  try {
+    await apiFetch('/empties/capture-now', { method: 'POST' });
+    loadStatus();
+  } catch (e) { alert('Could not start a capture: ' + e.message); }
+}
+
+// ── Wiring ────────────────────────────────────────────────────────────────────
+function setDay(d) { document.getElementById('eDate').value = d; load(); }
+function shiftDay(n) {
+  const d = new Date(document.getElementById('eDate').value + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  setDay(d.toISOString().slice(0, 10));
+}
+function showTab(t) {
+  document.querySelectorAll('.nav-tabs .nav-link').forEach(a => a.classList.toggle('active', a.dataset.tab === t));
+  document.getElementById('tab-day').style.display = t === 'day' ? '' : 'none';
+  document.getElementById('tab-evidence').style.display = t === 'evidence' ? '' : 'none';
+  document.getElementById('tab-sources').style.display = t === 'sources' ? '' : 'none';
+}
+
+(function () {
+  const t = todayIso();
+  document.getElementById('eDate').value = t;
+  document.getElementById('vFrom').value = t;
+  document.getElementById('vTo').value = t;
+  document.getElementById('eDate').addEventListener('change', load);
+  for (const id of ['eLine', 'eSize', 'eShift', 'eSpecial']) document.getElementById(id).addEventListener('change', () => data && render());
+  // Click a steamship line: pick it (terminals taking it move left); click again to clear.
+  document.getElementById('dayCards').addEventListener('click', ev => {
+    const th = ev.target.closest('tbody th.line[data-line]');
+    if (!th || !data) return;
+    const sel = document.getElementById('eLine');
+    sel.value = sel.value === th.dataset.line ? '' : th.dataset.line;
+    render();
+  });
+  load();
+})();
+</script>
+</body>
+</html>

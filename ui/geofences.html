@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Geofences — LASIE TMS</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    body { margin:0; font-family:'Segoe UI',sans-serif; background:#f9f9fb; }
+    .content { padding:1.5rem 2rem; }
+    .muted-small { font-size:.8rem; color:#6c757d; }
+    .chip { font-size:.72rem; padding:.2rem .55rem; border-radius:999px; font-weight:600;
+            white-space:nowrap; display:inline-block; }
+    .chip-live    { background:#d1e7dd; color:#0f5132; }
+    .chip-pending { background:#fff3cd; color:#664d03; }
+    .chip-off     { background:#e9ecef; color:#495057; }
+
+    .split { display:grid; grid-template-columns:340px 1fr; gap:1rem; align-items:start; }
+    @media (max-width: 900px) { .split { grid-template-columns:1fr; } }
+
+    .fence-list { background:#fff; border:1px solid #e9ecef; border-radius:12px; overflow:hidden;
+                  max-height:640px; overflow-y:auto; }
+    .fence-row { padding:.6rem .8rem; border-bottom:1px solid #f1f3f5; cursor:pointer;
+                 display:flex; justify-content:space-between; align-items:center; gap:.5rem; }
+    .fence-row:hover { background:#f8f9fb; }
+    .fence-row.sel { background:#e7f1ff; box-shadow:inset 3px 0 0 #0d6efd; }
+    .fence-name { font-weight:600; color:#1e2a38; font-size:.9rem; }
+
+    #fenceMap { height:640px; border-radius:12px; }
+    .hint { background:#fff3cd; border:1px solid #ffe69c; color:#664d03; border-radius:10px;
+            padding:.7rem .9rem; font-size:.86rem; }
+  </style>
+</head>
+<body>
+<div id="sidebar-container"></div>
+
+<div class="content">
+  <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
+    <h2 class="mb-0">Geofences</h2>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <span id="gCount" class="muted-small"></span>
+      <button class="btn btn-sm btn-outline-secondary" onclick="load()">Refresh</button>
+    </div>
+  </div>
+  <div class="muted-small mb-3">
+    Arrivals and departures are detected from the location the driver's app already reports.
+    A fence does nothing until you confirm where it is.
+  </div>
+
+  <div id="gHint" class="hint mb-3" style="display:none;"></div>
+
+  <div class="split">
+    <div>
+      <div class="fence-list" id="gList"><div class="p-3 text-muted">Loading…</div></div>
+    </div>
+    <div>
+      <div id="fenceMap"></div>
+      <div class="card mt-3" style="border-radius:12px;">
+        <div class="card-body" id="gEditor">
+          <div class="text-muted muted-small">Pick a place on the left to position it.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="auth.js?v=2"></script>
+<script src="sidebar.js"></script>
+<script>
+if (!initAuth()) throw new Error('not authed');
+
+let fences = [], sel = null, map = null;
+const markers = {}, circles = {};
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+function jsStr(s) { return `'${String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`; }
+
+function state(f) {
+  if (!f.is_active) return { cls: 'chip-off', text: 'Off' };
+  if (!f.verified)  return { cls: 'chip-pending', text: 'Not placed' };
+  return { cls: 'chip-live', text: 'Live' };
+}
+
+function renderList() {
+  const pending = fences.filter(f => !f.verified && f.is_active).length;
+  document.getElementById('gCount').textContent =
+    fences.length + ' places · ' + (fences.length - pending) + ' live';
+  const hint = document.getElementById('gHint');
+  if (pending) {
+    hint.style.display = '';
+    hint.innerHTML = '<strong>' + pending + ' place' + (pending === 1 ? '' : 's')
+      + ' still need placing.</strong> The seeded coordinates are rough guesses, and a gate '
+      + 'is not the middle of a terminal. Drag each pin onto the gate your drivers actually '
+      + 'queue at, then press <em>Confirm placement</em> — nothing is recorded against a '
+      + 'place until you do, because wrong coordinates would quietly produce wrong waiting times.';
+  } else {
+    hint.style.display = 'none';
+  }
+
+  document.getElementById('gList').innerHTML = fences.map(function (f) {
+    const s = state(f);
+    return '<div class="fence-row' + (sel === f.id ? ' sel' : '') + '" onclick="pick(' + jsStr(f.id) + ')">'
+      + '<div><div class="fence-name">' + esc(f.name) + '</div>'
+      + '<div class="muted-small">' + esc(f.kind) + ' · ' + f.radius_m + 'm</div></div>'
+      + '<span class="chip ' + s.cls + '">' + esc(s.text) + '</span></div>';
+  }).join('');
+}
+
+function drawFences() {
+  Object.values(markers).forEach(m => map.removeLayer(m));
+  Object.values(circles).forEach(c => map.removeLayer(c));
+  fences.forEach(function (f) {
+    const live = f.verified && f.is_active;
+    const circle = L.circle([f.lat, f.lng], {
+      radius: f.radius_m,
+      color: live ? '#198754' : '#fd7e14',
+      fillColor: live ? '#198754' : '#fd7e14',
+      fillOpacity: 0.12, weight: 2, dashArray: live ? null : '5,5',
+    }).addTo(map);
+    const marker = L.marker([f.lat, f.lng], { draggable: true, title: f.name }).addTo(map);
+    marker.bindTooltip(f.name + (live ? '' : ' (not placed)'), { permanent: false });
+    marker.on('dragstart', function () { sel = f.id; renderList(); renderEditor(); });
+    marker.on('drag', function (e) {
+      const p = e.target.getLatLng();
+      circle.setLatLng(p);
+    });
+    marker.on('dragend', function (e) {
+      const p = e.target.getLatLng();
+      f.lat = p.lat; f.lng = p.lng;
+      sel = f.id;
+      renderEditor();          // position is staged; Confirm placement is what writes it
+    });
+    marker.on('click', function () { pick(f.id); });
+    markers[f.id] = marker;
+    circles[f.id] = circle;
+  });
+}
+
+function renderEditor() {
+  const f = fences.find(x => x.id === sel);
+  const host = document.getElementById('gEditor');
+  if (!f) {
+    host.innerHTML = '<div class="text-muted muted-small">Pick a place on the left to position it.</div>';
+    return;
+  }
+  const s = state(f);
+  host.innerHTML =
+    '<div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">'
+    + '<div><strong>' + esc(f.name) + '</strong> <span class="chip ' + s.cls + ' ms-1">'
+      + esc(s.text) + '</span></div>'
+    + '<div class="muted-small">' + f.lat.toFixed(5) + ', ' + f.lng.toFixed(5) + '</div>'
+    + '</div>'
+    + '<div class="muted-small mb-2">Drag the pin on the map, or search the address and drop it '
+      + 'on the gate. Bigger yards need a bigger radius; too big and a drive-past counts as an arrival.</div>'
+    + '<div class="d-flex gap-3 align-items-center flex-wrap mb-2">'
+    + '<label class="muted-small">Radius <strong id="gRadVal">' + f.radius_m + 'm</strong></label>'
+    + '<input type="range" class="form-range" style="width:220px;" min="50" max="2000" step="25"'
+      + ' value="' + f.radius_m + '" oninput="onRadius(this.value)">'
+    + '</div>'
+    + '<div class="d-flex gap-2 flex-wrap">'
+    + '<button class="btn btn-sm btn-primary" onclick="save(true)">'
+      + (f.verified ? 'Save position' : 'Confirm placement') + '</button>'
+    + (f.verified
+        ? '<button class="btn btn-sm btn-outline-secondary" onclick="setActive(' + (!f.is_active) + ')">'
+          + (f.is_active ? 'Turn off' : 'Turn on') + '</button>'
+        : '')
+    + '<button class="btn btn-sm btn-outline-secondary" onclick="focusFence()">Centre map</button>'
+    + '</div>';
+}
+
+function onRadius(v) {
+  const f = fences.find(x => x.id === sel);
+  if (!f) return;
+  f.radius_m = parseInt(v, 10);
+  document.getElementById('gRadVal').textContent = f.radius_m + 'm';
+  if (circles[f.id]) circles[f.id].setRadius(f.radius_m);
+}
+
+function pick(id) {
+  sel = id;
+  renderList();
+  renderEditor();
+  focusFence();
+}
+
+function focusFence() {
+  const f = fences.find(x => x.id === sel);
+  if (f && map) map.setView([f.lat, f.lng], 15, { animate: true });
+  if (f && markers[f.id]) markers[f.id].openTooltip();
+}
+
+async function save(verify) {
+  const f = fences.find(x => x.id === sel);
+  if (!f) return;
+  try {
+    const body = { lat: f.lat, lng: f.lng, radius_m: f.radius_m };
+    if (verify) body.verified = true;
+    const updated = await apiFetch('/dispatch/geofences/' + f.id, {
+      method: 'PATCH', body: JSON.stringify(body),
+    });
+    Object.assign(f, updated);
+    renderList(); drawFences(); renderEditor();
+  } catch (e) { alert('Could not save: ' + e.message); }
+}
+
+async function setActive(active) {
+  const f = fences.find(x => x.id === sel);
+  if (!f) return;
+  try {
+    const updated = await apiFetch('/dispatch/geofences/' + f.id, {
+      method: 'PATCH', body: JSON.stringify({ is_active: active }),
+    });
+    Object.assign(f, updated);
+    renderList(); drawFences(); renderEditor();
+  } catch (e) { alert('Could not save: ' + e.message); }
+}
+
+async function load() {
+  try {
+    const data = await apiFetch('/dispatch/geofences');
+    fences = data.geofences || [];
+    renderList();
+    drawFences();
+    renderEditor();
+  } catch (e) {
+    document.getElementById('gList').innerHTML =
+      '<div class="p-3 text-danger">' + esc(e.message) + '</div>';
+  }
+}
+
+(function () {
+  map = L.map('fenceMap').setView([33.755, -118.235], 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+  load();
+})();
+</script>
+</body>
+</html>
