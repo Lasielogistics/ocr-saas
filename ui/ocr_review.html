@@ -423,6 +423,8 @@
       font-family: 'SF Mono', 'Consolas', monospace;
       font-size: 0.85rem;
     }
+    .linked-check { color: #16a34a; font-size: 1.2rem; line-height: 1; }
+    .unlinked-check { color: var(--gray-400); font-size: 1.2rem; line-height: 1; }
     .doc-type-badge {
       display: inline-flex;
       align-items: center;
@@ -903,8 +905,9 @@
         <table class="table review-table">
           <thead>
             <tr>
-              <th class="sortable col-doc" data-sort="filename" onclick="toggleSort('filename')" style="width: 22%;">Document <span class="sort-icon"></span></th>
+              <th class="sortable col-doc" data-sort="filename" onclick="toggleSort('filename')" style="width: 20%;">Document <span class="sort-icon"></span></th>
               <th class="sortable col-container" data-sort="container_number" onclick="toggleSort('container_number')" style="width: 13%;">Container # <span class="sort-icon"></span></th>
+              <th class="sortable col-linked text-center" data-sort="container_linked" onclick="toggleSort('container_linked')" style="width: 6%;" title="Linked to a container in the TMS">Linked <span class="sort-icon"></span></th>
               <th class="sortable col-customer" data-sort="company" onclick="toggleSort('company')" style="width: 12%;">Customer <span class="sort-icon"></span></th>
               <th class="sortable col-terminal" data-sort="terminal" onclick="toggleSort('terminal')" style="width: 11%;">Terminal <span class="sort-icon"></span></th>
               <th class="sortable col-type" data-sort="document_type" onclick="toggleSort('document_type')" style="width: 12%;">Type <span class="sort-icon"></span></th>
@@ -916,7 +919,7 @@
             </tr>
           </thead>
           <tbody id="review-tbody">
-            <tr><td colspan="10" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>
+            <tr><td colspan="11" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>
           </tbody>
         </table>
         <div id="table-loader" style="display:none;text-align:center;padding:0.75rem;">
@@ -1505,7 +1508,7 @@
     function renderVirtualTable(docs, scrollTop = 0) {
       const tbody = document.getElementById('review-tbody');
       if (!docs.length) {
-        tbody.innerHTML = `<tr><td colspan="10" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="11" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>`;
         return;
       }
 
@@ -1514,7 +1517,7 @@
       const endIndex = Math.min(docs.length, Math.ceil((scrollTop + containerHeight) / ROW_HEIGHT) + BUFFER_ROWS);
 
       // Create spacer for rows above
-      let html = `<tr style="height:${startIndex * ROW_HEIGHT}px;"><td colspan="10"></td></tr>`;
+      let html = `<tr style="height:${startIndex * ROW_HEIGHT}px;"><td colspan="11"></td></tr>`;
 
       // Render visible rows
       for (let i = startIndex; i < endIndex; i++) {
@@ -1553,8 +1556,10 @@
                 <span>${doc.filename || 'Unknown'}</span>
               </div>
             </td>
-            <td>${doc.container_linked
-              ? '<i class="mdi mdi-link-variant text-success me-1" title="Linked to this TMS container"></i>' : ''}<span class="container-number">${doc.container_number || '—'}</span></td>
+            <td><span class="container-number">${doc.container_number || '—'}</span></td>
+            <td class="text-center">${doc.container_linked
+              ? '<i class="mdi mdi-checkbox-marked linked-check" title="Linked to this container in the TMS"></i>'
+              : '<i class="mdi mdi-checkbox-blank-outline unlinked-check" title="Not linked to a TMS container"></i>'}</td>
             <td>${doc.company || '—'}</td>
             <td>${fields.terminal || '—'}</td>
             <td><span class="doc-type-badge" onclick="openTypeSelector('${doc.job_id}', '${doc.document_type || ''}')">${doc.document_type || 'unknown'}</span></td>
@@ -1579,7 +1584,7 @@
         if (isExpanded) {
           html += `
           <tr class="detail-row">
-            <td colspan="10">
+            <td colspan="11">
               <div class="field-detail-panel">
                 <div class="field-detail-title">Field Extraction Details</div>
                 <div class="field-badges">${fieldBadges}</div>
@@ -1590,7 +1595,7 @@
       }
 
       // Create spacer for rows below
-      html += `<tr style="height:${(docs.length - endIndex) * ROW_HEIGHT}px;"><td colspan="10"></td></tr>`;
+      html += `<tr style="height:${(docs.length - endIndex) * ROW_HEIGHT}px;"><td colspan="11"></td></tr>`;
 
       tbody.innerHTML = html;
     }
@@ -1812,10 +1817,10 @@
         allDocs = [];
         hasMore = true;
         expandedRows.clear();
-        tbody.innerHTML = '<tr><td colspan="10" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>';
+        tbody.innerHTML = '<tr><td colspan="11" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>';
       } else {
         // Sort change: just show spinner at top
-        tbody.innerHTML = '<tr><td colspan="10" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>';
+        tbody.innerHTML = '<tr><td colspan="11" class="text-center p-4"><div class="spinner mx-auto"></div></td></tr>';
       }
 
       try {
@@ -1830,7 +1835,7 @@
         if (docs.length === 0) {
           tbody.innerHTML = `
             <tr>
-              <td colspan="10">
+              <td colspan="11">
                 <div class="empty-state">
                   <i class="mdi mdi-file-document-outline"></i>
                   <h5>No documents found</h5>
@@ -1845,7 +1850,7 @@
         renderVirtualTable(allDocs, 0);
       } catch (e) {
         console.error('Load error:', e);
-        tbody.innerHTML = `<tr><td colspan="10" class="text-center text-danger p-3">Error: ${e.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="11" class="text-center text-danger p-3">Error: ${e.message}</td></tr>`;
       }
     }
 

@@ -134,6 +134,27 @@ def _jpeg_b64(image, max_side: int) -> str:
 
 
 def _unlimited_ocr2_page(image) -> tuple[str, float, list]:
+    out, looped = unlimited_ocr2_raw(image)
+    text, fields = _blocks_to_text(out)
+    if not text and (looped or _UOCR_BLOCK.search(out)):
+        # The model answered but left nothing usable: either nothing but image blocks - a
+        # photo of a document, which it files as one picture and does not read inside - or
+        # a loop from its very first block. RapidOCR reads photos fine.
+        logger.info("unlimited_ocr2: nothing usable (%s), reading with rapidocr",
+                    "loop" if looped else "image only")
+        text, confidence = _rapidocr_page(image)
+        return text, confidence, []
+    if not text:
+        raise RuntimeError("Unlimited OCR 2 returned no text")
+    return text, 0.85, fields
+
+
+def unlimited_ocr2_raw(image) -> tuple[str, bool]:
+    """One page through Unlimited OCR 2: (raw block output, whether a loop was cut off).
+
+    The raw output keeps the layout blocks and the tables' cells, which _blocks_to_text
+    flattens. delivery_orders needs those cells, to tell a blank box from the full one beside it.
+    """
     import httpx
 
     # The prompt must be exactly "<PAGE><image>Multi page parsing." - the model locates page
@@ -196,18 +217,7 @@ def _unlimited_ocr2_page(image) -> tuple[str, float, list]:
         # the check (anything repeated before it is collapsed in _blocks_to_text).
         trimmed = _COUNTING_TAIL.sub("", out)
         out = trimmed if trimmed != out else re.sub(r"<[^>]*$", "", out[:-1500])
-    text, fields = _blocks_to_text(out)
-    if not text and (looped or _UOCR_BLOCK.search(out)):
-        # The model answered but left nothing usable: either nothing but image blocks - a
-        # photo of a document, which it files as one picture and does not read inside - or
-        # a loop from its very first block. RapidOCR reads photos fine.
-        logger.info("unlimited_ocr2: nothing usable (%s), reading with rapidocr",
-                    "loop" if looped else "image only")
-        text, confidence = _rapidocr_page(image)
-        return text, confidence, []
-    if not text:
-        raise RuntimeError("Unlimited OCR 2 returned no text")
-    return text, 0.85, fields
+    return out, looped
 
 
 _COUNTING_RUN = re.compile(r"(?:\b\d{1,3}\.\s*){25,}$")

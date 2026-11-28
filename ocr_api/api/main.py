@@ -33,6 +33,7 @@ from api.celery_app import celery_app
 from shared.zone_routes import register_zone_routes
 from shared.pipeline_routes import register_pipeline_routes
 from shared.container_link import register_container_link_routes
+from shared.delivery_orders import register_delivery_order_routes
 
 # ocr_documents.tenant_id is NOT NULL with no default and nothing here was setting it, so
 # every upload failed the insert. Single-tenant today; override via env if that changes.
@@ -59,6 +60,7 @@ app.add_middleware(
 register_zone_routes(app, get_current_customer)
 register_pipeline_routes(app, get_current_customer)
 register_container_link_routes(app, get_current_customer)
+register_delivery_order_routes(app, get_current_customer)
 
 
 @app.on_event("startup")

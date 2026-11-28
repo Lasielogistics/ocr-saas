@@ -63,12 +63,21 @@ async function openReview(page) {
   await page.waitForFunction(() => typeof (window as any).viewDoc === 'function');
 }
 
-test('ready-first order puts linked documents on top, with the link shown', async ({ page }) => {
+test('ready-first order puts linked documents on top, ticked in the Linked column', async ({ page }) => {
   await openReview(page);
   await page.locator('#order-filter').selectOption('ready');
   const firstRow = page.locator('#review-tbody tr').nth(1);
-  await expect(firstRow.locator('.mdi-link-variant')).toBeVisible();
+  await expect(firstRow.locator('td').nth(2).locator('.linked-check')).toBeVisible();
   await page.screenshot({ path: 'test-results/ready-order.png' });
+});
+
+test('sorting the Linked column puts unlinked documents, with an empty box, first', async ({ page }) => {
+  await openReview(page);
+  await expect(page.locator('#review-tbody .doc-row').first()).toBeVisible();
+  await page.locator('th[data-sort="container_linked"]').click();
+  const firstRow = page.locator('#review-tbody .doc-row').first();
+  await expect(firstRow.locator('td').nth(2).locator('.unlinked-check')).toBeVisible();
+  await page.screenshot({ path: 'test-results/linked-column.png' });
 });
 
 test('a linked document shows its container link and an unlink button', async ({ page }) => {
