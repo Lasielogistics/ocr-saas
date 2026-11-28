@@ -78,7 +78,12 @@ def _piertrucker(page, user, pw):
 def _fenix(page, user, pw):
     page.goto("https://portal.fenixmarineservices.com", wait_until="domcontentloaded", timeout=45000)
     page.get_by_role("button", name="Login").click(timeout=20000)
-    page.wait_for_selector("#username", timeout=30000)
+    for _ in range(60):   # a still-valid Fenix session skips the password form
+        if "/defalutmain" in page.url:
+            return
+        if page.locator("#username").count():
+            break
+        page.wait_for_timeout(500)
     page.fill("#username", user)
     page.fill("#password", pw)
     tnc = page.locator("#toggle-tnc")
@@ -132,9 +137,10 @@ def is_in(site, page):
     return not pw_visible   # etslink: single-page app, the form just goes away
 
 
-def new_context(browser, ua):
+def new_context(browser, ua, storage_state=None):
     return browser.new_context(viewport={"width": 1366, "height": 900}, user_agent=ua, locale="en-US",
-                               timezone_id=TZ_NAME, geolocation=PORT_LA, permissions=["geolocation"])
+                               timezone_id=TZ_NAME, geolocation=PORT_LA, permissions=["geolocation"],
+                               storage_state=storage_state)
 
 
 def sign_in(ctx, site, user, pw, wait_s=30):

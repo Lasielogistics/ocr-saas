@@ -61,7 +61,18 @@ SOURCES = [
      "url": "https://yti.com/terminal-schedules/gate-schedule/"},
     {"key": "apm_vessel", "terminal": "APM", "kind": "vessel",
      "url": "https://www.apmterminals.com/track-and-trace/vessel-schedule?terminal=USLAX"},
+    # Behind a login (Terminal Logins page; portals.py signs in). One sign-in per site per pass.
+    {"key": "fms_empty", "terminal": "FMS", "kind": "empty", "login": "fenix",
+     "url": "https://portal.fenixmarineservices.com/apptmt-app/defalutmain/emptygateschedule"},
+    {"key": "fms_gate", "terminal": "FMS", "kind": "gate", "login": "fenix",
+     "url": "https://portal.fenixmarineservices.com/apptmt-app/defalutmain/gateschedule"},
+    {"key": "ets_empty", "terminal": "EVERPORT", "kind": "empty", "login": "etslink",
+     "url": "https://www.etslink.com/"},
+    {"key": "ets_gate", "terminal": "EVERPORT", "kind": "gate", "login": "etslink",
+     "url": "https://www.etslink.com/"},
 ]
+LOGIN_LABEL = {"fenix": "Fenix", "etslink": "ETSLink", "piertrucker": "Pier Trucker",
+               "portsamerica": "Ports America", "emodal": "eModal"}
 
 
 def log(*a):
@@ -78,10 +89,11 @@ LINES = [  # (canonical, patterns matched against the upper-cased label)
     ("WHL", [r"\bWHL\b", r"WAN\s*HAI"]),
     ("HLC", [r"\bHLC\b", r"\bHAP\b", r"HAPAG"]),
     ("MSC", [r"\bMSC\b"]),
-    ("MAERSK", [r"MAERSK", r"\bMSK\b"]),
-    ("EMC", [r"EVERGREEN", r"\bEMC\b", r"^EGL$"]),
+    ("MAERSK", [r"MAERSK", r"\bMSK\b", r"^MAE$"]),
+    ("EMC", [r"EVERGREEN", r"\bEMC\b", r"^EGL$", r"^EGR$"]),
     ("COSCO", [r"COSCO", r"^COS$"]),
-    ("OOCL", [r"OOCL", r"^OOL$"]),
+    ("OOCL", [r"OOCL", r"^OOL$", r"^OCL$"]),
+    ("APL", [r"^APL$"]),             # Fenix lists APL and CMA as separate rows
     ("CMA", [r"CMA", r"\bAPL\b"]),
     ("ANL", [r"^ANL$"]),            # listed separately at LBCT; APM's "CMA-CGM + USL+ ANL" stays CMA
     ("CUL", [r"^CUL$", r"CHINA UNITED"]),
@@ -107,7 +119,9 @@ def norm_size(raw):
              "20REEFER": "20RF", "20RF": "20RF", "20RH": "20RF",
              "40REEFER": "40RF", "40RF": "40RF", "40RH": "40RF",
              "OPENTOP": "OT", "FLATRACKS": "FR", "FLATRACK": "FR", "20FR": "20FR", "40FR": "40FR",
-             "SPECIALEQP": "SPECIAL", "SPECIAL": "SPECIAL",
+             "SPECIALEQP": "SPECIAL", "SPECIAL": "SPECIAL", "SPECIALEQT": "SPECIAL",
+             # Fenix
+             "20RFR": "20RF", "40RFR": "40RF",
              # TraPac
              "20SD86": "20", "40SD86": "40", "40SD96": "40HC", "45SD96": "45",
              "20RF&40RF": "RF", "20&40OPENTOP": "OT", "20&40FLATRACK": "FR",
@@ -382,6 +396,117 @@ def parse_yti_gate(text, today):
     return out
 
 
+FENIX_SHIFT = {"TODAY": "1st", "TONIGHT": "2nd", "TOMORROW": "1st"}
+
+
+def parse_fenix_empty(data):
+    """fetchEmptyReceiveGateSchedule: [{transactionDate, dayOrNight: Today|Tonight|Tomorrow, lineOps:[{lineOp, isoType, status}]}]"""
+    out = []
+    for blk in data or []:
+        sh = FENIX_SHIFT.get((blk.get("dayOrNight") or "").upper())
+        for o in blk.get("lineOps") or []:
+            out.append(row(blk.get("transactionDate"), sh, o.get("status"), o.get("lineOp"), o.get("isoType")))
+    return out
+
+
+def parse_fenix_gate(data):
+    """fetchGateSchedule: [{shift: 'Day Shift'|'Night Shift', statusList:[{date, state}]}]"""
+    out = []
+    for blk in data or []:
+        sh = "1st" if (blk.get("shift") or "").upper().startswith("DAY") else "2nd"
+        for d in blk.get("statusList") or []:
+            out.append(row(d.get("date"), sh, d.get("state")))
+    return out
+
+
+EVERPORT_SIZES = ["20", "40", "40HC", "45", "40RF", "SPECIAL"]
+EVERPORT_DRY = ["20", "40", "40HC", "45"]
+SHIFT_ORDER = {"1st": 1, "2nd": 2, "3rd": 3}
+
+
+def parse_everport_gate(tables, today):
+    """ETSLink 'Gate Information / Hours': per week a table with a row of dates (11/30 ...) and
+    rows '1st Shift' / '2nd Shift' holding hours (0700-1700) or CLOSED."""
+    out, seen = [], set()
+    for t in tables:
+        grid = t["rows"] if isinstance(t, dict) else t
+        dates = None
+        for r in grid:
+            if sum(bool(re.fullmatch(r"\d{1,2}/\d{1,2}", (c or "").strip())) for c in r) >= 3:
+                dates = [infer_year(*map(int, c.strip().split("/")), today)
+                         if re.fullmatch(r"\d{1,2}/\d{1,2}", (c or "").strip()) else None for c in r]
+                continue
+            m = re.match(r"^\s*(1st|2nd|3rd)\s+Shift", (r[0] if r else "") or "", re.I)
+            if not (m and dates):
+                continue
+            for j, c in enumerate(r[1:], 1):
+                d = dates[j] if j < len(dates) else None
+                c = (c or "").strip()
+                if not d or not c or (d, m[1].lower()) in seen:
+                    continue
+                seen.add((d, m[1].lower()))
+                hm = re.fullmatch(r"(\d{4})\s*-\s*(\d{4})", c)
+                x = row(d, m[1].lower(), "OPEN" if hm else c)
+                if hm:
+                    x["hours"] = f"{hm[1]}-{hm[2]}"
+                    x["raw"] = c
+                out.append(x)
+    return out
+
+
+def parse_everport(text, today, gate=None, days=7):
+    """ETSLink 'Terminal Information' is a standing policy, not a grid: Evergreen empties are
+    taken; other lines only when the line has on-hired the box, except the lines listed as
+    'NOT Accepting On-Hire X (DRY) MTY's - Starting <shift> <date>'. Plus dated 'Empty Gate
+    Restrictions'. Expanded here into rows for the next `days` days, 1st and 2nd shift."""
+    stops = []   # (line_raw, start_date, start_shift, dry_only, sentence)
+    for m in re.finditer(r"NOT\s+Accepting\s+On-Hire\s+([A-Z]{2,6})\s+(DRY\s+)?MTY\W*S?\s*[-\u2013]+\s*Starting\s+"
+                         r"(1st|2nd|3rd)\s+shift\s+(\d{1,2})-(\d{1,2})-(\d{2,4})[^\n]*", text, re.I):
+        y = int(m[6]); y += 2000 if y < 100 else 0
+        try:
+            start = dt.date(y, int(m[4]), int(m[5]))
+        except ValueError:
+            continue
+        stops.append((m[1].upper(), start, m[3].lower(), bool(m[2]), m[0].strip()))
+    limits = {}   # (date, shift) -> restriction text
+    sec = section(text, "Empty Gate Restrictions", "Mandatory Appointments")
+    for line in sec.splitlines()[1:]:
+        m = re.match(r"^\s*([\d/,\s]+?)\s+(1st|2nd|3rd)\s+Shift\s*[-\u2013]\s*(.+)$", line.strip(), re.I)
+        if not m:
+            continue
+        for md in re.findall(r"(\d{1,2})/(\d{1,2})", m[1]):
+            d = infer_year(int(md[0]), int(md[1]), today)
+            if d:
+                limits[(d, m[2].lower())] = m[3].strip()
+    gate = {(g["date"], g["shift"]): g for g in (gate or [])}
+    out = []
+    for i in range(days):
+        day = today + dt.timedelta(days=i)
+        for sh in ("1st", "2nd"):
+            limit = limits.get((day.isoformat(), sh))
+            g = gate.get((day.isoformat(), sh))
+            for size in EVERPORT_SIZES:
+                if g and g["status"] == "closed":
+                    r = row(day.isoformat(), sh, "Gate closed (Everport gate hours)", "EMC", size)
+                    r["status"] = "closed"
+                elif limit:
+                    status = "Empty gate restriction: " + limit
+                    r = row(day.isoformat(), sh, status, "EMC", size)
+                    r["status"] = "single" if "SINGLE" in limit.upper() else "other"
+                else:
+                    r = row(day.isoformat(), sh, "Open (Everport is Evergreen's terminal)", "EMC", size)
+                    r["status"] = "open"
+                out.append(r)
+            for line_raw, start, start_sh, dry, sentence in stops:
+                if (day, SHIFT_ORDER[sh]) < (start, SHIFT_ORDER[start_sh]):
+                    continue
+                for size in (EVERPORT_DRY if dry else EVERPORT_SIZES):
+                    r = row(day.isoformat(), sh, sentence, line_raw, size)
+                    r["status"] = "closed"
+                    out.append(r)
+    return out
+
+
 def parse_apm_pdf(pdf_bytes, today):
     """APM's daily PDF: shipping-line names are rotated text down the left side, sizes in
     the next column, then YES/NO/YES-D per day and shift. Uses word positions."""
@@ -576,19 +701,101 @@ def capture(ctx, src, today):
             text = page.evaluate("document.body.innerText")
             res["text"] = section(text, "Track & Trace", "Create an Account")
 
-        page.wait_for_timeout(800)
-        res["screenshot"] = page.screenshot(full_page=True, type="jpeg", quality=70)
-        if not res["parsed"] and src["kind"] != "vessel" and not res["parse_note"]:
-            res["parse_note"] = "page captured but no schedule rows were recognised (layout may have changed)"
-        basis = json.dumps(res["parsed"], sort_keys=True) if res["parsed"] else (res["text"] or "")
-        if src["kind"] == "vessel" and not res["parsed"]:
-            basis = "vessel-unparsed"   # no data to compare: keep one screenshot a day
-        if res["document"]:
-            basis += hashlib.sha256(res["document"]).hexdigest()
-        res["hash"] = hashlib.sha256(basis.encode()).hexdigest()
-        return res
+        return finish(page, src, res)
     finally:
         page.close()
+
+
+def tall_screenshot(page):
+    """Portal apps scroll inside a panel, so a full-page shot stops at the window. Grow the
+    window to the tallest scrolling element first."""
+    h = page.evaluate("() => Math.max(document.body.scrollHeight, ...[...document.querySelectorAll('*')].map(e => e.scrollHeight))")
+    page.set_viewport_size({"width": 1366, "height": max(900, min(int(h) + 80, 12000))})
+    page.wait_for_timeout(800)
+    shot = page.screenshot(full_page=True, type="jpeg", quality=70)
+    page.set_viewport_size({"width": 1366, "height": 900})
+    return shot
+
+
+def fenix_open(page, slug, api):
+    """Click through the Fenix menu (its session lives in the tab, so no direct page loads)."""
+    link = page.locator(f'a[href$="/{slug}"]').first
+    if not link.is_visible():
+        page.get_by_text("FMS Terminal Schedule").first.click()
+        page.wait_for_timeout(1000)
+    with page.expect_response(lambda r: api in r.url, timeout=45000) as ri:
+        link.click()
+    return ri.value
+
+
+def capture_portal(page, src, today):
+    """Capture one login source on the already signed-in portal tab."""
+    res = {"document": None, "document_url": None, "image": None, "parse_note": None, "parsed": []}
+    key = src["key"]
+    if key in ("fms_empty", "fms_gate"):
+        slug = src["url"].rsplit("/", 1)[1]
+        api = "fetchEmptyReceiveGateSchedule" if key == "fms_empty" else "fetchGateSchedule"
+        r = fenix_open(page, slug, api)
+        if r.status != 200:
+            raise RuntimeError(f"Fenix schedule feed answered HTTP {r.status}")
+        data = r.json()
+        res["parsed"] = parse_fenix_empty(data) if key == "fms_empty" else parse_fenix_gate(data)
+        res["document_url"] = r.url.split("?")[0]
+        try:
+            page.wait_for_selector("table", timeout=20000)
+        except Exception:
+            pass
+        page.wait_for_timeout(1500)
+        res["text"] = page.evaluate("() => (document.querySelector('mat-sidenav-content, .mat-drawer-content, main') || document.body).innerText")
+        res["screenshot"] = tall_screenshot(page)
+
+    elif key in ("ets_empty", "ets_gate"):
+        frame = None
+        for _ in range(40):
+            frame = next((f for f in page.frames if "WANCP000.jsp" in f.url), None)
+            if frame:
+                break
+            page.wait_for_timeout(500)
+        if not frame:
+            raise RuntimeError("ETSLink opened but the Terminal Information tab did not load")
+        info = page.context.new_page()   # the tab's page on its own, so the screenshot shows all of it
+        try:
+            info.goto(frame.url, wait_until="domcontentloaded", timeout=60000)
+            info.wait_for_timeout(2000)
+            text = info.evaluate("document.body.innerText")
+            if "Empty" not in text:
+                raise RuntimeError("ETSLink Terminal Information page had no empty-return text")
+            tables = info.evaluate(GRID_JS, info.locator("body").element_handle())
+            res["screenshot"] = info.screenshot(full_page=True, type="jpeg", quality=70)
+        finally:
+            info.close()
+        gate = parse_everport_gate(tables, today)
+        if key == "ets_gate":
+            res["text"] = section(text, "Gate Information", "Activity")
+            res["parsed"] = gate
+        else:
+            res["text"] = section(text, "Important Information", "Break Bulk")
+            res["parsed"] = parse_everport(text, today, gate)
+            res["parse_note"] = ("Everport posts a standing policy, not a daily grid: Evergreen empties are taken "
+                                 "(except when the gate is closed); other lines only if the line has on-hired the box, "
+                                 "except the lines it says it is not accepting.")
+        res["document_url"] = frame.url.split("?")[0]
+    return finish(page, src, res)
+
+
+def finish(page, src, res):
+    if "screenshot" not in res:
+        page.wait_for_timeout(800)
+        res["screenshot"] = page.screenshot(full_page=True, type="jpeg", quality=70)
+    if not res["parsed"] and src["kind"] != "vessel" and not res["parse_note"]:
+        res["parse_note"] = "page captured but no schedule rows were recognised (layout may have changed)"
+    basis = json.dumps(res["parsed"], sort_keys=True) if res["parsed"] else (res["text"] or "")
+    if src["kind"] == "vessel" and not res["parsed"]:
+        basis = "vessel-unparsed"   # no data to compare: keep one screenshot a day
+    if res["document"]:
+        basis += hashlib.sha256(res["document"]).hexdigest()
+    res["hash"] = hashlib.sha256(basis.encode()).hexdigest()
+    return res
 
 
 def save_file(rel, data):
@@ -654,18 +861,27 @@ def run_pass(keys=None, trigger="schedule"):
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(args=["--disable-dev-shm-usage"])
+            portal_ctx = {}   # login site -> signed-in tab shared by that site's sources this pass
             try:
                 for src in srcs:
-                    ctx = browser.new_context(viewport={"width": 1366, "height": 900}, user_agent=UA,
-                                              locale="en-US", timezone_id="America/Los_Angeles")
                     started = time.time()
                     res, err = None, None
-                    try:
-                        res = capture(ctx, src, today)
-                    except Exception as e:
-                        err = f"{type(e).__name__}: {str(e).splitlines()[0][:300]}"
-                    finally:
-                        ctx.close()
+                    if src.get("login"):
+                        try:
+                            res = capture_signed_in(browser, portal_ctx, conn, src, today)
+                        except Exception as e:
+                            err = f"{type(e).__name__}: {str(e).splitlines()[0][:300]}"
+                            if isinstance(e, RuntimeError):
+                                err = str(e).splitlines()[0][:300]
+                    else:
+                        ctx = browser.new_context(viewport={"width": 1366, "height": 900}, user_agent=UA,
+                                                  locale="en-US", timezone_id="America/Los_Angeles")
+                        try:
+                            res = capture(ctx, src, today)
+                        except Exception as e:
+                            err = f"{type(e).__name__}: {str(e).splitlines()[0][:300]}"
+                        finally:
+                            ctx.close()
                     try:
                         outcome = store(conn, src, res, err, trigger, started, now)
                     except Exception:
@@ -674,9 +890,44 @@ def run_pass(keys=None, trigger="schedule"):
                     log(f"{src['key']:<11} {outcome:<9} rows={len(res['parsed']) if res else 0}"
                         f" {time.time() - started:.1f}s {err or (res or {}).get('parse_note') or ''}")
             finally:
+                for site, pg in portal_ctx.items():
+                    try:
+                        PORTAL_STATE[site] = pg.context.storage_state()   # memory only: lets the next pass reuse the session
+                        pg.context.close()
+                    except Exception:
+                        pass
                 browser.close()
     finally:
         conn.close()
+
+
+# Cookies of each portal session, kept in this process only (never written to disk), so an
+# hourly pass can usually reuse the session instead of signing dispatch's account in again.
+PORTAL_STATE = {}
+
+
+def capture_signed_in(browser, portal_pages, conn, src, today):
+    """One signed-in tab per portal per pass, shared by that portal's sources."""
+    site = src["login"]
+    label = LOGIN_LABEL.get(site, site)
+    page = portal_pages.get(site)
+    if page is None:
+        login = portals.get_login(conn, site)
+        if not login:
+            raise RuntimeError(f"No {label} login saved on the Terminal Logins page")
+        ctx = portals.new_context(browser, UA, PORTAL_STATE.get(site))
+        try:
+            ok, msg, page = portals.sign_in(ctx, site, *login)
+        except Exception as e:
+            ok, msg, page = False, f"{type(e).__name__}: {str(e).splitlines()[0][:200]}", None
+        msg = portals.scrub(msg, login)
+        portals.record(conn, site, ok, msg)
+        if not ok:
+            ctx.close()
+            raise RuntimeError(f"{label} sign-in failed: {msg}")
+        portal_pages[site] = page
+        log(f"{src['key']:<11} signed in to {label}")
+    return capture_portal(page, src, today)
 
 
 def pending_request(conn):

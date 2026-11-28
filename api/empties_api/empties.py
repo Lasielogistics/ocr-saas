@@ -41,6 +41,11 @@ SOURCES = [
     {"key": "tti_gate",   "terminal": "TTI", "name": "Total Terminals",        "kind": "gate"},
     {"key": "yti_gate",   "terminal": "YTI", "name": "Yusen Terminals",        "kind": "gate"},
     {"key": "apm_vessel", "terminal": "APM", "name": "APM Terminals Pier 400", "kind": "vessel"},
+    # Behind a login (Terminal Logins page)
+    {"key": "fms_empty",  "terminal": "FMS", "name": "Fenix Marine Services (Fenix portal)", "kind": "empty"},
+    {"key": "fms_gate",   "terminal": "FMS", "name": "Fenix Marine Services (Fenix portal)", "kind": "gate"},
+    {"key": "ets_empty",  "terminal": "EVERPORT", "name": "Everport Terminal Services (ETSLink)", "kind": "empty"},
+    {"key": "ets_gate",   "terminal": "EVERPORT", "name": "Everport Terminal Services (ETSLink)", "kind": "gate"},
 ]
 BY_KEY = {s["key"]: s for s in SOURCES}
 
@@ -49,10 +54,8 @@ BY_KEY = {s["key"]: s for s in SOURCES}
 # `why` says what is missing); `gate` the gate-hours source if any.
 TERMINALS = [
     {"code": "APM",     "label": "APM",     "name": "APM Terminals Pier 400",        "empty": "apm_empty"},
-    {"code": "FMS",     "label": "FMS",     "name": "Fenix Marine Services",         "empty": None,
-     "why": "Fenix posts its empty schedule only inside its community portal (login needed)."},
-    {"code": "EVERPORT", "label": "Everport", "name": "Everport Terminal Services",   "empty": None,
-     "why": "Everport posts empty receiving inside ETSLink (login needed)."},
+    {"code": "FMS",     "label": "FMS",     "name": "Fenix Marine Services",         "empty": "fms_empty", "gate": "fms_gate"},
+    {"code": "EVERPORT", "label": "Everport", "name": "Everport Terminal Services",   "empty": "ets_empty", "gate": "ets_gate"},
     {"code": "PCT",     "label": "PCT",     "name": "Pacific Container Terminal",    "empty": None,
      "why": "SSA terminal: schedule is on Pier Trucker (login needed)."},
     {"code": "PIERA",   "label": "Pier A",  "name": "SSA Pier A",                    "empty": None,
