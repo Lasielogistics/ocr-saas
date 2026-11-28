@@ -56,6 +56,10 @@
     tr.dim th.line, tr.dim td { opacity:.25; }
     tr.hl th.line { color:#0d6efd; }
     tr.hl td { background:#f3f8ff; }
+    table.matrix tbody th.line { cursor:pointer; }
+    table.matrix tbody th.line:hover { color:#0d6efd; text-decoration:underline; }
+    table.matrix th.term.acc { background:#e8f5ee; box-shadow:inset 0 3px 0 #198754; }
+    table.matrix th.term.noacc { color:#8a94a3; }
     table.matrix tbody tr:hover td, table.matrix tbody tr:hover th.line { background:#f8f9fb; }
     .late { background:#fff3cd; color:#664d03; border-radius:6px; padding:.35rem .6rem; font-size:.78rem; }
     .err  { background:#f8d7da; color:#842029; border-radius:6px; padding:.35rem .6rem; font-size:.78rem; }
@@ -301,6 +305,7 @@ function fillFilters() {
 }
 
 const SHIFTS = ['1st', '2nd', '3rd'];
+const ACCEPTING = new Set(['open', 'dual', 'single']);
 const SHIFT_NUM = { '1st': '1', '2nd': '2', '3rd': '3' };
 
 function render() {
@@ -331,10 +336,23 @@ function render() {
   const lines = [...new Set(terms.flatMap(t => t.src ? t.src.rows.map(r => r.line) : []).filter(Boolean))]
     .sort((a, b) => lineLabel(a).localeCompare(lineLabel(b)));
 
+  // With a line picked, terminals taking it (any open / dual / single cell in the sizes and
+  // shifts on screen) move left; then "see note"/TBA, then closed, then not listed, then
+  // not captured. Dispatch's order is kept within each group.
+  const cols = [...terms];
+  if (line) {
+    for (const [i, t] of cols.entries()) {
+      const st = t.src ? t.sizes.flatMap(z => t.shifts.map(sh => (t.map[line + '|' + z] || {})[sh])).filter(Boolean).map(r => r.status) : null;
+      t.ord = i;
+      t.tier = !st ? 4 : st.some(x => ACCEPTING.has(x)) ? 0 : st.some(x => x === 'other' || x === 'tba') ? 1 : st.length ? 2 : 3;
+    }
+    cols.sort((a, b) => a.tier - b.tier || a.ord - b.ord);
+  }
+
   let h = '<div class="matrix-wrap"><table class="matrix"><thead>';
   // Row 1: terminal names
   h += '<tr class="r1"><th class="line" rowspan="3">Steamship line<div class="muted-small fw-normal">' + esc(fmtDay(day)) + '</div></th>';
-  for (const t of terms) {
+  for (const t of cols) {
     if (!t.src) {
       const g = t.gateSrc && t.gateSrc.rows.length
         ? '<small>Gate ' + esc(t.gateSrc.rows.slice().sort((a, b) => a.shift.localeCompare(b.shift))
@@ -345,14 +363,16 @@ function render() {
     }
     const c = t.src.capture;
     const late = c && new Date(c.captured_at).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }) > day;
-    h += '<th class="term tstart" colspan="' + t.sizes.length + '" title="' + esc(t.name) + '">' + esc(t.label)
+    const acc = line ? (t.tier === 0 ? ' acc' : ' noacc') : '';
+    h += '<th class="term tstart' + acc + '" colspan="' + t.sizes.length + '" title="' + esc(t.name
+      + (line ? (t.tier === 0 ? ' takes ' : ' is not taking ') + lineLabel(line) + ' empties for what is shown' : '')) + '">' + esc(t.label)
       + '<small>' + (c ? (late ? '⚠ captured after ' : '') + esc(fmtTime(c.captured_at)) : 'nothing for this day')
       + (t.src.latest_error ? ' · <span class="text-danger">last check failed</span>' : '') + '</small></th>';
   }
   h += '</tr>';
   // Row 2: gate hours where a terminal posts them
   h += '<tr class="r2">';
-  for (const t of terms) {
+  for (const t of cols) {
     if (!t.src) continue;
     const g = t.gateSrc && t.gateSrc.rows.length
       ? 'Gate ' + t.gateSrc.rows.slice().sort((a, b) => a.shift.localeCompare(b.shift))
@@ -363,7 +383,7 @@ function render() {
   h += '</tr>';
   // Row 3: sizes
   h += '<tr class="r3">';
-  for (const t of terms) {
+  for (const t of cols) {
     if (!t.src) continue;
     h += t.sizes.map((z, i) => '<th class="size' + (i === 0 ? ' tstart' : '') + '">' + esc(sizeLabel(z)) + '</th>').join('');
   }
@@ -373,8 +393,9 @@ function render() {
   for (const l of lines) {
     const cls = line ? (l === line ? 'hl' : 'dim') : '';
     const raws = [...new Set(terms.flatMap(t => t.src ? t.src.rows.filter(r => r.line === l).map(r => t.label + ': ' + r.line_raw) : []))];
-    h += '<tr class="' + cls + '"><th class="line" title="' + esc(raws.join('\n')) + '">' + esc(lineLabel(l)) + '</th>';
-    for (const t of terms) {
+    h += '<tr class="' + cls + '"><th class="line" data-line="' + esc(l) + '" title="' + esc(raws.join('\n')
+      + '\n\nClick to move the terminals taking ' + lineLabel(l) + ' to the left') + '">' + esc(lineLabel(l)) + '</th>';
+    for (const t of cols) {
       if (!t.src) { h += '<td class="off tstart"></td>'; continue; }
       t.sizes.forEach((z, i) => {
         const cell = t.map[l + '|' + z];
@@ -393,7 +414,9 @@ function render() {
     h += '</tr>';
   }
   h += '</tbody></table></div>'
-    + '<div class="muted-small mt-1">Each cell shows the shifts (1, 2, 3) coloured by status; hover a cell for the terminal\'s exact wording. '
+    + '<div class="muted-small mt-1">' + (line ? '<b>' + esc(lineLabel(line)) + ':</b> terminals taking it (green) are moved to the left; click the line again to put them back. '
+        : 'Click a steamship line to move the terminals taking it to the left. ')
+    + 'Each cell shows the shifts (1, 2, 3) coloured by status; hover a cell for the terminal\'s exact wording. '
     + 'A dot means the terminal doesn\'t list that line. Striped columns are terminals we can\'t capture yet.</div>';
   document.getElementById('dayCards').innerHTML = h;
   renderSources(terms, day);
@@ -575,6 +598,14 @@ function showTab(t) {
   document.getElementById('vTo').value = t;
   document.getElementById('eDate').addEventListener('change', load);
   for (const id of ['eLine', 'eSize', 'eShift', 'eSpecial']) document.getElementById(id).addEventListener('change', () => data && render());
+  // Click a steamship line: pick it (terminals taking it move left); click again to clear.
+  document.getElementById('dayCards').addEventListener('click', ev => {
+    const th = ev.target.closest('tbody th.line[data-line]');
+    if (!th || !data) return;
+    const sel = document.getElementById('eLine');
+    sel.value = sel.value === th.dataset.line ? '' : th.dataset.line;
+    render();
+  });
   load();
 })();
 </script>

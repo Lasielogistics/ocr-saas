@@ -25,6 +25,20 @@ test('empty receiving page: grids, line filter, versions, evidence', async ({ pa
   await expect(page.locator('#daySources')).toContainText('PDF created by the terminal');
   await page.screenshot({ path: 'empties-day.png', fullPage: true });
 
+  // Click a line: terminals taking it move to the left (green), click again to restore.
+  await page.locator('table.matrix tbody th.line', { hasText: 'Evergreen' }).click();
+  await expect(page.locator('#eLine')).toHaveValue('EMC');
+  const sorted = (await page.locator('table.matrix th.term').allInnerTexts()).map(t => t.split('\n')[0]);
+  const flags = await page.locator('table.matrix th.term').evaluateAll(els => els.map(e => e.classList.contains('acc')));
+  console.log('Evergreen sorted:', sorted.map((t, i) => t + (flags[i] ? '✓' : '')).join(' | '));
+  expect(flags[0]).toBe(true);
+  expect(flags.indexOf(false)).toBeGreaterThan(0);
+  expect(flags.slice(flags.indexOf(false)).includes(true)).toBe(false);   // all takers first
+  await page.screenshot({ path: 'empties-sorted.png' });
+  await page.locator('table.matrix tbody th.line', { hasText: 'Evergreen' }).click();
+  await expect(page.locator('#eLine')).toHaveValue('');
+  expect((await page.locator('table.matrix th.term').allInnerTexts()).map(t => t.split('\n')[0])).toEqual(heads);
+
   // Filter to one line and one shift.
   await page.selectOption('#eLine', 'ONE');
   await page.selectOption('#eShift', '1st');
