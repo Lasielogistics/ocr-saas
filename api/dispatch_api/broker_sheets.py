@@ -71,8 +71,8 @@ def _latest_request(cur):
 
 @router.post("/dispatch/broker-sheets/sync")
 def request_sync(user: dict = Depends(require_dispatch_write)):
-    """Ask for a sync now. The server's every-minute job (broker-sync/sync.py --requests)
-    picks it up; a request already waiting is reused rather than queuing another."""
+    """Ask for a sync now. Postgres NOTIFY wakes the broker-sync service (broker-sync/
+    daemon.py, LISTEN broker_sync) at once; a request already waiting is reused."""
     conn = _mirror_conn()
     try:
         cur = conn.cursor()
@@ -80,7 +80,8 @@ def request_sync(user: dict = Depends(require_dispatch_write)):
         if not cur.fetchone():
             cur.execute("INSERT INTO sync_requests (requested_by) VALUES (%s)",
                         (user.get("full_name") or user.get("email") or user.get("sub"),))
-            conn.commit()
+        cur.execute("SELECT pg_notify('broker_sync', '')")   # delivered on commit
+        conn.commit()
         req = _latest_request(cur)
     finally:
         conn.close()

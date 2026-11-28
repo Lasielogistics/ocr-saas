@@ -55,7 +55,7 @@ if (!initAuth()) throw new Error('not authed');
     btn.disabled = !!waiting;
     btn.innerHTML = waiting ? '<span class="spinner-border spinner-border-sm me-1"></span>Syncing…' : "Sync now";
     if (waiting) {
-      el.textContent = syncReq.started_at ? "reading the Google sheet…" : "waiting for the server (starts within a minute)…";
+      el.textContent = syncReq.started_at ? "reading the Google sheet…" : "starting…";
       return;
     }
     if (syncReq && syncReq.done_at && syncReq.ok === false && Date.now() - new Date(syncReq.done_at) < 120000) {
@@ -109,10 +109,10 @@ if (!initAuth()) throw new Error('not authed');
       await loadRows(selectedGid);
     } catch (e) { console.error("broker tabs", e); }
   }
-  // "Sync now": the server checks for requests every minute and syncs straight away.
+  // "Sync now": the request wakes the broker-sync service on the server straight away.
   function watchSync() {
     const waiting = syncReq && !syncReq.done_at;
-    if (waiting && !syncPoll) syncPoll = setInterval(loadBroker, 4000);
+    if (waiting && !syncPoll) syncPoll = setInterval(loadBroker, 2000);
     if (!waiting && syncPoll) { clearInterval(syncPoll); syncPoll = null; }
   }
   document.getElementById("syncBtn").onclick = async function () {
