@@ -16,7 +16,7 @@ test('terminal logins: save, never echo the password, test sign-in, remove', asy
   await page.waitForTimeout(3000);
   await page.goto('http://192.168.50.100/terminal_logins.html');
   await page.setViewportSize({ width: 1500, height: 900 });
-  await expect(page.locator('#rows tr')).toHaveCount(5);
+  await expect(page.locator('#rows tr')).toHaveCount(7);
   await expect(page.locator('#keyWarn')).toBeHidden();
   console.log('sites:', (await page.locator('#rows .site-name').allInnerTexts()).join(' | '));
 

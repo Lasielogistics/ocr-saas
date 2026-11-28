@@ -27,8 +27,10 @@ router = APIRouter(tags=["terminal-logins"])
 # The sites the capture service knows how to sign in to. 'terminals' is what the login
 # unlocks on the Empty Receiving chart.
 SITES = [
-    {"site": "piertrucker", "label": "Pier Trucker", "url": "https://piertrucker.com/account/login",
-     "terminals": ["PCT", "Pier A"], "note": "SSA's site. Sign-in is by email."},
+    {"site": "tw_pct", "label": "PCT Forecast (Tideworks)", "url": "https://pct.tideworks.com/fc-PCT/default.do",
+     "terminals": ["PCT"], "note": "Its own account, separate from Pier A's."},
+    {"site": "tw_piera", "label": "Pier A Forecast (Tideworks)", "url": "https://piera.tideworks.com/fc-PA/default.do",
+     "terminals": ["Pier A"], "note": "Its own account, separate from PCT's."},
     {"site": "fenix", "label": "Fenix Community Portal", "url": "https://portal.fenixmarineservices.com",
      "terminals": ["FMS"], "note": ""},
     {"site": "etslink", "label": "ETSLink", "url": "https://www.etslink.com",
@@ -37,6 +39,8 @@ SITES = [
      "terminals": ["WBCT"], "note": ""},
     {"site": "emodal", "label": "eModal", "url": "https://ecp2.emodal.com",
      "terminals": ["Several"], "note": "Empty Return Instructions lists many terminals and lines in one place."},
+    {"site": "piertrucker", "label": "Pier Trucker", "url": "https://piertrucker.com/account/login",
+     "terminals": ["PCT", "Pier A"], "note": "SSA's site; only needed if the Forecast logins above don't work out."},
 ]
 SITE_KEYS = {s["site"] for s in SITES}
 OTHER_RE = re.compile(r"^other-[a-z0-9-]{1,40}$")

@@ -27,7 +27,7 @@ PORT_LA = {"latitude": 33.7406, "longitude": -118.2720}
 
 MFA_RE = re.compile(r"verification code|one[- ]time (pass)?code|security code|authenticator app|enter the code|two[- ]factor|2fa", re.I)
 ERR_SEL = (".validation-summary-errors, .field-validation-error, .text-danger, .alert-danger, .alert-error, "
-           "#input-error, .kc-feedback-text, .x-message-box .x-window-text, .error-message, [role=alert]")
+           "#input-error, .kc-feedback-text, .x-message-box .x-window-text, .error-message, [role=alert], .alert")
 
 
 def fernet():
@@ -118,7 +118,21 @@ def _emodal(page, user, pw):
     page.locator("button[type=submit]:visible, input[type=submit]:visible").first.click()
 
 
-FORMS = {"piertrucker": _piertrucker, "fenix": _fenix, "etslink": _etslink,
+def _tideworks(base):
+    """Tideworks Forecast (PCT, Pier A): one account per terminal."""
+    def sign(page, user, pw):
+        page.goto(base + "default.do", wait_until="domcontentloaded", timeout=45000)
+        page.wait_for_selector("#j_username", timeout=30000)
+        page.fill("#j_username", user)
+        page.fill("#j_password", pw)
+        page.click("#signIn")
+    return sign
+
+
+TIDEWORKS = {"tw_pct": "https://pct.tideworks.com/fc-PCT/", "tw_piera": "https://piera.tideworks.com/fc-PA/"}
+
+FORMS = {"tw_pct": _tideworks(TIDEWORKS["tw_pct"]), "tw_piera": _tideworks(TIDEWORKS["tw_piera"]),
+         "piertrucker": _piertrucker, "fenix": _fenix, "etslink": _etslink,
          "portsamerica": _portsamerica, "emodal": _emodal}
 
 
