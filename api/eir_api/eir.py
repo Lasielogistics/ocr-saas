@@ -102,6 +102,37 @@ def for_container(container: str, user: dict = Depends(get_user)):
         conn.close()
 
 
+class SummaryIn(BaseModel):
+    containers: list[str]
+
+
+@router.post("/eir/summary")
+def summary(body: SummaryIn, user: dict = Depends(get_user)):
+    """EIRs and waiting lookups for many containers at once (Broker Sheet page)."""
+    cs = sorted({re.sub(r"\s+", "", c or "").upper() for c in body.containers[:2000]} - {""})
+    out = {c: {"tickets": [], "pending": 0} for c in cs}
+    if not cs:
+        return {"containers": out}
+    conn = get_db()
+    try:
+        cur = conn.cursor()
+        cur.execute("""SELECT id, container, move, move_raw, ticket_no, arrived_at, departed_at, terminal
+                         FROM eir_tickets WHERE tenant_id = %s AND container = ANY(%s) ORDER BY arrived_at""",
+                    (user["tenant_id"], cs))
+        for r in cur.fetchall():
+            out[r[1]]["tickets"].append({
+                "id": r[0], "move": r[2], "move_label": MOVE_LABEL.get(r[2], r[3] or ""), "ticket_no": r[4],
+                "arrived_at": r[5].isoformat() if r[5] else None, "departed_at": r[6].isoformat() if r[6] else None,
+                "terminal": r[7]})
+        cur.execute("""SELECT container, count(*) FROM eir_requests WHERE tenant_id = %s AND container = ANY(%s)
+                         AND status = 'pending' GROUP BY 1""", (user["tenant_id"], cs))
+        for c, n in cur.fetchall():
+            out[c]["pending"] = n
+        return {"containers": out}
+    finally:
+        conn.close()
+
+
 def _req(r) -> dict:
     return {"id": r[0], "kind": r[1], "event_date": r[2].isoformat(), "source": r[3], "status": r[4],
             "attempts": r[5], "message": r[6], "created_at": r[7].isoformat() if r[7] else None,

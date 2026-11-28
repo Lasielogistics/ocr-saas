@@ -8,6 +8,13 @@
   <style>
     body { margin:0; font-family:'Segoe UI',sans-serif; background:#f9f9fb; }
     .content { padding:1.5rem 2rem; }
+    /* EIRs: gate-date cells with a saved EIR are green and open it; the button fetches one. */
+    #brokerTable td.eir-cell { --bs-table-bg-state:#c7ecd6; color:#0f5132; font-weight:600; cursor:pointer; white-space:nowrap; }
+    #brokerTable td.eir-cell:hover { --bs-table-bg-state:#a3dbbb; }
+    #brokerTable td.eir-cell .eir-tag { font-size:.68rem; font-weight:700; background:#198754; color:#fff;
+                                        border-radius:4px; padding:0 .3rem; margin-left:.35rem; vertical-align:1px; }
+    #brokerTable td.c-cell { white-space:nowrap; }
+    .eir-btn { font-size:.7rem; line-height:1.2; padding:.05rem .35rem; margin-left:.4rem; vertical-align:1px; }
   </style>
 </head>
 <body>
@@ -33,6 +40,25 @@
   </div>
 </div>
 
+<!-- EIR viewer -->
+<div class="modal fade" id="eirModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title" id="eirTitle">EIR</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body text-center" style="background:#f4f5f7;">
+        <img id="eirImg" alt="EIR" style="max-width:100%; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.15);"/>
+      </div>
+      <div class="modal-footer py-2">
+        <small class="text-muted me-auto" id="eirMeta"></small>
+        <a class="btn btn-sm btn-primary" id="eirPdf">Download PDF</a>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="auth.js?v=2"></script>
 <script src="sidebar.js"></script>
@@ -42,6 +68,154 @@ if (!initAuth()) throw new Error('not authed');
 <script>
 (function () {
   let tabs = [], selectedGid = null, syncReq = null, syncPoll = null;
+  let sheet = { headers: [], rows: [] }, eir = {}, eirPoll = null;
+
+  // ── EIRs ──────────────────────────────────────────────────────────────────
+  // Gate-date columns, and which ticket moves answer them.
+  const OUT_COLS = ["Actual Out-gate Date (In Yard)", "Out-gate Date"];
+  const IN_COLS = ["In-gate date"];
+  const OUT_MOVES = ["load_out", "empty_out"], IN_MOVES = ["empty_in", "load_in"];
+  const APM = /^\s*(APM|APMT|APM\s*TERMINALS?|PIER\s*400)\b/i;
+  const DAY = 86400000;
+
+  function containerCol(headers) {
+    return headers.find(function (h) { return /^\s*containers?\s*(no\.?|#|number)?\s*$/i.test(h); });
+  }
+  function cnum(v) { return String(v == null ? "" : v).replace(/\s+/g, "").toUpperCase(); }
+  function parseDay(v) {
+    const s = String(v == null ? "" : v);
+    let m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+    if (m) return new Date(+m[3] + (m[3].length === 2 ? 2000 : 0), m[1] - 1, +m[2]);
+    m = s.match(/(\d{4})-(\d{2})-(\d{2})/);
+    return m ? new Date(+m[1], m[2] - 1, +m[3]) : null;
+  }
+  function isoDay(d) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function ticketDay(t) { return parseDay((t.arrived_at || t.departed_at || "").slice(0, 10)); }
+  /** The saved ticket behind a gate-date cell: right direction, within 3 days, nearest wins. */
+  function ticketFor(container, col, value) {
+    const info = eir[container], d = parseDay(value);
+    if (!info || !d) return null;
+    const moves = OUT_COLS.indexOf(col) >= 0 ? OUT_MOVES : IN_MOVES;
+    let best = null, bestGap = 99;
+    info.tickets.forEach(function (t) {
+      const td = ticketDay(t);
+      if (!td || moves.indexOf(t.move) < 0) return;
+      const gap = Math.abs(Math.round((td - d) / DAY));
+      if (gap <= 3 && gap < bestGap) { best = t; bestGap = gap; }
+    });
+    return best;
+  }
+  function atApm(r) { return APM.test(r.data.TERMINAL || "") || APM.test(r.data["Return Location"] || ""); }
+  function fmtTime(iso) {
+    if (!iso) return "";
+    const p = iso.split("T"), d = p[0].split("-");
+    return (+d[1]) + "/" + (+d[2]) + "/" + d[0] + " " + (p[1] || "").slice(0, 5);
+  }
+  function eirButton(r, c) {
+    const info = eir[c] || { tickets: [], pending: 0 };
+    if (info.pending) {
+      return '<button class="btn btn-outline-secondary eir-btn" disabled><span class="spinner-border spinner-border-sm" '
+        + 'style="width:.6rem;height:.6rem;border-width:.12em"></span> Fetching</button>';
+    }
+    if (!atApm(r)) {
+      return '<button class="btn btn-outline-secondary eir-btn" disabled title="EIR lookup works for APM only so far">EIR</button>';
+    }
+    const have = info.tickets.map(function (t) { return t.move_label + " " + fmtTime(t.arrived_at); }).join("\n");
+    return '<button class="btn btn-outline-primary eir-btn" data-eir-fetch="' + esc(c) + '" title="'
+      + esc(have ? "Saved EIRs:\n" + have + "\n\nClick to look for more at APM" : "Fetch the EIR from APM") + '">Get EIR</button>';
+  }
+  function cell(r, h, ccol) {
+    const v = r.data[h];
+    if (h === ccol && cnum(v)) {
+      return '<td class="c-cell">' + esc(v) + eirButton(r, cnum(v)) + "</td>";
+    }
+    if (ccol && (OUT_COLS.indexOf(h) >= 0 || IN_COLS.indexOf(h) >= 0)) {
+      const t = ticketFor(cnum(r.data[ccol]), h, v);
+      if (t) {
+        return '<td class="eir-cell" data-eir-view="' + t.id + '" title="View EIR: ' + esc(t.move_label + " · ticket "
+          + t.ticket_no + " · " + fmtTime(t.arrived_at)) + '">' + esc(v) + '<span class="eir-tag">EIR</span></td>';
+      }
+    }
+    return "<td>" + esc(v) + "</td>";
+  }
+  function renderRows() {
+    const headers = sheet.headers, ccol = containerCol(headers);
+    document.querySelector("#brokerTable thead").innerHTML =
+      "<tr>" + headers.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>";
+    document.querySelector("#brokerTable tbody").innerHTML =
+      sheet.rows.map(function (r, i) {
+        return '<tr data-i="' + i + '">' + headers.map(function (h) { return cell(r, h, ccol); }).join("") + "</tr>";
+      }).join("");
+  }
+  async function loadEir() {
+    const ccol = containerCol(sheet.headers);
+    if (!ccol) { eir = {}; return; }
+    const cs = sheet.rows.map(function (r) { return cnum(r.data[ccol]); }).filter(Boolean);
+    try {
+      const d = await apiFetch("/eir/summary", { method: "POST", body: JSON.stringify({ containers: cs }) });
+      eir = d.containers || {};
+    } catch (e) { console.error("eir summary", e); }
+    // While lookups are waiting, refresh every 15 s so cells turn green as tickets arrive.
+    const waiting = Object.keys(eir).some(function (c) { return eir[c].pending; });
+    if (waiting && !eirPoll) eirPoll = setInterval(async function () { await loadEir(); renderRows(); }, 15000);
+    if (!waiting && eirPoll) { clearInterval(eirPoll); eirPoll = null; }
+  }
+  /** One lookup per gate date that has no EIR yet; with none missing, look around the latest date. */
+  async function fetchEir(btn) {
+    const tr = btn.closest("tr"), r = sheet.rows[+tr.dataset.i], c = btn.dataset.eirFetch;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const asks = [];
+    const outCol = OUT_COLS.find(function (h) { return parseDay(r.data[h]); });
+    const outD = outCol && parseDay(r.data[outCol]);
+    const inD = parseDay(r.data[IN_COLS[0]]);
+    if (outD && outD <= today && !ticketFor(c, outCol, r.data[outCol])) asks.push({ kind: "out", date: outD });
+    if (inD && inD <= today && !ticketFor(c, IN_COLS[0], r.data[IN_COLS[0]])) asks.push({ kind: "in", date: inD });
+    if (!asks.length) {
+      const d = [inD, outD].filter(function (x) { return x && x <= today; }).sort(function (a, b) { return b - a; })[0] || today;
+      asks.push({ kind: "around", date: d });
+    }
+    btn.disabled = true;
+    btn.textContent = "Asking…";
+    try {
+      for (const a of asks) {
+        await apiFetch("/eir/fetch", { method: "POST", body: JSON.stringify({ container: c, date: isoDay(a.date), kind: a.kind }) });
+      }
+      await loadEir();
+      renderRows();
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = "Get EIR";
+      alert("Could not ask for the EIR: " + e.message);
+    }
+  }
+  async function eirFile(id, kind) {
+    const res = await fetch(API_BASE + "/eir/tickets/" + id + "/file/" + kind, { headers: { Authorization: "Bearer " + getToken() } });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const cd = res.headers.get("Content-Disposition") || "";
+    return { url: URL.createObjectURL(await res.blob()), name: (cd.match(/filename="?([^";]+)"?/) || [])[1] || ("eir." + kind) };
+  }
+  async function viewEir(id) {
+    let t = null;
+    Object.keys(eir).forEach(function (c) { eir[c].tickets.forEach(function (x) { if (x.id === id) t = Object.assign({ container: c }, x); }); });
+    try {
+      const files = await Promise.all([eirFile(id, "png"), eirFile(id, "pdf")]);
+      document.getElementById("eirTitle").textContent = "EIR · " + (t ? t.container + " · " + t.move_label : "");
+      document.getElementById("eirMeta").textContent = t ? t.terminal + " · ticket " + t.ticket_no + " · arrived "
+        + fmtTime(t.arrived_at) + (t.departed_at ? " · departed " + fmtTime(t.departed_at) : "") : "";
+      document.getElementById("eirImg").src = files[0].url;
+      const a = document.getElementById("eirPdf");
+      a.href = files[1].url; a.download = files[1].name;
+      bootstrap.Modal.getOrCreateInstance(document.getElementById("eirModal")).show();
+    } catch (e) { alert("Could not open the EIR: " + e.message); }
+  }
+  document.querySelector("#brokerTable tbody").addEventListener("click", function (ev) {
+    const b = ev.target.closest("[data-eir-fetch]");
+    if (b) { ev.stopPropagation(); fetchEir(b); return; }
+    const v = ev.target.closest("[data-eir-view]");
+    if (v) viewEir(+v.dataset.eirView);
+  });
   function esc(v) {
     return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
       return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];
@@ -69,13 +243,10 @@ if (!initAuth()) throw new Error('not authed');
   async function loadRows(gid) {
     try {
       const data = await apiFetch("/dispatch/broker-sheets/" + gid + "/rows");
-      const headers = data.headers || [];
-      document.querySelector("#brokerTable thead").innerHTML =
-        "<tr>" + headers.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>";
-      document.querySelector("#brokerTable tbody").innerHTML =
-        (data.rows || []).map(function (r) {
-          return "<tr>" + headers.map(function (h) { return "<td>" + esc(r.data[h]) + "</td>"; }).join("") + "</tr>";
-        }).join("");
+      sheet = { headers: data.headers || [], rows: data.rows || [] };
+      renderRows();              // the sheet first; EIR marks follow a moment later
+      await loadEir();
+      renderRows();
     } catch (e) { console.error("broker rows", e); }
   }
   async function loadBroker() {
