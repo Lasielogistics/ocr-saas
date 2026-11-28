@@ -59,5 +59,11 @@ test('broker sheet EIR cells and button', async ({ page }) => {
   console.log('asked:', JSON.stringify(asked));
   expect(asked[0].container).toBe(c);
 
+  // Completed tab: same buttons and green gate dates.
+  await page.locator('#brokerTabs button', { hasText: 'Completed' }).click();
+  await expect(page.locator('#brokerTable tbody tr', { hasText: 'EGHU9711722' }).first().locator('td.eir-cell')).toHaveCount(3);
+  console.log('Completed: green cells', await page.locator('#brokerTable td.eir-cell').count(),
+    'buttons', await page.locator('#brokerTable .eir-btn').count());
+
   expect(errors).toEqual([]);
 });
