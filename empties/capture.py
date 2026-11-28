@@ -33,6 +33,8 @@ import psycopg2.extras
 import pymupdf
 from playwright.sync_api import sync_playwright
 
+import portals
+
 DB = os.getenv("DATABASE_URL", "postgresql://tms:tms_secret_password@tms-postgres:5432/tms_main")
 ROOT = Path(os.getenv("CAPTURE_DIR", "/captures"))
 TZ = ZoneInfo(os.getenv("TMS_TZ", "America/Los_Angeles"))
@@ -689,11 +691,29 @@ def pending_request(conn):
 
 def loop():
     log(f"tms-empties: every {EVERY_MIN} min between {HOURS[0]}:00 and {HOURS[1]}:59 {TZ}; captures in {ROOT}")
+    # Resume the schedule instead of running a pass on every restart (restarts while
+    # debugging were what got ITS to rate-limit us).
     last_slot = None
+    try:
+        conn = psycopg2.connect(DB)
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT max(last_seen_at) FROM empty_captures WHERE trigger = 'schedule'")
+            t = cur.fetchone()[0]
+        finally:
+            conn.close()
+        if t:
+            t = t.astimezone(TZ)
+            last_slot = (t.date(), (t.hour * 60 + t.minute) // EVERY_MIN)
+    except Exception:
+        log("couldn't read the last pass time; running one now")
     while True:
         try:
             conn = psycopg2.connect(DB)
             try:
+                tests = portals.pending_tests(conn)
+                if tests:
+                    portals.run_tests(conn, tests, UA, log)
                 req = pending_request(conn)
                 if req:
                     log(f"manual capture #{req}")

@@ -205,6 +205,7 @@ services:
       - APIGEE_CONSUMER_SECRET=${APIGEE_CONSUMER_SECRET}
       - MAERSK_HOST=${MAERSK_HOST}
       - APM_HOST=${APM_HOST}
+      - TERMINAL_LOGINS_KEY=${TERMINAL_LOGINS_KEY:-}
     extra_hosts:
       - "lemonade-server.ai:host-gateway"
     networks:
@@ -293,6 +294,7 @@ services:
       - DATABASE_URL=postgresql://tms:tms_secret_password@tms-postgres:5432/tms_main
       - CAPTURE_EVERY_MIN=60
       - CAPTURE_HOURS=4-22
+      - TERMINAL_LOGINS_KEY=${TERMINAL_LOGINS_KEY:-}
     volumes:
       - /data/projects/tms/empties:/app
       - /data/projects/tms/dispatch-docs/empty-receiving:/captures

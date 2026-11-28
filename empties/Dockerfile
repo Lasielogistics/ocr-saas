@@ -5,4 +5,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 font
  && playwright install --with-deps chromium \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+# Decrypts the passwords saved on the Terminal logins page (portals.py).
+RUN pip install --no-cache-dir cryptography==44.0.0
 CMD ["python", "capture.py", "--loop"]
