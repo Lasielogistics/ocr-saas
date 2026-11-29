@@ -13,6 +13,11 @@
     const m = decodeURIComponent(location.href).toUpperCase().match(CONTAINER);
     return m ? m[1] : null;
   }
+  function byBl() { return !!(ctx && ctx.pending && ctx.pending.by === "bl" && ctx.pending.bl); }
+  // The MBOL without its 4-letter line prefix, as the lines' search boxes want it.
+  function blNumber(bl) { const m = String(bl || "").match(/^[A-Z]{4}([A-Z0-9]{8,})$/); return m ? m[1] : bl; }
+  // What this page was searched for: the B/L number or the container.
+  function searchKey() { return byBl() ? blNumber(ctx.pending.bl) : containerHint(); }
 
   function note(text, kind) {
     let el = document.getElementById("__tms_tracker_note");
@@ -34,7 +39,8 @@
     if (sent.has(key)) return;
     sent.add(key);
     chrome.runtime.sendMessage({ type: "capture", carrier: ctx.line.scac, kind: kind, source_url: url,
-      page_url: location.href, container: containerHint(), body: body }, function (r) {
+      page_url: location.href, container: containerHint(), bl: ctx.pending ? ctx.pending.bl : null,
+      search_by: byBl() ? "bl" : "container", body: body }, function (r) {
       if (chrome.runtime.lastError || !r) { note("couldn't reach TMS", "warn"); return; }
       if (r.status === 401) { note("sign in to TMS again, then reload this page", "warn"); return; }
       if (!r.ok && !r.data) { note("TMS didn't accept it (" + (r.error || r.status) + ")", "warn"); return; }
@@ -42,7 +48,9 @@
       const c = (d.containers || [])[0];
       if (c && c.eta) {
         const eta = new Date(c.eta.replace("T", " ").slice(0, 16)).toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-        note(c.container + ": " + (c.vessel || "") + " " + (c.voyage || "") + " — ETA " + eta + " saved", "ok");
+        const n = (d.containers || []).length;
+        note((byBl() ? "B/L " + blNumber(ctx.pending.bl) + (n > 1 ? " (" + n + " boxes)" : "") + ", " : "") + c.container + ": "
+          + (c.vessel || "") + " " + (c.voyage || "") + " — ETA " + eta + " saved", "ok");
       } else if (d.error) {
         note("saved for later (" + d.error.split(";")[0] + ")", "info");
       } else {
@@ -57,8 +65,8 @@
       if (new RegExp(line.json_url).test(url)) send("json", url, body);
       return;
     }
-    // Line without a reader yet: keep JSON that names the container we came for.
-    const c = containerHint();
+    // Line without a reader yet: keep JSON that names the container / B/L we came for.
+    const c = searchKey();
     if (c && body.toUpperCase().indexOf(c) >= 0) send("json", url, body);
   }
 
@@ -73,7 +81,7 @@
     let tries = 0;
     const timer = setInterval(function () {
       tries += 1;
-      const c = containerHint();
+      const c = searchKey();
       const text = document.body ? document.body.innerText : "";
       if (c && text.toUpperCase().indexOf(c) >= 0 && text.length > 500) {
         clearInterval(timer);
@@ -87,8 +95,9 @@
 
   function fillForm() {
     // Sites that can't take the number in the address: fill in their form once per Track click.
-    const f = ctx.line.fill, p = ctx.pending;
-    if (!f || !p || !p.container || p.filled || !new RegExp(f.url).test(location.href)) return;
+    const p = ctx.pending, f = p && (p.by === "bl" ? ctx.line.fill_bl : ctx.line.fill);
+    const value = p && (p.by === "bl" ? blNumber(p.bl) : p.container);
+    if (!f || !value || p.filled || !new RegExp(f.url).test(location.href)) return;
     let tries = 0;
     const timer = setInterval(function () {
       tries += 1;
@@ -98,9 +107,9 @@
       chrome.runtime.sendMessage({ type: "filled" });
       if (f.check) { const c = document.querySelector(f.check); if (c && !c.checked) c.click(); }
       input.focus();
-      input.value = p.container;
+      input.value = value;
       ["input", "change", "keyup"].forEach(function (t) { input.dispatchEvent(new Event(t, { bubbles: true })); });
-      note("looking up " + p.container + "…", "info");
+      note("looking up " + (p.by === "bl" ? "B/L " : "") + value + "…", "info");
       const btn = f.submit && document.querySelector(f.submit);
       if (btn) setTimeout(function () { btn.click(); }, 400);
     }, 300);
@@ -111,7 +120,7 @@
     if (!ctx.line) return;
     if (!ctx.signedIn) { note("open TMS once so the tracker can send to it", "warn"); return; }
     queued.splice(0).forEach(function (m) { handleResponse(m.url, m.body); });
-    if (ctx.line.fill) {
+    if (ctx.line.fill || ctx.line.fill_bl) {
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fillForm);
       else fillForm();
     }

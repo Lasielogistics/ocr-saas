@@ -28,10 +28,10 @@ test('broker sheet track links', async ({ page, context }) => {
   expect(links).toBeGreaterThan(n * 0.8);
 
   // ONE container: opens with the container filled in.
-  const one = page.locator('#brokerTable tbody tr', { hasText: 'ONEU0234026' }).first().locator('a.trk');
+  const one = page.locator('#brokerTable tbody tr', { hasText: 'ONEU0234026' }).first().locator('a.trk:not(.trk-bl)');
   await expect(one).toHaveText('ONE');
   expect(await one.getAttribute('href')).toContain('trakNoParam=ONEU0234026');
-  const evg = page.locator('#brokerTable tbody tr', { hasText: 'EITU9205263' }).first().locator('a.trk');
+  const evg = page.locator('#brokerTable tbody tr', { hasText: 'EITU9205263' }).first().locator('a.trk:not(.trk-bl)');
   await expect(evg).toHaveText('Evergreen');
   await page.locator('#brokerTable tbody tr', { hasText: 'ONEU0234026' }).first().locator('td.c-cell').screenshot({ path: 'broker-track-cell.png' });
 
@@ -50,7 +50,8 @@ test('broker sheet track links', async ({ page, context }) => {
 
   // The row drawer has a "Track at …" button too.
   await page.locator('#brokerTable tbody tr', { hasText: 'ONEU0234026' }).first().locator('td').nth(2).click();
-  await expect(page.locator('#rowDrawer a.trk')).toHaveText(/Track at ONE/);
+  await expect(page.locator('#rowDrawer a.trk[data-by="container"]')).toHaveText(/Track container at ONE/);
+  await expect(page.locator('#rowDrawer a.trk[data-by="bl"]')).toHaveText(/Track B\/L at ONE/);
   console.log('opened', opened.map(u => u.slice(0, 80)).join(' | '));
   expect(errors).toEqual([]);
 });

@@ -6,7 +6,8 @@ still gets its captures stored raw, so a reader can be written later from real d
 over them (see reparse in tracking.py).
 
 Event times from the lines are local to the port they happen at and carry no zone; they are kept
-as naive datetimes.
+as naive datetimes. A reader sets "bl" (the master B/L, as on the Broker Sheet) when the response
+says which shipment it is; otherwise tracking.py uses the B/L that was searched, if any.
 """
 from __future__ import annotations
 
@@ -168,8 +169,10 @@ def parse_one(body: str, kind: str) -> list[dict]:
         at_pod = bool(pod.get("locationName")) and place.get("locationName") == pod.get("locationName")
         unloaded = at_pod and re.search(r"unload", str(latest.get("eventName") or ""), re.I)
         voyage = vv.get("inboundConsortiumVoyage") or "".join(x for x in (vv.get("voyageNo"), vv.get("directionCode")) if x)
+        booking = str(c.get("bookingNo") or "").strip().upper()
         rows.append({
             "container": num,
+            "bl": "ONEY" + booking if booking else None,   # the sheet's MBOL is ONEY + booking no.
             "carrier": "ONEY",
             "status": latest.get("eventName"),
             "vessel": vv.get("vesselName"),

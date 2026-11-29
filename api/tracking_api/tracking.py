@@ -31,7 +31,8 @@ MAX_BODY = 3_000_000
 # hosts: where the extension listens (must also be in the extension's manifest host_permissions).
 # json_url: regex of the data request to forward; None = learning mode (any JSON naming the box).
 # page: send the page once it shows the container (True/"text" = visible text, "html" = the HTML).
-# fill: for sites that can't take the number in the address, the form to fill (extension >= 1.1).
+# fill / fill_bl: for sites that can't take the number in the address, the form to fill for a
+# container / B/L search (extension >= 1.1 / 1.2).
 LINES = {
     "MAEU": {"name": "Maersk", "hosts": ["www.maersk.com"],
              "json_url": r"^https://api\.maersk\.com/synergy/tracking/[A-Za-z0-9]+", "page": False},
@@ -42,7 +43,9 @@ LINES = {
     # user's). Results are built into the page, so the page's HTML is what gets sent.
     "EGLV": {"name": "Evergreen", "hosts": ["ct.shipmentlink.com", "www.shipmentlink.com"], "json_url": None, "page": "html",
              "fill": {"url": r"/servlet/TDB1_CargoTracking\.do", "check": "#nav-quick #s_cntr", "input": "#nav-quick #NO",
-                      "submit": "#nav-quick input[type=button][value=Submit]"}},
+                      "submit": "#nav-quick input[type=button][value=Submit]"},
+             "fill_bl": {"url": r"/servlet/TDB1_CargoTracking\.do", "check": "#nav-quick #s_bl", "input": "#nav-quick #NO",
+                         "submit": "#nav-quick input[type=button][value=Submit]"}},
     "MSCU": {"name": "MSC", "hosts": ["www.msc.com"], "json_url": None, "page": True},
     "HDMU": {"name": "HMM", "hosts": ["www.hmm21.com"], "json_url": None, "page": True},
     "HLCU": {"name": "Hapag-Lloyd", "hosts": ["www.hapag-lloyd.com"], "json_url": None, "page": True},
@@ -61,7 +64,7 @@ def rules(user: dict = Depends(get_user)):
     """What the extension forwards on each line's site (TMS-side so it changes without a reinstall)."""
     return {"version": 1, "lines": [
         {"scac": k, "name": v["name"], "hosts": v["hosts"], "json_url": v["json_url"], "page": v["page"],
-         "fill": v.get("fill"), "reader": k in PARSERS} for k, v in LINES.items()]}
+         "fill": v.get("fill"), "fill_bl": v.get("fill_bl"), "reader": k in PARSERS} for k, v in LINES.items()]}
 
 
 class CaptureIn(BaseModel):
@@ -69,27 +72,40 @@ class CaptureIn(BaseModel):
     kind: str                       # 'json' | 'page'
     body: str
     container: Optional[str] = None
+    bl: Optional[str] = None        # MBOL of the Broker Sheet row the page was opened for (tracker >= 1.2)
+    search_by: Optional[str] = None # 'container' | 'bl'
     source_url: Optional[str] = None
     page_url: Optional[str] = None
+
+
+def norm_bl(v) -> str:
+    return re.sub(r"[^A-Z0-9]", "", str(v or "").upper())
+
+
+def bl_number(bl: str) -> str:
+    """The part the lines' search boxes want: the MBOL without its 4-letter line prefix."""
+    m = re.match(r"^[A-Z]{4}([A-Z0-9]{8,})$", bl)
+    return m.group(1) if m else bl
 
 
 def _store_rows(cur, tenant_id, capture_id: int, rows: list[dict]):
     for r in rows:
         vals = [r.get(c) for c in ROW_COLS]
         cur.execute(f"""
-            INSERT INTO container_tracking (tenant_id, container, {", ".join(ROW_COLS)}, checked_at, capture_id)
-            VALUES (%s, %s, {", ".join(["%s"] * len(ROW_COLS))}, now(), %s)
-            ON CONFLICT (tenant_id, container) DO UPDATE SET
+            INSERT INTO container_tracking (tenant_id, container, bl, {", ".join(ROW_COLS)}, checked_at, capture_id)
+            VALUES (%s, %s, %s, {", ".join(["%s"] * len(ROW_COLS))}, now(), %s)
+            ON CONFLICT (tenant_id, container, bl) DO UPDATE SET
                 {", ".join(f"{c} = EXCLUDED.{c}" for c in ROW_COLS)},
                 eta_seen_previous = CASE WHEN container_tracking.eta IS NOT NULL
                                           AND container_tracking.eta IS DISTINCT FROM EXCLUDED.eta
                                          THEN container_tracking.eta ELSE container_tracking.eta_seen_previous END,
                 checked_at = now(), capture_id = EXCLUDED.capture_id
             WHERE container_tracking.capture_id IS NULL OR EXCLUDED.capture_id >= container_tracking.capture_id""",
-                    [tenant_id, r["container"], *vals, capture_id])
+                    [tenant_id, r["container"], r.get("bl") or "", *vals, capture_id])
 
 
-def _parse(cur, tenant_id, capture_id: int, carrier: str, kind: str, body: str) -> tuple[list[dict], Optional[str]]:
+def _parse(cur, tenant_id, capture_id: int, carrier: str, kind: str, body: str,
+           bl: Optional[str] = None, search_by: Optional[str] = None, urls: str = "") -> tuple[list[dict], Optional[str]]:
     parser = PARSERS.get(carrier)
     if not parser:
         err = f"no reader yet for {LINES.get(carrier, {}).get('name', carrier)}; capture kept for later"
@@ -101,6 +117,15 @@ def _parse(cur, tenant_id, capture_id: int, carrier: str, kind: str, body: str) 
         err = f"{type(e).__name__}: {str(e)[:300]}"
         cur.execute("UPDATE carrier_captures SET parsed_ok = false, parse_error = %s WHERE id = %s", (err, capture_id))
         return [], err
+    # Which shipment: the line's own answer (reader sets "bl"), else the B/L that was searched, but
+    # only if this response is really about it (its number is in the response or the address).
+    searched = ""
+    if bl and search_by == "bl":
+        n = bl_number(bl)
+        if n in body.upper() or n in urls.upper():
+            searched = bl
+    for r in rows:
+        r["bl"] = norm_bl(r.get("bl")) or searched
     _store_rows(cur, tenant_id, capture_id, rows)
     cur.execute("UPDATE carrier_captures SET parsed_ok = true, parse_error = NULL WHERE id = %s", (capture_id,))
     return rows, None
@@ -122,52 +147,63 @@ def capture(body: CaptureIn, user: dict = Depends(get_user)):
     cn = re.sub(r"\s+", "", body.container or "").upper() or None
     if cn and not CONTAINER_RE.match(cn):
         cn = None
+    bl = norm_bl(body.bl)[:40] or None
+    search_by = body.search_by if body.search_by in ("container", "bl") else ("container" if cn else None)
+    urls = (body.source_url or "") + " " + (body.page_url or "")
     conn = get_db()
     try:
         cur = conn.cursor()
-        cur.execute("""INSERT INTO carrier_captures (tenant_id, carrier, container, kind, source_url, page_url, body, captured_by)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
-                    (user["tenant_id"], carrier, cn, body.kind, (body.source_url or "")[:2000] or None,
+        cur.execute("""INSERT INTO carrier_captures (tenant_id, carrier, container, bl, search_by, kind, source_url, page_url, body, captured_by)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                    (user["tenant_id"], carrier, cn, bl, search_by, body.kind, (body.source_url or "")[:2000] or None,
                      (body.page_url or "")[:2000] or None, body.body, user["sub"]))
         capture_id = cur.fetchone()[0]
-        rows, err = _parse(cur, user["tenant_id"], capture_id, carrier, body.kind, body.body)
+        rows, err = _parse(cur, user["tenant_id"], capture_id, carrier, body.kind, body.body, bl, search_by, urls)
         conn.commit()
-        if err and cn and carrier in PARSERS:
+        if rows and cn:          # the box asked about first in the extension's note
+            rows.sort(key=lambda r: (r["container"] != cn, r.get("bl") != (bl or "")))
+        if err and (cn or bl) and carrier in PARSERS:
             # A page sends several responses; one the reader doesn't use (kept raw) shouldn't make
             # the extension's note say "saved for later" over the ETA it just showed. Answer with
-            # what TMS holds for the container instead.
-            cur.execute(f"SELECT {', '.join(ROW_COLS)} FROM container_tracking WHERE tenant_id = %s AND container = %s",
-                        (user["tenant_id"], cn))
+            # what TMS holds for that container / B/L instead.
+            cur.execute(f"""SELECT container, bl, {', '.join(ROW_COLS)} FROM container_tracking
+                            WHERE tenant_id = %s AND (container = %s OR bl = %s)
+                            ORDER BY container = %s DESC, bl = %s DESC, checked_at DESC LIMIT 1""",
+                        (user["tenant_id"], cn, bl or "-", cn, bl or "-"))
             held = cur.fetchone()
             if held:
-                rows = [dict(zip(ROW_COLS, held), container=cn)]
+                rows = [dict(zip(("container", "bl") + ROW_COLS, held))]
         return {"ok": err is None, "capture_id": capture_id, "error": err, "containers": [_out(r) for r in rows]}
     finally:
         conn.close()
 
 
 class SummaryIn(BaseModel):
-    containers: list[str]
+    containers: list[str] = []
+    bls: list[str] = []
 
 
 @router.post("/tracking/summary")
 def summary(body: SummaryIn, user: dict = Depends(get_user)):
-    """Latest tracking per container (Broker Sheet)."""
-    cs = sorted({re.sub(r"\s+", "", c or "").upper() for c in body.containers[:2000]} - {""})
-    if not cs:
-        return {"containers": {}}
+    """Tracking results for the Broker Sheet's containers and MBOLs: every (container, B/L) result
+    that involves one of them. The page matches them to rows (same box + same B/L first)."""
+    cs = sorted({re.sub(r"\s+", "", c or "").upper() for c in body.containers[:3000]} - {""})
+    bls = sorted({norm_bl(b) for b in body.bls[:3000]} - {""})
+    if not cs and not bls:
+        return {"rows": []}
     conn = get_db()
     try:
         cur = conn.cursor()
-        cols = ROW_COLS + ("eta_seen_previous", "checked_at")
-        cur.execute(f"SELECT container, {', '.join(cols)} FROM container_tracking WHERE tenant_id = %s AND container = ANY(%s)",
-                    (user["tenant_id"], cs))
-        out = {}
+        cols = ("container", "bl") + ROW_COLS + ("eta_seen_previous", "checked_at")
+        cur.execute(f"""SELECT {', '.join(cols)} FROM container_tracking
+                        WHERE tenant_id = %s AND (container = ANY(%s) OR (bl <> '' AND bl = ANY(%s)))""",
+                    (user["tenant_id"], cs, bls))
+        out = []
         for r in cur.fetchall():
-            d = _out(dict(zip(cols, r[1:])))
+            d = _out(dict(zip(cols, r)))
             d["line_name"] = LINES.get(d["carrier"], {}).get("name", d["carrier"])
-            out[r[0]] = d
-        return {"containers": out}
+            out.append(d)
+        return {"rows": out}
     finally:
         conn.close()
 
@@ -186,12 +222,13 @@ def reparse(body: ReparseIn, user: dict = Depends(get_user)):
     conn = get_db()
     try:
         cur = conn.cursor()
-        cur.execute(f"""SELECT id, kind, body FROM carrier_captures WHERE tenant_id = %s AND carrier = %s
+        cur.execute(f"""SELECT id, kind, body, bl, search_by, coalesce(source_url, '') || ' ' || coalesce(page_url, '')
+                        FROM carrier_captures WHERE tenant_id = %s AND carrier = %s
                         {"AND parsed_ok IS NOT TRUE" if body.only_failed else ""} ORDER BY id""",
                     (user["tenant_id"], carrier))
         done = failed = 0
-        for cid, kind, b in cur.fetchall():
-            _, err = _parse(cur, user["tenant_id"], cid, carrier, kind, b)
+        for cid, kind, b, bl, search_by, urls in cur.fetchall():
+            _, err = _parse(cur, user["tenant_id"], cid, carrier, kind, b, bl, search_by, urls)
             failed += bool(err)
             done += not err
         conn.commit()

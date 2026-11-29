@@ -32,8 +32,8 @@ test('tracker extension sends Maersk ETA to TMS', async () => {
   expect(await page.evaluate(() => document.documentElement.dataset.tmsTracker)).toBeTruthy();   // extension present
 
   const row = page.locator('#brokerTable tbody tr', { hasText: 'MRSU2046178' }).first();
-  await expect(row.locator('a.trk')).toHaveText('Maersk');
-  const [carrier] = await Promise.all([ctx.waitForEvent('page'), row.locator('a.trk').click()]);
+  await expect(row.locator('a.trk:not(.trk-bl)')).toHaveText('Maersk');
+  const [carrier] = await Promise.all([ctx.waitForEvent('page'), row.locator('a.trk:not(.trk-bl)').click()]);
   await carrier.waitForLoadState();
   const note = carrier.locator('#__tms_tracker_note');
   await expect(note).toContainText('saved', { timeout: 20000 });

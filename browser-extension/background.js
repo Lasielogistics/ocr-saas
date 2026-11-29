@@ -29,7 +29,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, reply) {
       }
       reply({ ok: true });
     } else if (msg.type === "track") {
-      await chrome.storage.local.set({ pending: { container: msg.container, scac: msg.scac, at: Date.now() } });
+      await chrome.storage.local.set({ pending: { container: msg.container || null, bl: msg.bl || null,
+        by: msg.by === "bl" ? "bl" : "container", scac: msg.scac, at: Date.now() } });
       reply({ ok: true });
     } else if (msg.type === "filled") {
       const s = await get(["pending"]);
@@ -50,7 +51,7 @@ chrome.runtime.onMessage.addListener(function (msg, sender, reply) {
           method: "POST",
           headers: { Authorization: "Bearer " + s.token, "Content-Type": "application/json" },
           body: JSON.stringify({ carrier: msg.carrier, kind: msg.kind, body: msg.body, container: msg.container,
-                                 source_url: msg.source_url, page_url: msg.page_url }),
+                                 bl: msg.bl, search_by: msg.search_by, source_url: msg.source_url, page_url: msg.page_url }),
         });
         const data = await r.json().catch(function () { return null; });
         reply({ ok: r.ok, status: r.status, data: r.ok ? data : null, error: data && data.detail });

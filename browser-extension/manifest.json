@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TMS Tracker",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Sends container tracking (vessel, voyage, ETA) from the steamship lines' pages you open from TMS back to TMS.",
   "background": { "service_worker": "background.js" },
   "permissions": ["storage"],
