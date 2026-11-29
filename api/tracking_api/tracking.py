@@ -52,7 +52,13 @@ LINES = {
     "COSU": {"name": "COSCO", "hosts": ["elines.coscoshipping.com"], "json_url": None, "page": True},
     "ZIMU": {"name": "ZIM", "hosts": ["www.zim.com"], "json_url": None, "page": True},
     # Results come as a page (tracking_data_list.xhtml); send its HTML so the reader can use the tables.
-    "WHLC": {"name": "Wan Hai", "hosts": ["www.wanhai.com"], "json_url": None, "page": "html"},
+    # The query form (id cargoTrackV2Bean) posts to a new tab; the tracker (>= 1.3) keeps it in the same
+    # tab, since Chrome blocks tabs opened by script. Dropdown defaults to "Book No. / BL no.".
+    "WHLC": {"name": "Wan Hai", "hosts": ["www.wanhai.com"], "json_url": None, "page": "html",
+             "fill": {"url": r"/cargo_track_v2/tracking_query\.xhtml", "form": "#cargoTrackV2Bean", "input": "#q_ref_no1",
+                      "select": "#cargoTrackV2Bean select", "select_text": "container", "submit_text": "Query", "same_tab": True},
+             "fill_bl": {"url": r"/cargo_track_v2/tracking_query\.xhtml", "form": "#cargoTrackV2Bean", "input": "#q_ref_no1",
+                         "select": "#cargoTrackV2Bean select", "select_text": "B/?L", "submit_text": "Query", "same_tab": True}},
     "CMDU": {"name": "CMA CGM", "hosts": ["www.cma-cgm.com"], "json_url": None, "page": True},
 }
 

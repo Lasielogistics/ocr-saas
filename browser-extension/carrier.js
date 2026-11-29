@@ -95,6 +95,9 @@
 
   function fillForm() {
     // Sites that can't take the number in the address: fill in their form once per Track click.
+    // Rule fields: url, input, and optionally form, check (radio to click), select + select_text
+    // (pick the option whose text matches), submit (selector) or submit_text (button label),
+    // same_tab (open a target=_blank form's results here; Chrome blocks script-opened tabs).
     const p = ctx.pending, f = p && (p.by === "bl" ? ctx.line.fill_bl : ctx.line.fill);
     const value = p && (p.by === "bl" ? blNumber(p.bl) : p.container);
     if (!f || !value || p.filled || !new RegExp(f.url).test(location.href)) return;
@@ -105,13 +108,26 @@
       if (!input) { if (tries > 20) clearInterval(timer); return; }
       clearInterval(timer);
       chrome.runtime.sendMessage({ type: "filled" });
+      const form = (f.form && document.querySelector(f.form)) || input.form;
       if (f.check) { const c = document.querySelector(f.check); if (c && !c.checked) c.click(); }
+      if (f.select) {
+        const sel = document.querySelector(f.select);
+        const opt = sel && Array.prototype.find.call(sel.options, function (o) { return new RegExp(f.select_text, "i").test(o.text); });
+        if (opt && sel.value !== opt.value) { sel.value = opt.value; sel.dispatchEvent(new Event("change", { bubbles: true })); }
+      }
       input.focus();
       input.value = value;
       ["input", "change", "keyup"].forEach(function (t) { input.dispatchEvent(new Event(t, { bubbles: true })); });
       note("looking up " + (p.by === "bl" ? "B/L " : "") + value + "…", "info");
-      const btn = f.submit && document.querySelector(f.submit);
+      let btn = f.submit ? document.querySelector(f.submit) : null;
+      if (!btn && f.submit_text) {
+        const want = String(f.submit_text).trim().toLowerCase();
+        btn = Array.prototype.find.call((form || document).querySelectorAll("button, input[type=button], input[type=submit], a"),
+          function (b) { return String(b.value || b.textContent || "").trim().toLowerCase() === want; }) || null;
+      }
+      if (f.same_tab && form) form.target = "_self";
       if (btn) setTimeout(function () { btn.click(); }, 400);
+      else note("filled in " + value + ", press the search button", "info");
     }, 300);
   }
 
