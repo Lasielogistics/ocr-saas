@@ -507,7 +507,8 @@ if (!initAuth()) throw new Error('not authed');
     HLCU: { name: "Hapag-Lloyd", url: "https://www.hapag-lloyd.com/solutions/tracking/" },
     COSU: { name: "COSCO", url: "https://elines.coscoshipping.com/ebusiness/cargoTracking?trackingType=CONTAINER&number={c}" },
     ZIMU: { name: "ZIM", url: "https://www.zim.com/tools/track-a-shipment?consnumber={c}" },
-    WHLC: { name: "Wan Hai", url: "https://www.wanhai.com/views/cargoTrack/CargoTrack.xhtml" },
+    // Wan Hai (Incapsula-protected): results live at tracking_data_list.xhtml?file_num=… (their own ids), so link the form.
+    WHLC: { name: "Wan Hai", url: "https://www.wanhai.com/views/cargo_track_v2/tracking_query.xhtml" },
     CMDU: { name: "CMA CGM", url: "https://www.cma-cgm.com/ebusiness/tracking/search?SearchBy=Container&Reference={c}" },
   };
   // Broker sheet SSL codes -> SCAC; the MBOL's first four letters are the fallback (MEDU = MSC).

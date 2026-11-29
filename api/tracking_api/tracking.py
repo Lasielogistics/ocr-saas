@@ -51,7 +51,8 @@ LINES = {
     "HLCU": {"name": "Hapag-Lloyd", "hosts": ["www.hapag-lloyd.com"], "json_url": None, "page": True},
     "COSU": {"name": "COSCO", "hosts": ["elines.coscoshipping.com"], "json_url": None, "page": True},
     "ZIMU": {"name": "ZIM", "hosts": ["www.zim.com"], "json_url": None, "page": True},
-    "WHLC": {"name": "Wan Hai", "hosts": ["www.wanhai.com"], "json_url": None, "page": True},
+    # Results come as a page (tracking_data_list.xhtml); send its HTML so the reader can use the tables.
+    "WHLC": {"name": "Wan Hai", "hosts": ["www.wanhai.com"], "json_url": None, "page": "html"},
     "CMDU": {"name": "CMA CGM", "hosts": ["www.cma-cgm.com"], "json_url": None, "page": True},
 }
 
