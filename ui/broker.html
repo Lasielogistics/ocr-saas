@@ -338,8 +338,9 @@ if (!initAuth()) throw new Error('not authed');
       return '<button class="btn btn-outline-secondary eir-btn" disabled title="EIR lookup works for APM only so far">EIR</button>';
     }
     const have = info.tickets.map(function (t) { return t.move_label + " " + fmtTime(t.arrived_at); }).join("\n");
+    const watch = info.watching ? "\n\nStill out: TMS checks APM every night until it's returned." : "";
     return '<button class="btn btn-outline-primary eir-btn" data-i="' + i + '" data-eir-fetch="' + esc(c) + '" title="'
-      + esc(have ? "Saved EIRs:\n" + have + "\n\nClick to look for more at APM" : "Fetch the EIR from APM") + '">Get EIR</button>';
+      + esc((have ? "Saved EIRs:\n" + have + "\n\nClick to look for more at APM" : "Fetch the EIR from APM") + watch) + '">Get EIR</button>';
   }
 
   // ── Value formatting ──────────────────────────────────────────────────────

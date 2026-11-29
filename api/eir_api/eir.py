@@ -110,7 +110,9 @@ class SummaryIn(BaseModel):
 def summary(body: SummaryIn, user: dict = Depends(get_user)):
     """EIRs and waiting lookups for many containers at once (Broker Sheet page)."""
     cs = sorted({re.sub(r"\s+", "", c or "").upper() for c in body.containers[:2000]} - {""})
-    out = {c: {"tickets": [], "pending": 0} for c in cs}
+    # pending = lookups someone is waiting on; watching = the nightly "anything at APM today?" check
+    # for containers still out, which is background work and shouldn't show as fetching.
+    out = {c: {"tickets": [], "pending": 0, "watching": 0} for c in cs}
     if not cs:
         return {"containers": out}
     conn = get_db()
@@ -124,10 +126,12 @@ def summary(body: SummaryIn, user: dict = Depends(get_user)):
                 "id": r[0], "move": r[2], "move_label": MOVE_LABEL.get(r[2], r[3] or ""), "ticket_no": r[4],
                 "arrived_at": r[5].isoformat() if r[5] else None, "departed_at": r[6].isoformat() if r[6] else None,
                 "terminal": r[7]})
-        cur.execute("""SELECT container, count(*) FROM eir_requests WHERE tenant_id = %s AND container = ANY(%s)
+        cur.execute("""SELECT container, count(*) FILTER (WHERE source <> 'sweep'), count(*) FILTER (WHERE source = 'sweep')
+                         FROM eir_requests WHERE tenant_id = %s AND container = ANY(%s)
                          AND status = 'pending' GROUP BY 1""", (user["tenant_id"], cs))
-        for c, n in cur.fetchall():
+        for c, n, w in cur.fetchall():
             out[c]["pending"] = n
+            out[c]["watching"] = w
         return {"containers": out}
     finally:
         conn.close()

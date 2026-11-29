@@ -523,8 +523,10 @@ def work_queue(conn):
                 elif err and attempts < 4:
                     cur.execute("""UPDATE eir_requests SET attempts = attempts + 1, last_error = %s,
                                    next_try_at = now() + interval '1 hour' WHERE id = %s""", (err, rid))
-                elif d >= today() - dt.timedelta(days=1) and attempts < 4:
+                elif d >= today() - dt.timedelta(days=1) and attempts < 4 and source != "sweep":
                     # Recent: the ticket may not be posted yet, or a second move may land in the window.
+                    # Not for the nightly sweep: it runs after the day's moves, and the next night's
+                    # search (±3 days) covers anything posted late, so one search per night is enough.
                     cur.execute("""UPDATE eir_requests SET attempts = attempts + 1, last_error = %s,
                                    next_try_at = now() + interval '3 hours' WHERE id = %s""",
                                 ("nothing found yet; trying again later", rid))
