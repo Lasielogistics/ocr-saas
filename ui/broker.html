@@ -354,8 +354,8 @@
           from the steamship line's page back to TMS, and they show here next to the sheet's ETA. It only works on lines' pages you open yourself.</p>
         <div class="alert alert-success py-2 small d-none" id="trackerOk"></div>
         <ol class="steps small">
-          <li><a class="btn btn-sm btn-accent mb-1" href="tms-tracker.zip" download id="trackerZip">Download tms-tracker.zip</a><br>
-            Unzip it into a folder you'll keep, e.g. <code>Documents\tms-tracker</code>. Chrome runs it from there, so don't delete it.</li>
+          <li><a class="btn btn-sm btn-accent mb-1" href="#" download id="trackerZip">Download</a><br>
+            Unzip it into a folder you'll keep, e.g. <code>Documents\tms-tracker</code> (no version number in the folder name, so updates can go over it). Chrome runs it from there, so don't delete it.</li>
           <li>Open a new tab and go to <code>chrome://extensions</code>
             <button class="btn btn-sm btn-outline-secondary py-0 px-2 ms-1" type="button" id="trackerCopy">Copy</button><br>
             <span class="t-muted">Chrome doesn't let websites link there, so paste it in the address bar.</span></li>
@@ -564,7 +564,7 @@ if (!initAuth()) throw new Error('not authed');
     } catch (e) { console.error("tracking summary", e); }
   }
   // ── Install button for the TMS Tracker extension (its tms.js marks <html data-tms-tracker="version">) ──
-  const TRACKER_VERSION = "1.1.0";          // keep in step with browser-extension/manifest.json
+  const TRACKER_VERSION = "1.1.0";          // set by scripts/build-tracker.py from browser-extension/manifest.json
   const TRACKER_FILLS = ["EGLV"];            // lines whose search form the tracker fills in (rules "fill", tracker >= 1.1)
   function newer(a, b) {
     const x = a.split(".").map(Number), y = b.split(".").map(Number);
@@ -587,6 +587,9 @@ if (!initAuth()) throw new Error('not authed');
       ? "Click the <b>reload arrow</b> on the TMS Tracker card."
       : "Click <b>Load unpacked</b> and pick the unzipped folder (the one with <code>manifest.json</code> in it).";
   }
+  const trackerZip = document.getElementById("trackerZip");
+  trackerZip.href = "tms-tracker-" + TRACKER_VERSION + ".zip";
+  trackerZip.textContent = "Download tms-tracker-" + TRACKER_VERSION + ".zip";
   trackerState();
   new MutationObserver(trackerState).observe(document.documentElement, { attributes: true, attributeFilter: ["data-tms-tracker"] });
   document.getElementById("trackerBtn").addEventListener("click", function () {

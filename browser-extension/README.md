@@ -10,8 +10,9 @@ It never opens pages or contacts the lines by itself: it only forwards what your
 already loaded, and only on the lines' sites listed in manifest.json.
 
 ## Install (Chrome)
-1. Download https://tms.lasielogistics.com/tms-tracker.zip and unzip it to a folder you'll keep
-   (e.g. Documents\tms-tracker). Chrome loads it from there, so don't delete the folder.
+1. On the Broker Sheet click **Install tracker** and download tms-tracker-<version>.zip, then unzip it
+   to a folder you'll keep (e.g. Documents\tms-tracker, without the version so updates can go over
+   it). Chrome loads it from there, so don't delete the folder.
 2. Open `chrome://extensions`, turn on **Developer mode** (top right).
 3. Click **Load unpacked** and pick the unzipped folder (the one containing manifest.json).
 4. Open or reload TMS once while signed in, so the extension picks up your sign-in.
@@ -26,3 +27,8 @@ extension's card in `chrome://extensions`.
   then POST /api/tracking/reparse reads the old captures too. What gets captured per line comes from
   GET /api/tracking/rules, so it changes without reinstalling. Adding a new site does need a new
   version of the extension (its address must be in manifest.json).
+
+## Releasing a new version
+Bump "version" in manifest.json, then run `python3 scripts/build-tracker.py`. It writes
+ui/tms-tracker-<version>.zip, removes the old zip and updates TRACKER_VERSION in ui/broker.html,
+so people on an older version see "Update tracker".

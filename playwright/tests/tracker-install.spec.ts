@@ -17,6 +17,8 @@ test('install button when the tracker is missing', async ({ page }) => {
   await expect(modal).toBeVisible();
   await expect(modal.locator('#trackerOk')).toBeHidden();
   const href = await modal.locator('#trackerZip').getAttribute('href');
+  expect(href).toMatch(/^tms-tracker-\d+\.\d+\.\d+\.zip$/);
+  await expect(modal.locator('#trackerZip')).toHaveText('Download ' + href);
   const res = await page.request.get('http://192.168.50.100/' + href);
   expect(res.status()).toBe(200);
   expect((await res.body()).subarray(0, 2).toString()).toBe('PK');
