@@ -495,7 +495,7 @@ if (!initAuth()) throw new Error('not authed');
   // the others are best guesses or plain search pages, so the number is also copied to paste.
   // Search by B/L (the MBOL column): blUrl gets {b} = the MBOL without its 4-letter line prefix (what
   // the lines' boxes want; blFull = they want the whole MBOL). Without blUrl the container page is used.
-  // ONE's B/L code (trakNoTpCdParam=B) is a best guess until tried.
+  // ONE's B/L code (trakNoTpCdParam=B, last 12 characters of the MBOL) confirmed on the real site 2026-11-28.
   const LINES = {
     MAEU: { name: "Maersk", url: "https://www.maersk.com/tracking/{c}", fill: true, blUrl: "https://www.maersk.com/tracking/{b}", blFill: true },
     ONEY: { name: "ONE", url: "https://ecomm.one-line.com/one-ecom/manage-shipment/cargo-tracking?trakNoParam={c}&trakNoTpCdParam=C", fill: true,
