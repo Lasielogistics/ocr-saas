@@ -823,12 +823,17 @@
     .pipe-tile, .pdf-header, .zone-legend, #backfill-status { background:var(--card) !important; }
     .btn-fail { background:var(--card); }
     [data-bs-theme="dark"] .modal-content { background:var(--card); }
-    /* Dark: chips and row buttons tinted from their own colour instead of light pastel fills */
-    [data-bs-theme="dark"] .action-btn.btn-info, [data-bs-theme="dark"] .action-btn.btn-primary,
-    [data-bs-theme="dark"] .badge-status, [data-bs-theme="dark"] .field-badge, [data-bs-theme="dark"] .field-count-badge,
-    [data-bs-theme="dark"] .confidence-badge, [data-bs-theme="dark"] .engine-chip {
-      background:color-mix(in srgb, currentColor 18%, transparent) !important; }
-    [data-bs-theme="dark"] .action-btn.btn-info:hover, [data-bs-theme="dark"] .action-btn.btn-primary:hover { background:var(--accent) !important; color:#fff; }
+    /* Chips and row buttons use the theme's chip tones (tms-theme.css --c-*): same pastels in light,
+       bright text on a stronger tint in dark. */
+    .badge-processing, .badge-pending, .field-badge.ocr-field, .action-btn.btn-info, .action-btn.btn-primary
+      { background:var(--c-blue-bg); color:var(--c-blue); }
+    .badge-completed, .field-badge.manual-field, .field-count-complete, .conf-high { background:var(--c-green-bg); color:var(--c-green); }
+    .badge-review, .field-count-partial, .conf-medium { background:var(--c-amber-bg); color:var(--c-amber); }
+    .badge-failed, .conf-low, .engine-chip.eng-tesseract_low, .engine-chip.eng-none { background:var(--c-red-bg); color:var(--c-red); }
+    .badge-queued, .engine-chip.eng-vision_llm { background:var(--c-purple-bg); color:var(--c-purple); }
+    .field-count-none, .doc-type-badge, .engine-chip { background:var(--c-gray-bg); color:var(--c-gray); }
+    .linked-check { color:var(--c-green); }
+    .action-btn.btn-info:hover, .action-btn.btn-primary:hover { background:var(--accent); color:#fff; }
   </style>
 </head>
 <body>

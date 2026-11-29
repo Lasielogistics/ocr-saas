@@ -11,7 +11,7 @@
  *
  * Pieces: .content (page), .page-head (title + actions), .tms-tabs, .kpis/.kpi (summary cards that
  * filter), .sheet-card (main card) with .toolbar (.search, .tool-btn, .chips) / .table-wrap / .foot,
- * table.table.tms-table (sticky header, zebra rows, hover, text size), .pill, .kv/.sec (detail
+ * table.table.tms-table (sticky header, zebra rows, hover, text size), .pill, .tone-* chips, .kv/.sec (detail
  * panes), .empty-state, .toast-mini.
  */
 :root {
@@ -168,18 +168,36 @@ tr:hover .copy { opacity:1; }
 a.act { cursor:pointer; text-decoration:none; color:var(--accent); font-weight:600; }
 a.act:hover { text-decoration:underline; }
 
+/* Chip tones: status chips / badges in six colours, readable in both themes (bright text on a
+   stronger tint in dark). Use the .tone-* classes, or the --c-* variables in a page's own chips. */
+:root {
+  --c-blue-bg:#dbeafe;   --c-blue:#1d4ed8;   --c-green-bg:#d1fae5;  --c-green:#047857;
+  --c-amber-bg:#fef3c7;  --c-amber:#92400e;  --c-red-bg:#fee2e2;    --c-red:#b91c1c;
+  --c-purple-bg:#ede9fe; --c-purple:#6d28d9; --c-gray-bg:#eef0f5;   --c-gray:#4a5672;
+}
+[data-bs-theme="dark"] {
+  --c-blue-bg:rgba(96,150,255,.22);   --c-blue:#9cc2ff;   --c-green-bg:rgba(52,211,153,.2);   --c-green:#6ee7b7;
+  --c-amber-bg:rgba(251,191,36,.2);   --c-amber:#fcd34d;  --c-red-bg:rgba(248,113,113,.22);   --c-red:#fca5a5;
+  --c-purple-bg:rgba(167,139,250,.24); --c-purple:#d4c5ff; --c-gray-bg:rgba(160,174,200,.18); --c-gray:#d0d6e2;
+}
+.tone-blue { background:var(--c-blue-bg) !important; color:var(--c-blue) !important; }
+.tone-green { background:var(--c-green-bg) !important; color:var(--c-green) !important; }
+.tone-amber { background:var(--c-amber-bg) !important; color:var(--c-amber) !important; }
+.tone-red { background:var(--c-red-bg) !important; color:var(--c-red) !important; }
+.tone-purple { background:var(--c-purple-bg) !important; color:var(--c-purple) !important; }
+.tone-gray { background:var(--c-gray-bg) !important; color:var(--c-gray) !important; }
+
 /* Value pills */
 .pill { display:inline-block; font-size:.72rem; font-weight:700; border-radius:999px; padding:.12rem .55rem; line-height:1.35; }
-.p-yes, .p-ok { background:var(--ok-soft); color:var(--ok); }
-.p-no { background:var(--line-2); color:var(--ink-3); }
+.p-yes, .p-ok { background:var(--c-green-bg); color:var(--c-green); }
+.p-no { background:var(--c-gray-bg); color:var(--c-gray); }
 .p-size { background:#eef0f6; color:var(--ink-2); font-family:ui-monospace,Menlo,Consolas,monospace; border-radius:6px; }
-.p-kind { background:#f1ecff; color:#5b3cc4; }
-.p-info { background:var(--accent-soft); color:var(--accent); }
+.p-kind { background:var(--c-purple-bg); color:var(--c-purple); }
+.p-info { background:var(--c-blue-bg); color:var(--c-blue); }
 .p-term { color:#fff; border-radius:7px; }
-.p-late, .p-bad { background:var(--bad-soft); color:var(--bad); }
-.p-soon, .p-warn { background:var(--warn-soft); color:var(--warn); }
+.p-late, .p-bad { background:var(--c-red-bg); color:var(--c-red); }
+.p-soon, .p-warn { background:var(--c-amber-bg); color:var(--c-amber); }
 [data-bs-theme="dark"] .p-size { background:#232b3e; color:var(--ink-2); }
-[data-bs-theme="dark"] .p-kind { background:#2c2350; color:#c3b2ff; }
 
 /* Footer of the main card */
 .foot { display:flex; justify-content:space-between; align-items:center; padding:.55rem 1rem; font-size:.78rem; color:var(--ink-3);
