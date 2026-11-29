@@ -33,7 +33,8 @@ MAX_BODY = 3_000_000
 LINES = {
     "MAEU": {"name": "Maersk", "hosts": ["www.maersk.com"],
              "json_url": r"^https://api\.maersk\.com/synergy/tracking/[A-Za-z0-9]+", "page": False},
-    "ONEY": {"name": "ONE", "hosts": ["ecomm.one-line.com", "www.one-line.com"], "json_url": None, "page": True},
+    "ONEY": {"name": "ONE", "hosts": ["ecomm.one-line.com", "www.one-line.com"],
+             "json_url": r"^https://ecomm\.one-line\.com/api/v\d+/edh/containers/track-and-trace/", "page": False},
     "EGLV": {"name": "Evergreen", "hosts": ["ct.shipmentlink.com", "www.shipmentlink.com"], "json_url": None, "page": True},
     "MSCU": {"name": "MSC", "hosts": ["www.msc.com"], "json_url": None, "page": True},
     "HDMU": {"name": "HMM", "hosts": ["www.hmm21.com"], "json_url": None, "page": True},
@@ -124,6 +125,15 @@ def capture(body: CaptureIn, user: dict = Depends(get_user)):
         capture_id = cur.fetchone()[0]
         rows, err = _parse(cur, user["tenant_id"], capture_id, carrier, body.kind, body.body)
         conn.commit()
+        if err and cn and carrier in PARSERS:
+            # A page sends several responses; one the reader doesn't use (kept raw) shouldn't make
+            # the extension's note say "saved for later" over the ETA it just showed. Answer with
+            # what TMS holds for the container instead.
+            cur.execute(f"SELECT {', '.join(ROW_COLS)} FROM container_tracking WHERE tenant_id = %s AND container = %s",
+                        (user["tenant_id"], cn))
+            held = cur.fetchone()
+            if held:
+                rows = [dict(zip(ROW_COLS, held), container=cn)]
         return {"ok": err is None, "capture_id": capture_id, "error": err, "containers": [_out(r) for r in rows]}
     finally:
         conn.close()

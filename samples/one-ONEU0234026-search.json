@@ -1,0 +1,107 @@
+{
+    "status": 200,
+    "code": 1,
+    "message": "Success",
+    "total": 1,
+    "data": [
+        {
+            "bookingNo": "TS8QU0493300",
+            "containerNo": "ONEU0234026",
+            "containerTypeSize": "40'DRY HC.",
+            "weight": "21,270.000 KGS",
+            "latestEvent": {
+                "eventName": "Unloaded from Vessel at Port of Discharging",
+                "locationName": "LONG BEACH, CA",
+                "date": "2026-11-25T21:35:00.000Z"
+            },
+            "socFlag": false,
+            "seals": [
+                {
+                    "sealSequence": 0,
+                    "sealNo": "********"
+                }
+            ],
+            "place": {
+                "yardCode": "USLGB02",
+                "yardName": "ITS (INTL TRANSPORTATION SERVICES)",
+                "locationName": "LONG BEACH, CA"
+            },
+            "por": {
+                "code": "CNTXG",
+                "locationName": "XINGANG, TIANJIN",
+                "countryName": "CHINA"
+            },
+            "pod": {
+                "code": "USLGB",
+                "locationName": "LONG BEACH, CA",
+                "countryName": "UNITED STATES"
+            },
+            "copNo": "CTSN6922948525",
+            "bookingNoShow": "",
+            "cargoReleaseCustoms": {
+                "receivedDate": "2026-10-27T01:24:55.000Z",
+                "oceanFreightCollectionDate": "2026-11-23T12:30:33.000Z",
+                "importerFilingDate": "2026-11-05T01:38:15.000Z",
+                "portOfDischarging": "Y309",
+                "placeOfDeliver": "Y309"
+            },
+            "cargoEvents": [
+                {
+                    "matrixId": "E061",
+                    "locationName": "XINGANG, TIANJIN",
+                    "countryCode": "CN",
+                    "countryName": "CHINA",
+                    "date": "2026-10-27T00:00:00.000Z",
+                    "localPortDate": "2026-10-27T08:00:00.000Z",
+                    "trigger": "ACTUAL"
+                },
+                {
+                    "matrixId": "E089",
+                    "locationName": "LONG BEACH, CA",
+                    "countryCode": "US",
+                    "countryName": "UNITED STATES",
+                    "date": "2026-11-22T00:05:00.000Z",
+                    "localPortDate": "2026-11-21T16:05:00.000Z",
+                    "trigger": "ACTUAL"
+                },
+                {
+                    "matrixId": "E105",
+                    "locationName": "LONG BEACH, CA",
+                    "countryCode": "US",
+                    "countryName": "UNITED STATES",
+                    "date": "2026-11-26T10:05:00.000Z",
+                    "localPortDate": "2026-11-26T02:05:00.000Z",
+                    "trigger": "ESTIMATED"
+                }
+            ],
+            "vesselVoyage": {
+                "vesselCode": "ORWT",
+                "vesselName": "ONE FORWARD",
+                "voyageNo": "0011",
+                "directionCode": "E",
+                "inboundConsortiumVoyage": "011E",
+                "outboundConsortiumVoyage": "011E"
+            },
+            "deadlineEvents": [
+                {
+                    "matrixId": "E167",
+                    "date": "2026-10-22T22:00:00.000Z",
+                    "localPortDate": "2026-10-23T06:00:00.000Z",
+                    "isShowData": true
+                },
+                {
+                    "matrixId": "E105",
+                    "date": "",
+                    "localPortDate": "",
+                    "isShowData": false
+                },
+                {
+                    "matrixId": "E138",
+                    "date": "",
+                    "localPortDate": "",
+                    "isShowData": false
+                }
+            ]
+        }
+    ]
+}

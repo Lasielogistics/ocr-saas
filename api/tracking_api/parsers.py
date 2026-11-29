@@ -134,4 +134,62 @@ def parse_maersk(body: str, kind: str) -> list[dict]:
     return rows
 
 
-PARSERS = {"MAEU": parse_maersk}
+# ── ONE (ONEY) ────────────────────────────────────────────────────────────────
+# Page data: POST ecomm.one-line.com/api/v2/edh/containers/track-and-trace/search
+# data[]: containerNo, vesselVoyage (last leg: vesselName, inboundConsortiumVoyage), pod {code,
+# locationName}, place (where the box is now: yardName, locationName), latestEvent {eventName,
+# date}, cargoEvents[] {matrixId, localPortDate, trigger ACTUAL / ESTIMATED}:
+#   E061 = vessel departure from port of loading, E089 = vessel arrival at port of discharge.
+# Every "...Z" time from ONE is really the port's local time except cargoEvents[].date (UTC), so
+# localPortDate is used. The full event list comes from another request on the page; until a
+# sample of it is in, discharge is taken from latestEvent while that is the unload at POD.
+# Sample: samples/one-ONEU0234026-search.json
+
+def parse_one(body: str, kind: str) -> list[dict]:
+    if kind != "json":
+        raise ValueError("ONE reader needs the tracking data response, not the page")
+    data = json.loads(body)
+    items = data.get("data") if isinstance(data, dict) else None
+    if not isinstance(items, list) or not any(isinstance(i, dict) and "containerNo" in i for i in items):
+        raise ValueError("not ONE's search response; kept for a later reader")
+    rows = []
+    for c in items:
+        num = str(c.get("containerNo") or "").strip().upper()
+        if not CONTAINER_RE.match(num):
+            continue
+        ev = {e.get("matrixId"): e for e in c.get("cargoEvents") or [] if isinstance(e, dict)}
+        dep, arr = ev.get("E061"), ev.get("E089")
+        actual = lambda e: e is not None and str(e.get("trigger") or "").upper() == "ACTUAL"
+        vv = c.get("vesselVoyage") or {}
+        pod = c.get("pod") or {}
+        por = c.get("por") or {}
+        place = c.get("place") or {}
+        latest = c.get("latestEvent") or {}
+        at_pod = bool(pod.get("locationName")) and place.get("locationName") == pod.get("locationName")
+        unloaded = at_pod and re.search(r"unload", str(latest.get("eventName") or ""), re.I)
+        voyage = vv.get("inboundConsortiumVoyage") or "".join(x for x in (vv.get("voyageNo"), vv.get("directionCode")) if x)
+        rows.append({
+            "container": num,
+            "carrier": "ONEY",
+            "status": latest.get("eventName"),
+            "vessel": vv.get("vesselName"),
+            "voyage": voyage or None,
+            "pol": ", ".join(x for x in (por.get("locationName"), por.get("countryName")) if x) or None,
+            "pod_terminal": place.get("yardName") if at_pod else None,
+            "pod_locode": pod.get("code"),
+            "terminal": our_terminal(place.get("yardName")) if at_pod else None,
+            "atd": _ts(dep.get("localPortDate")) if actual(dep) else None,
+            "eta": _ts(arr.get("localPortDate")) if arr else None,
+            "eta_original": None,
+            "eta_previous": None,
+            "ata": _ts(arr.get("localPortDate")) if actual(arr) else None,
+            "discharged_at": _ts(latest.get("date")) if unloaded else None,
+            "original_vessel": None,
+            "carrier_updated_at": None,
+        })
+    if not rows:
+        raise ValueError("no containers in ONE's response")
+    return rows
+
+
+PARSERS = {"MAEU": parse_maersk, "ONEY": parse_one}
