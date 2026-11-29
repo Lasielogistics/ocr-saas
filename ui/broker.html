@@ -6,38 +6,225 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
   <style>
-    body { margin:0; font-family:'Segoe UI',sans-serif; background:#f9f9fb; }
-    .content { padding:1.5rem 2rem; }
+    :root {
+      --ink:#16213a; --ink-2:#4a5672; --ink-3:#8590a6; --line:#e6e9f0; --line-2:#f0f2f7;
+      --bg:#f4f6fb; --card:#fff; --accent:#3b5bdb; --accent-soft:#edf1ff;
+      --ok:#0f7b4b; --ok-soft:#dcf5e7; --warn:#9a6200; --warn-soft:#fff2d6; --bad:#b42318; --bad-soft:#fde7e4;
+      --radius:14px;
+    }
+    body { margin:0; font-family:'Segoe UI',system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); }
+    .content { padding:1.4rem 2rem 2rem; }
+
+    /* Header */
+    .page-head { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:1rem; margin-bottom:1.1rem; }
+    .page-head h1 { font-size:1.55rem; font-weight:700; letter-spacing:-.01em; margin:0; }
+    .page-head .sub { color:var(--ink-3); font-size:.85rem; margin-top:.15rem; }
+    .sync-state { display:flex; align-items:center; gap:.45rem; font-size:.8rem; color:var(--ink-2);
+                  background:var(--card); border:1px solid var(--line); border-radius:999px; padding:.3rem .75rem; }
+    .dot { width:8px; height:8px; border-radius:50%; background:#2fb36d; box-shadow:0 0 0 0 rgba(47,179,109,.5); animation:pulse 2.4s infinite; }
+    .dot.busy { background:var(--accent); box-shadow:0 0 0 0 rgba(59,91,219,.5); animation-duration:1s; }
+    .dot.err { background:var(--bad); animation:none; }
+    @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(47,179,109,.45)} 70%{box-shadow:0 0 0 7px rgba(47,179,109,0)} 100%{box-shadow:0 0 0 0 rgba(47,179,109,0)} }
+    .btn-accent { background:var(--accent); border-color:var(--accent); color:#fff; border-radius:10px; font-weight:600; }
+    .btn-accent:hover, .btn-accent:focus { background:#2f4ac0; border-color:#2f4ac0; color:#fff; }
+    .btn-accent:disabled { background:#8ea2ec; border-color:#8ea2ec; color:#fff; }
+
+    /* Tabs */
+    #brokerTabs { display:inline-flex; gap:.25rem; background:#e8ebf3; padding:.25rem; border-radius:12px; margin-bottom:1rem; flex-wrap:wrap; }
+    #brokerTabs button { border:0; background:transparent; color:var(--ink-2); font-weight:600; font-size:.88rem;
+                         padding:.4rem .9rem; border-radius:9px; transition:background .15s, color .15s, box-shadow .15s; }
+    #brokerTabs button:hover { color:var(--ink); }
+    #brokerTabs button.active { background:#fff; color:var(--ink); box-shadow:0 1px 3px rgba(22,33,58,.12); }
+    #brokerTabs .count { font-size:.72rem; font-weight:700; color:var(--ink-3); background:var(--line-2); border-radius:999px;
+                         padding:.05rem .45rem; margin-left:.35rem; }
+    #brokerTabs button.active .count { background:var(--accent-soft); color:var(--accent); }
+
+    /* KPI cards (each one is a filter) */
+    .kpis { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:.75rem; margin-bottom:1rem; }
+    .kpi { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:.75rem .95rem; text-align:left;
+           cursor:pointer; transition:transform .12s, box-shadow .12s, border-color .12s; position:relative; overflow:hidden; }
+    .kpi:hover { transform:translateY(-1px); box-shadow:0 4px 14px rgba(22,33,58,.07); }
+    .kpi.on { border-color:var(--k,var(--accent)); box-shadow:0 0 0 2px color-mix(in srgb,var(--k,var(--accent)) 22%,transparent); }
+    .kpi::before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--k,var(--accent)); opacity:.85; }
+    .kpi .lbl { font-size:.75rem; color:var(--ink-3); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+    .kpi .val { font-size:1.6rem; font-weight:700; line-height:1.15; font-variant-numeric:tabular-nums; }
+    .kpi .hint { font-size:.74rem; color:var(--ink-3); }
+    .kpi:disabled { cursor:default; opacity:.55; transform:none; box-shadow:none; }
+
+    /* Card + toolbar */
+    .sheet-card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:0 1px 2px rgba(22,33,58,.04); overflow:hidden; }
+    .toolbar { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; padding:.8rem 1rem; border-bottom:1px solid var(--line); }
+    .search { position:relative; flex:1 1 260px; max-width:380px; }
+    .search svg { position:absolute; left:.7rem; top:50%; transform:translateY(-50%); color:var(--ink-3); }
+    .search input { padding-left:2.1rem; border-radius:10px; border-color:var(--line); font-size:.88rem; background:#fafbfd; }
+    .search input:focus { background:#fff; }
+    .search kbd { position:absolute; right:.55rem; top:50%; transform:translateY(-50%); font-size:.68rem; background:var(--line-2);
+                  color:var(--ink-3); border:1px solid var(--line); box-shadow:none; padding:.05rem .35rem; }
+    .chips { display:flex; gap:.35rem; flex-wrap:wrap; }
+    .chips:empty { display:none; }
+    .chip { border:1px solid var(--line); background:#fff; color:var(--ink-2); font-size:.78rem; font-weight:600; border-radius:999px;
+            padding:.22rem .65rem; transition:all .12s; }
+    .chip:hover { border-color:#c9cfdd; color:var(--ink); }
+    .chip.on { background:var(--ink); border-color:var(--ink); color:#fff; }
+    .chip .n { opacity:.6; margin-left:.25rem; font-weight:500; }
+    .tool-btn { border:1px solid var(--line); background:#fff; color:var(--ink-2); border-radius:10px; font-size:.82rem; font-weight:600;
+                padding:.35rem .7rem; display:inline-flex; align-items:center; gap:.35rem; }
+    .tool-btn:hover { color:var(--ink); border-color:#c9cfdd; }
+    .tool-btn.on { background:var(--accent-soft); color:var(--accent); border-color:#cdd7ff; }
+    .colmenu { max-height:60vh; overflow:auto; min-width:260px; font-size:.84rem; }
+    .colmenu label { display:flex; gap:.5rem; align-items:center; padding:.2rem .9rem; cursor:pointer; }
+    .colmenu label:hover { background:var(--line-2); }
+    .colmenu .empty-tag { margin-left:auto; font-size:.68rem; color:var(--ink-3); }
+
+    /* Table */
+    .table-wrap { overflow:auto; max-height:calc(100vh - 330px); min-height:260px; }
+    #brokerTable { margin:0; font-size:.84rem; border-collapse:separate; border-spacing:0; }
+    #brokerTable thead th { position:sticky; top:0; z-index:3; background:#f8f9fc; color:var(--ink-2); font-size:.72rem; font-weight:700;
+                            text-transform:uppercase; letter-spacing:.03em; border-bottom:1px solid var(--line); padding:.6rem .7rem;
+                            white-space:nowrap; cursor:pointer; user-select:none; vertical-align:bottom; }
+    #brokerTable thead th:hover { color:var(--ink); background:#f0f2f8; }
+    #brokerTable thead th .arr { display:inline-block; width:.8em; color:var(--accent); }
+    #brokerTable tbody td { padding:.5rem .7rem; border-bottom:1px solid var(--line-2); white-space:nowrap; vertical-align:middle; color:var(--ink); }
+    #brokerTable.dense tbody td { padding:.3rem .6rem; }
+    #brokerTable.dense thead th { padding:.45rem .6rem; }
+    #brokerTable tbody tr { cursor:pointer; animation:fadeIn .25s ease both; }
+    #brokerTable tbody tr:hover > td { --bs-table-bg-type:#f6f8fd; }
+    #brokerTable tbody tr.sel > td { --bs-table-bg-type:#eef2ff; }
+    #brokerTable th.pin, #brokerTable td.pin { position:sticky; left:0; z-index:2; border-right:1px solid var(--line); }
+    #brokerTable thead th.pin { z-index:4; }
+    #brokerTable td.pin { background-color:#fff; }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(3px); } to { opacity:1; transform:none; } }
+    .t-long { display:inline-block; max-width:240px; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom; }
+    .t-num { font-variant-numeric:tabular-nums; text-align:right; }
+    .t-muted { color:var(--ink-3); }
+    .cnum { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-weight:700; letter-spacing:.02em; }
+    .copy { border:0; background:none; color:var(--ink-3); padding:0 .15rem; opacity:0; transition:opacity .12s; vertical-align:1px; }
+    tr:hover .copy { opacity:1; }
+    .copy:hover { color:var(--accent); }
+
+    /* Value pills */
+    .pill { display:inline-block; font-size:.72rem; font-weight:700; border-radius:999px; padding:.12rem .55rem; line-height:1.35; }
+    .p-yes { background:var(--ok-soft); color:var(--ok); }
+    .p-no { background:var(--line-2); color:var(--ink-3); }
+    .p-size { background:#eef0f6; color:var(--ink-2); font-family:ui-monospace,Menlo,Consolas,monospace; border-radius:6px; }
+    .p-kind { background:#f1ecff; color:#5b3cc4; }
+    .p-term { color:#fff; border-radius:7px; }
+    .p-late { background:var(--bad-soft); color:var(--bad); }
+    .p-soon { background:var(--warn-soft); color:var(--warn); }
+
     /* EIRs: gate-date cells with a saved EIR are green and open it; the button fetches one. */
-    #brokerTable td.eir-cell { --bs-table-bg-state:#c7ecd6; color:#0f5132; font-weight:600; cursor:pointer; white-space:nowrap; }
-    #brokerTable td.eir-cell:hover { --bs-table-bg-state:#a3dbbb; }
-    #brokerTable td.eir-cell .eir-tag { font-size:.68rem; font-weight:700; background:#198754; color:#fff;
-                                        border-radius:4px; padding:0 .3rem; margin-left:.35rem; vertical-align:1px; }
+    #brokerTable td.eir-cell { --bs-table-bg-state:#dcf5e7; color:var(--ok); font-weight:700; cursor:pointer; }
+    #brokerTable td.eir-cell:hover { --bs-table-bg-state:#bfead2; }
+    #brokerTable td.eir-cell .eir-tag, .eir-tag { font-size:.64rem; font-weight:800; background:var(--ok); color:#fff; letter-spacing:.04em;
+                                        border-radius:5px; padding:.05rem .32rem; margin-left:.4rem; vertical-align:1px; }
     #brokerTable td.c-cell { white-space:nowrap; }
-    .eir-btn { font-size:.7rem; line-height:1.2; padding:.05rem .35rem; margin-left:.4rem; vertical-align:1px; }
+    .eir-btn { font-size:.7rem; font-weight:700; line-height:1.2; padding:.15rem .5rem; margin-left:.45rem; vertical-align:1px; border-radius:7px; }
+    .eir-btn.btn-outline-primary { color:var(--accent); border-color:#cdd7ff; background:var(--accent-soft); }
+    .eir-btn.btn-outline-primary:hover { background:var(--accent); border-color:var(--accent); color:#fff; }
+
+    .foot { display:flex; justify-content:space-between; align-items:center; padding:.55rem 1rem; font-size:.78rem; color:var(--ink-3);
+            border-top:1px solid var(--line); background:#fafbfd; flex-wrap:wrap; gap:.5rem; }
+    .legend { display:flex; gap:1rem; align-items:center; flex-wrap:wrap; }
+    .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:.3rem; vertical-align:-1px; }
+    .empty-state { padding:3.5rem 1rem; text-align:center; color:var(--ink-3); }
+    .empty-state b { display:block; color:var(--ink-2); font-size:1rem; margin-bottom:.2rem; }
+    .skel td { padding:.7rem !important; }
+    .skel span { display:block; height:10px; border-radius:5px; background:linear-gradient(90deg,#eef0f5 25%,#f6f7fa 50%,#eef0f5 75%);
+                 background-size:200% 100%; animation:shimmer 1.2s infinite; }
+    @keyframes shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
+
+    /* Row drawer */
+    #rowDrawer { width:440px; border-left:1px solid var(--line); }
+    #rowDrawer .offcanvas-header { border-bottom:1px solid var(--line); align-items:flex-start; }
+    #rowDrawer .d-title { font-size:1.15rem; }
+    .kv { display:grid; grid-template-columns:42% 58%; font-size:.84rem; }
+    .kv div { padding:.42rem 0; border-bottom:1px solid var(--line-2); }
+    .kv .k { color:var(--ink-3); font-weight:600; padding-right:.6rem; }
+    .kv .v { word-break:break-word; }
+    .sec { font-size:.72rem; text-transform:uppercase; letter-spacing:.05em; font-weight:700; color:var(--ink-3); margin:1.1rem 0 .5rem; }
+    .eir-item { display:flex; align-items:center; gap:.7rem; border:1px solid var(--line); border-radius:11px; padding:.55rem .7rem;
+                margin-bottom:.45rem; cursor:pointer; transition:border-color .12s, background .12s; }
+    .eir-item:hover { border-color:#a8dcbf; background:#f4fbf7; }
+    .eir-item .ic { width:34px; height:34px; border-radius:9px; background:var(--ok-soft); color:var(--ok); display:grid; place-items:center; flex:none; }
+    .eir-item small { color:var(--ink-3); }
+
+    /* EIR viewer */
+    #eirModal .modal-content { border:0; border-radius:16px; overflow:hidden; }
+    #eirModal .modal-body { background:#eef1f6; }
+    #eirImg { max-width:100%; background:#fff; border-radius:6px; box-shadow:0 4px 18px rgba(22,33,58,.15); }
+
+    .toast-mini { position:fixed; bottom:1.2rem; left:50%; transform:translate(-50%,20px); background:var(--ink); color:#fff; font-size:.82rem;
+                  padding:.45rem .9rem; border-radius:10px; opacity:0; transition:all .2s; z-index:2000; pointer-events:none; }
+    .toast-mini.show { opacity:1; transform:translate(-50%,0); }
   </style>
 </head>
 <body>
 <div id="sidebar-container"></div>
 
 <div class="content">
-  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-    <h2 class="mb-0">Broker Sheet</h2>
+  <div class="page-head">
+    <div>
+      <h1>Broker Sheet</h1>
+      <div class="sub">Live mirror of the Google broker sheet · gate dates in green have an EIR saved</div>
+    </div>
     <div class="d-flex align-items-center gap-2">
-      <small class="text-muted" id="brokerSynced"></small>
-      <button class="btn btn-sm btn-primary" id="syncBtn" type="button">Sync now</button>
+      <div class="sync-state"><span class="dot" id="syncDot"></span><span id="brokerSynced">Loading…</span></div>
+      <button class="btn btn-sm btn-accent px-3" id="syncBtn" type="button">Sync now</button>
     </div>
   </div>
-  <div class="card mb-3" style="border-radius:12px;">
-    <div class="card-body">
-      <div id="brokerTabs" class="btn-group flex-wrap mb-3" role="group"></div>
-      <div style="overflow-x:auto;">
-        <table class="table table-sm table-striped table-hover mb-0" id="brokerTable">
-          <thead></thead><tbody></tbody>
-        </table>
+
+  <div id="brokerTabs" role="tablist"></div>
+  <div class="kpis" id="kpis"></div>
+
+  <div class="sheet-card">
+    <div class="toolbar">
+      <div class="search">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M11.7 10.3a6.5 6.5 0 1 0-1.4 1.4l3.5 3.5a1 1 0 0 0 1.4-1.4l-3.5-3.5ZM6.5 11a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9Z"/></svg>
+        <input type="search" class="form-control form-control-sm" id="q" placeholder="Search container, MBOL, location…" autocomplete="off"/>
+        <kbd id="qKbd">/</kbd>
       </div>
+      <div class="ms-auto d-flex gap-2">
+        <div class="dropdown">
+          <button class="tool-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" type="button" id="colBtn">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M1 2.5A1.5 1.5 0 0 1 2.5 1h11A1.5 1.5 0 0 1 15 2.5v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 13.5v-11ZM3 3v10h2.5V3H3Zm4.5 0v10h2V3h-2Zm4 0v10H13V3h-1.5Z"/></svg>
+            Columns <span id="colCount" class="t-muted"></span>
+          </button>
+          <div class="dropdown-menu dropdown-menu-end colmenu py-2" id="colMenu"></div>
+        </div>
+        <button class="tool-btn" id="densBtn" type="button" title="Row spacing">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3h12v1.5H2V3Zm0 4.25h12v1.5H2v-1.5ZM2 11.5h12V13H2v-1.5Z"/></svg>
+          <span id="densLbl">Compact</span>
+        </button>
+      </div>
+      <div class="chips w-100" id="termChips"></div>
+    </div>
+    <div class="table-wrap" id="tableWrap">
+      <table class="table mb-0" id="brokerTable">
+        <thead></thead><tbody></tbody>
+      </table>
+    </div>
+    <div class="foot">
+      <span id="showing"></span>
+      <span class="legend">
+        <span><i style="background:#dcf5e7;border:1px solid #a8dcbf"></i>EIR saved — click to view</span>
+        <span><i style="background:var(--bad-soft)"></i>LFD passed</span>
+        <span><i style="background:var(--warn-soft)"></i>LFD within 2 days</span>
+        <span class="t-muted">Click a row for details</span>
+      </span>
     </div>
   </div>
+</div>
+
+<!-- Row details -->
+<div class="offcanvas offcanvas-end" tabindex="-1" id="rowDrawer">
+  <div class="offcanvas-header">
+    <div>
+      <div class="t-muted small fw-semibold" id="drSub"></div>
+      <div class="d-title cnum" id="drTitle"></div>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+  <div class="offcanvas-body pt-2" id="drBody"></div>
 </div>
 
 <!-- EIR viewer -->
@@ -45,19 +232,20 @@
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header py-2">
-        <h6 class="modal-title" id="eirTitle">EIR</h6>
+        <h6 class="modal-title fw-bold" id="eirTitle">EIR</h6>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
-      <div class="modal-body text-center" style="background:#f4f5f7;">
-        <img id="eirImg" alt="EIR" style="max-width:100%; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.15);"/>
+      <div class="modal-body text-center">
+        <img id="eirImg" alt="EIR"/>
       </div>
       <div class="modal-footer py-2">
         <small class="text-muted me-auto" id="eirMeta"></small>
-        <a class="btn btn-sm btn-primary" id="eirPdf">Download PDF</a>
+        <a class="btn btn-sm btn-accent" id="eirPdf">Download PDF</a>
       </div>
     </div>
   </div>
 </div>
+<div class="toast-mini" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="auth.js?v=2"></script>
@@ -68,7 +256,10 @@ if (!initAuth()) throw new Error('not authed');
 <script>
 (function () {
   let tabs = [], selectedGid = null, syncReq = null, syncPoll = null;
-  let sheet = { headers: [], rows: [] }, eir = {}, eirPoll = null;
+  let sheet = { headers: [], rows: [] }, eir = {}, eirPoll = null, loadedGid = null;
+  // View state: search, terminal chip, KPI filter, sort, hidden columns, density.
+  const view = { q: "", term: "", kpi: "", sort: null, dir: 1, dense: localStorage.getItem("broker-dense") !== "0" };
+  let drawerRow = null;
 
   // ── EIRs ──────────────────────────────────────────────────────────────────
   // Gate-date columns, and which ticket moves answer them.
@@ -92,6 +283,7 @@ if (!initAuth()) throw new Error('not authed');
   function isoDay(d) {
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
+  function today0() { const t = new Date(); t.setHours(0, 0, 0, 0); return t; }
   function ticketDay(t) { return parseDay((t.arrived_at || t.departed_at || "").slice(0, 10)); }
   /** The saved ticket behind a gate-date cell: right direction, within 3 days, nearest wins. */
   function ticketFor(container, col, value) {
@@ -108,12 +300,24 @@ if (!initAuth()) throw new Error('not authed');
     return best;
   }
   function atApm(r) { return APM.test(r.data.TERMINAL || "") || APM.test(r.data["Return Location"] || ""); }
+  /** A past APM gate move with no EIR yet: out-gate when picked up at APM, in-gate when returned to APM.
+   *  Either out-gate column having a ticket answers the out move (pre-pulls have two out dates). */
+  function missingEir(r, c) {
+    if (!c || (eir[c] && eir[c].pending)) return false;
+    const t = today0();
+    const past = function (h) { const d = parseDay(r.data[h]); return d && d <= t; };
+    const outCols = OUT_COLS.filter(past), inPast = past(IN_COLS[0]);
+    const outMissing = APM.test(r.data.TERMINAL || "") && outCols.length
+      && !outCols.some(function (h) { return ticketFor(c, h, r.data[h]); });
+    const inMissing = APM.test(r.data["Return Location"] || "") && inPast && !ticketFor(c, IN_COLS[0], r.data[IN_COLS[0]]);
+    return !!(outMissing || inMissing);
+  }
   function fmtTime(iso) {
     if (!iso) return "";
     const p = iso.split("T"), d = p[0].split("-");
     return (+d[1]) + "/" + (+d[2]) + "/" + d[0] + " " + (p[1] || "").slice(0, 5);
   }
-  function eirButton(r, c) {
+  function eirButton(r, c, i) {
     const info = eir[c] || { tickets: [], pending: 0 };
     if (info.pending) {
       return '<button class="btn btn-outline-secondary eir-btn" disabled><span class="spinner-border spinner-border-sm" '
@@ -123,13 +327,47 @@ if (!initAuth()) throw new Error('not authed');
       return '<button class="btn btn-outline-secondary eir-btn" disabled title="EIR lookup works for APM only so far">EIR</button>';
     }
     const have = info.tickets.map(function (t) { return t.move_label + " " + fmtTime(t.arrived_at); }).join("\n");
-    return '<button class="btn btn-outline-primary eir-btn" data-eir-fetch="' + esc(c) + '" title="'
+    return '<button class="btn btn-outline-primary eir-btn" data-i="' + i + '" data-eir-fetch="' + esc(c) + '" title="'
       + esc(have ? "Saved EIRs:\n" + have + "\n\nClick to look for more at APM" : "Fetch the EIR from APM") + '">Get EIR</button>';
   }
-  function cell(r, h, ccol) {
+
+  // ── Value formatting ──────────────────────────────────────────────────────
+  const TERM_COLORS = ["#3b5bdb", "#0c8599", "#7048e8", "#e8590c", "#2b8a3e", "#c2255c", "#5c7cfa", "#1098ad", "#ae3ec9", "#f08c00", "#495057"];
+  function termColor(v) {
+    const s = String(v).trim().toUpperCase();
+    let h = 0; for (let k = 0; k < s.length; k++) h = (h * 31 + s.charCodeAt(k)) >>> 0;
+    return TERM_COLORS[h % TERM_COLORS.length];
+  }
+  function lfdState(r) {
+    // Only for containers still waiting at the terminal (not out-gated yet).
+    const d = parseDay(r.data.LFD);
+    if (!d || OUT_COLS.some(function (h) { return parseDay(r.data[h]); }) || parseDay(r.data[IN_COLS[0]])) return "";
+    const days = Math.round((d - today0()) / DAY);
+    return days < 0 ? "late" : days <= 2 ? "soon" : "";
+  }
+  function fmtValue(h, v, r) {
+    const s = String(v == null ? "" : v).trim();
+    if (!s) return "";
+    if (/^(TRUE|FALSE)$/i.test(s)) return /^TRUE$/i.test(s) ? '<span class="pill p-yes">Yes</span>' : '<span class="pill p-no">No</span>';
+    if (/^TERMINAL$/i.test(h)) return '<span class="pill p-term" style="background:' + termColor(s) + '">' + esc(s) + "</span>";
+    if (/^\d{2}(HC|HQ|ST|RF|OT|FR|DV|GP)$/i.test(s)) return '<span class="pill p-size">' + esc(s) + "</span>";
+    if (/^(pre-?pull|drop|direct|live)$/i.test(s)) return '<span class="pill p-kind">' + esc(s) + "</span>";
+    if (/^LFD$/i.test(h)) {
+      const st = lfdState(r);
+      if (st) return '<span class="pill p-' + st + '" title="' + (st === "late" ? "Last free day has passed" : "Last free day within 2 days") + '">' + esc(s) + "</span>";
+    }
+    if (s.length > 42) return '<span class="t-long" title="' + esc(s) + '">' + esc(s) + "</span>";
+    return esc(s);
+  }
+  function isMoney(s) { return /^-?\$\s?[\d,]+(\.\d+)?$/.test(String(s).trim()); }
+
+  function cell(r, h, ccol, i) {
     const v = r.data[h];
     if (h === ccol && cnum(v)) {
-      return '<td class="c-cell">' + esc(v) + eirButton(r, cnum(v)) + "</td>";
+      return '<td class="c-cell pin"><span class="cnum">' + esc(v) + '</span>'
+        + '<button class="copy" data-copy="' + esc(cnum(v)) + '" title="Copy container #">'
+        + '<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V2Zm2 0v9h7V2H6ZM2 5H1v9a2 2 0 0 0 2 2h8v-1H3a1 1 0 0 1-1-1V5Z"/></svg></button>'
+        + eirButton(r, cnum(v), i) + "</td>";
     }
     if (ccol && (OUT_COLS.indexOf(h) >= 0 || IN_COLS.indexOf(h) >= 0)) {
       const t = ticketFor(cnum(r.data[ccol]), h, v);
@@ -138,17 +376,251 @@ if (!initAuth()) throw new Error('not authed');
           + t.ticket_no + " · " + fmtTime(t.arrived_at)) + '">' + esc(v) + '<span class="eir-tag">EIR</span></td>';
       }
     }
-    return "<td>" + esc(v) + "</td>";
+    return '<td' + (h === ccol ? ' class="pin"' : isMoney(v) ? ' class="t-num"' : "") + ">" + fmtValue(h, v, r) + "</td>";
   }
-  function renderRows() {
-    const headers = sheet.headers, ccol = containerCol(headers);
-    document.querySelector("#brokerTable thead").innerHTML =
-      "<tr>" + headers.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>";
-    document.querySelector("#brokerTable tbody").innerHTML =
-      sheet.rows.map(function (r, i) {
-        return '<tr data-i="' + i + '">' + headers.map(function (h) { return cell(r, h, ccol); }).join("") + "</tr>";
+
+  // ── Columns: container pinned first; empty columns hidden unless chosen ────
+  function tabTitle() { const t = tabs.find(function (x) { return x.gid === selectedGid; }); return t ? t.title : ""; }
+  function colPrefs() {
+    try { return JSON.parse(localStorage.getItem("broker-cols-" + tabTitle()) || "{}"); } catch (e) { return {}; }
+  }
+  function setColPref(h, show) {
+    const p = colPrefs(); p[h] = show; localStorage.setItem("broker-cols-" + tabTitle(), JSON.stringify(p));
+  }
+  function emptyCol(h) { return !sheet.rows.some(function (r) { return String(r.data[h] == null ? "" : r.data[h]).trim(); }); }
+  function visibleCols() {
+    const ccol = containerCol(sheet.headers), p = colPrefs();
+    const cols = sheet.headers.filter(function (h) { return h in p ? p[h] : !emptyCol(h); });
+    if (ccol && cols.indexOf(ccol) > 0) { cols.splice(cols.indexOf(ccol), 1); cols.unshift(ccol); }
+    return cols;
+  }
+  function renderColMenu() {
+    const shown = visibleCols(), hidden = sheet.headers.length - shown.length;
+    document.getElementById("colCount").textContent = hidden ? "· " + hidden + " hidden" : "";
+    document.getElementById("colMenu").innerHTML =
+      '<div class="px-3 pb-2 d-flex justify-content-between align-items-center"><b class="small">Show columns</b>'
+      + '<a href="#" class="small" id="colReset">Reset</a></div>'
+      + sheet.headers.map(function (h, k) {
+        return '<label><input type="checkbox" class="form-check-input m-0" data-col="' + k + '"' + (shown.indexOf(h) >= 0 ? " checked" : "")
+          + "/>" + esc(h || "(blank)") + (emptyCol(h) ? '<span class="empty-tag">empty</span>' : "") + "</label>";
       }).join("");
   }
+  document.getElementById("colMenu").addEventListener("change", function (ev) {
+    const k = ev.target.dataset.col;
+    if (k == null) return;
+    setColPref(sheet.headers[+k], ev.target.checked);
+    renderRows();
+  });
+  document.getElementById("colMenu").addEventListener("click", function (ev) {
+    if (ev.target.id !== "colReset") return;
+    ev.preventDefault();
+    localStorage.removeItem("broker-cols-" + tabTitle());
+    renderRows();
+  });
+
+  // ── KPIs and filters ──────────────────────────────────────────────────────
+  function boolCol(re) { return sheet.headers.find(function (h) { return re.test(h); }); }
+  function kpiDefs() {
+    const ccol = containerCol(sheet.headers);
+    const billed = boolCol(/^billed$/i), paid = boolCol(/^paid\s*y\/?n$/i), hasLfd = sheet.headers.indexOf("LFD") >= 0;
+    const defs = [{ key: "", label: "Rows", hint: "everything on this tab", color: "#3b5bdb", test: function () { return true; } }];
+    if (ccol) {
+      defs.push({ key: "eir", label: "With EIR", hint: "a gate ticket is saved", color: "#0f7b4b",
+        test: function (r, c) { return !!(eir[c] && eir[c].tickets.length); } });
+      defs.push({ key: "missing", label: "Missing EIR", hint: "APM gate date, no ticket yet", color: "#e8590c",
+        test: function (r, c) { return missingEir(r, c); } });
+      defs.push({ key: "pending", label: "Fetching", hint: "looking it up at APM", color: "#7048e8",
+        test: function (r, c) { return !!(eir[c] && eir[c].pending); } });
+    }
+    if (hasLfd) defs.push({ key: "lfd", label: "LFD alert", hint: "still at terminal, LFD ≤ 2 days", color: "#b42318",
+      test: function (r) { return !!lfdState(r); } });
+    if (billed) defs.push({ key: "unbilled", label: "Not billed", hint: "Billed = FALSE", color: "#9a6200",
+      test: function (r) { return /^FALSE$/i.test(String(r.data[billed] || "").trim()); } });
+    if (paid) defs.push({ key: "unpaid", label: "Unpaid", hint: "Paid Y/N = FALSE", color: "#c2255c",
+      test: function (r) { return /^FALSE$/i.test(String(r.data[paid] || "").trim()); } });
+    return defs;
+  }
+  function termOf(r) { return String(r.data.TERMINAL || "").trim().toUpperCase(); }
+  function filteredRows() {
+    const ccol = containerCol(sheet.headers), q = view.q.toLowerCase().trim();
+    const def = kpiDefs().find(function (d) { return d.key === view.kpi; });
+    let list = sheet.rows.map(function (r, i) { return { r: r, i: i, c: ccol ? cnum(r.data[ccol]) : "" }; });
+    if (def && def.key) list = list.filter(function (x) { return def.test(x.r, x.c); });
+    if (view.term) list = list.filter(function (x) { return termOf(x.r) === view.term; });
+    if (q) list = list.filter(function (x) {
+      return Object.keys(x.r.data).some(function (k) { return String(x.r.data[k] == null ? "" : x.r.data[k]).toLowerCase().indexOf(q) >= 0; });
+    });
+    if (view.sort) {
+      const h = view.sort, dir = view.dir;
+      const key = function (v) {
+        const s = String(v == null ? "" : v).trim();
+        if (!s) return null;
+        const d = parseDay(s); if (d) return d.getTime();
+        const n = s.replace(/[$,\s]/g, ""); if (/^-?\d+(\.\d+)?$/.test(n)) return +n;
+        return s.toLowerCase();
+      };
+      list.sort(function (a, b) {
+        const x = key(a.r.data[h]), y = key(b.r.data[h]);
+        if (x === null && y === null) return a.i - b.i;
+        if (x === null) return 1; if (y === null) return -1;     // blanks last either way
+        if (typeof x !== typeof y) return (typeof x === "number" ? -1 : 1) * dir;
+        return (x < y ? -1 : x > y ? 1 : a.i - b.i) * dir;
+      });
+    }
+    return list;
+  }
+  function renderKpis() {
+    const ccol = containerCol(sheet.headers);
+    const el = document.getElementById("kpis");
+    el.innerHTML = kpiDefs().map(function (d) {
+      const n = sheet.rows.filter(function (r) { return d.test(r, ccol ? cnum(r.data[ccol]) : ""); }).length;
+      return '<button type="button" class="kpi' + (view.kpi === d.key ? " on" : "") + '" data-kpi="' + d.key + '" style="--k:' + d.color + '"'
+        + (d.key && !n ? " disabled" : "") + '><div class="lbl">' + esc(d.label) + '</div><div class="val">' + n
+        + '</div><div class="hint">' + esc(d.hint) + "</div></button>";
+    }).join("");
+  }
+  document.getElementById("kpis").addEventListener("click", function (ev) {
+    const b = ev.target.closest("[data-kpi]");
+    if (!b) return;
+    view.kpi = view.kpi === b.dataset.kpi ? "" : b.dataset.kpi;
+    renderRows();
+  });
+  function renderChips() {
+    const counts = {};
+    sheet.rows.forEach(function (r) { const t = termOf(r); if (t) counts[t] = (counts[t] || 0) + 1; });
+    const terms = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a] || a.localeCompare(b); });
+    if (view.term && !counts[view.term]) view.term = "";
+    document.getElementById("termChips").innerHTML = terms.length < 2 ? "" :
+      '<button class="chip' + (view.term ? "" : " on") + '" data-term="">All terminals</button>'
+      + terms.slice(0, 12).map(function (t) {
+        return '<button class="chip' + (view.term === t ? " on" : "") + '" data-term="' + esc(t) + '">'
+          + '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:.35rem;background:' + termColor(t) + '"></span>'
+          + esc(t) + '<span class="n">' + counts[t] + "</span></button>";
+      }).join("");
+  }
+  document.getElementById("termChips").addEventListener("click", function (ev) {
+    const b = ev.target.closest("[data-term]");
+    if (!b) return;
+    view.term = b.dataset.term;
+    renderRows();
+  });
+  let qTimer = null;
+  document.getElementById("q").addEventListener("input", function (ev) {
+    clearTimeout(qTimer);
+    qTimer = setTimeout(function () { view.q = ev.target.value; renderRows(); }, 120);
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+      ev.preventDefault(); document.getElementById("q").focus();
+    }
+    if (ev.key === "Escape" && document.activeElement.id === "q") {
+      ev.target.value = ""; view.q = ""; renderRows(); ev.target.blur();
+    }
+  });
+  function applyDensity() {
+    document.getElementById("brokerTable").classList.toggle("dense", view.dense);
+    document.getElementById("densLbl").textContent = view.dense ? "Compact" : "Comfortable";
+  }
+  document.getElementById("densBtn").onclick = function () {
+    view.dense = !view.dense; localStorage.setItem("broker-dense", view.dense ? "1" : "0"); applyDensity();
+  };
+
+  // ── Table ─────────────────────────────────────────────────────────────────
+  let lastRenderKey = "";
+  function renderRows() {
+    const ccol = containerCol(sheet.headers), cols = visibleCols(), list = filteredRows();
+    renderKpis(); renderChips(); renderColMenu();
+    document.querySelector("#brokerTable thead").innerHTML = "<tr>" + cols.map(function (h) {
+      const arr = view.sort === h ? (view.dir > 0 ? "↑" : "↓") : "";
+      return '<th data-sort="' + sheet.headers.indexOf(h) + '"' + (h === ccol ? ' class="pin"' : "") + ' title="Sort by ' + esc(h) + '">'
+        + esc(h) + ' <span class="arr">' + arr + "</span></th>";
+    }).join("") + "</tr>";
+    const tbody = document.querySelector("#brokerTable tbody");
+    // Fade rows in only when the set of rows changes, not on every background refresh.
+    const key = selectedGid + "|" + list.map(function (x) { return x.i; }).join(",");
+    const animate = key !== lastRenderKey; lastRenderKey = key;
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="' + Math.max(cols.length, 1) + '"><div class="empty-state"><b>'
+        + (sheet.rows.length ? "No rows match" : "This tab is empty") + "</b>"
+        + (sheet.rows.length ? "Try a different search or clear the filters." : "") + "</div></td></tr>";
+    } else {
+      tbody.innerHTML = list.map(function (x, n) {
+        return '<tr data-i="' + x.i + '"' + (drawerRow === x.i ? ' class="sel"' : "")
+          + (animate ? ' style="animation-delay:' + Math.min(n * 8, 240) + 'ms"' : ' style="animation:none"') + ">"
+          + cols.map(function (h) { return cell(x.r, h, ccol, x.i); }).join("") + "</tr>";
+      }).join("");
+    }
+    const filtered = list.length !== sheet.rows.length;
+    document.getElementById("showing").innerHTML = "Showing <b>" + list.length + "</b>" + (filtered ? " of " + sheet.rows.length : "")
+      + " rows" + (filtered ? ' · <a href="#" id="clearF">clear filters</a>' : "");
+    if (drawerRow !== null) renderDrawer();
+  }
+  function skeleton() {
+    const tb = document.querySelector("#brokerTable tbody");
+    document.querySelector("#brokerTable thead").innerHTML = "";
+    tb.innerHTML = Array.from({ length: 8 }).map(function () {
+      return '<tr class="skel">' + Array.from({ length: 8 }).map(function () {
+        return '<td><span style="width:' + (40 + Math.random() * 50) + '%"></span></td>';
+      }).join("") + "</tr>";
+    }).join("");
+  }
+  document.querySelector("#brokerTable thead").addEventListener("click", function (ev) {
+    const th = ev.target.closest("[data-sort]");
+    if (!th) return;
+    const h = sheet.headers[+th.dataset.sort];
+    if (view.sort !== h) { view.sort = h; view.dir = 1; }
+    else if (view.dir === 1) view.dir = -1;
+    else view.sort = null;
+    renderRows();
+  });
+  document.querySelector(".foot").addEventListener("click", function (ev) {
+    if (ev.target.id !== "clearF") return;
+    ev.preventDefault();
+    view.q = ""; view.term = ""; view.kpi = ""; document.getElementById("q").value = "";
+    renderRows();
+  });
+
+  // ── Row drawer: every field (hidden columns too) plus the row's EIRs ──────
+  function renderDrawer() {
+    const r = sheet.rows[drawerRow];
+    if (!r) return;
+    const ccol = containerCol(sheet.headers), c = ccol ? cnum(r.data[ccol]) : "";
+    const info = eir[c] || { tickets: [], pending: 0 };
+    document.getElementById("drTitle").textContent = c || "Row " + (drawerRow + 1);
+    document.getElementById("drSub").textContent = [tabTitle(), String(r.data.TERMINAL || "").trim(), String(r.data.SSL || "").trim()]
+      .filter(Boolean).join(" · ");
+    let html = "";
+    if (c) {
+      html += '<div class="sec d-flex justify-content-between align-items-center">EIRs' + eirButton(r, c, drawerRow) + "</div>";
+      html += info.tickets.length ? info.tickets.slice().sort(function (a, b) { return (a.arrived_at || "") < (b.arrived_at || "") ? -1 : 1; })
+        .map(function (t) {
+          return '<div class="eir-item" data-eir-view="' + t.id + '"><div class="ic"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">'
+            + '<path d="M4 0h5.5L14 4.5V14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2Zm5 1.5V5h3.5L9 1.5ZM5 8v1h6V8H5Zm0 2.5v1h6v-1H5Z"/></svg></div>'
+            + '<div class="flex-grow-1"><div class="fw-semibold">' + esc(t.move_label) + '</div><small>' + esc(t.terminal) + " · ticket "
+            + esc(t.ticket_no) + " · " + esc(fmtTime(t.arrived_at)) + "</small></div><span class=\"eir-tag\">VIEW</span></div>";
+        }).join("")
+        : '<div class="t-muted small">' + (info.pending ? "Looking it up at APM…" : "No EIR saved yet.") + "</div>";
+    }
+    html += '<div class="sec">Sheet fields</div><div class="kv">' + sheet.headers.map(function (h) {
+      const v = String(r.data[h] == null ? "" : r.data[h]).trim();
+      return v ? '<div class="k">' + esc(h) + '</div><div class="v">' + (v.length > 42 ? esc(v) : fmtValue(h, v, r)) + "</div>" : "";
+    }).join("") + "</div>";
+    document.getElementById("drBody").innerHTML = html;
+  }
+  const drawerEl = document.getElementById("rowDrawer");
+  drawerEl.addEventListener("hidden.bs.offcanvas", function () {
+    drawerRow = null;
+    document.querySelectorAll("#brokerTable tr.sel").forEach(function (tr) { tr.classList.remove("sel"); });
+  });
+  function openDrawer(i) {
+    drawerRow = i;
+    document.querySelectorAll("#brokerTable tr.sel").forEach(function (tr) { tr.classList.remove("sel"); });
+    const tr = document.querySelector('#brokerTable tr[data-i="' + i + '"]');
+    if (tr) tr.classList.add("sel");
+    renderDrawer();
+    bootstrap.Offcanvas.getOrCreateInstance(drawerEl, { scroll: true, backdrop: false }).show();
+  }
+
   async function loadEir() {
     const ccol = containerCol(sheet.headers);
     if (!ccol) { eir = {}; return; }
@@ -164,8 +636,9 @@ if (!initAuth()) throw new Error('not authed');
   }
   /** One lookup per gate date that has no EIR yet; with none missing, look around the latest date. */
   async function fetchEir(btn) {
-    const tr = btn.closest("tr"), r = sheet.rows[+tr.dataset.i], c = btn.dataset.eirFetch;
-    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const i = btn.dataset.i != null ? +btn.dataset.i : +btn.closest("tr").dataset.i;
+    const r = sheet.rows[i], c = btn.dataset.eirFetch;
+    const today = today0();
     const asks = [];
     const outCol = OUT_COLS.find(function (h) { return parseDay(r.data[h]); });
     const outD = outCol && parseDay(r.data[outCol]);
@@ -182,6 +655,7 @@ if (!initAuth()) throw new Error('not authed');
       for (const a of asks) {
         await apiFetch("/eir/fetch", { method: "POST", body: JSON.stringify({ container: c, date: isoDay(a.date), kind: a.kind }) });
       }
+      toast("Looking up the EIR for " + c + " at APM");
       await loadEir();
       renderRows();
     } catch (e) {
@@ -210,44 +684,89 @@ if (!initAuth()) throw new Error('not authed');
       bootstrap.Modal.getOrCreateInstance(document.getElementById("eirModal")).show();
     } catch (e) { alert("Could not open the EIR: " + e.message); }
   }
-  document.querySelector("#brokerTable tbody").addEventListener("click", function (ev) {
+  function toast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg; el.classList.add("show");
+    clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove("show"); }, 1800);
+  }
+  // Buttons and EIR cells work in the table and in the drawer; a plain row click opens the drawer.
+  document.addEventListener("click", function (ev) {
+    if (!ev.target.closest("#brokerTable tbody, #rowDrawer")) return;
     const b = ev.target.closest("[data-eir-fetch]");
     if (b) { ev.stopPropagation(); fetchEir(b); return; }
     const v = ev.target.closest("[data-eir-view]");
-    if (v) viewEir(+v.dataset.eirView);
+    if (v) { viewEir(+v.dataset.eirView); return; }
+    const cp = ev.target.closest("[data-copy]");
+    if (cp) {
+      navigator.clipboard && navigator.clipboard.writeText(cp.dataset.copy).then(function () { toast("Copied " + cp.dataset.copy); });
+      return;
+    }
+    const tr = ev.target.closest("#brokerTable tbody tr[data-i]");
+    if (tr && !String(window.getSelection() || "")) openDrawer(+tr.dataset.i);
   });
   function esc(v) {
     return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
       return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];
     });
   }
+  function ago(ts) {
+    const s = Math.max(0, (Date.now() - new Date(ts)) / 1000);
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.round(s / 60) + " min ago";
+    if (s < 86400) return Math.round(s / 3600) + " h ago";
+    return new Date(ts).toLocaleString();
+  }
   function updateStatus() {
     const t = tabs.find(function (x) { return x.gid === selectedGid; });
     const el = document.getElementById("brokerSynced");
+    const dot = document.getElementById("syncDot");
     const btn = document.getElementById("syncBtn");
     const waiting = syncReq && !syncReq.done_at;
     btn.disabled = !!waiting;
     btn.innerHTML = waiting ? '<span class="spinner-border spinner-border-sm me-1"></span>Syncing…' : "Sync now";
+    dot.className = "dot" + (waiting ? " busy" : "");
     if (waiting) {
-      el.textContent = syncReq.started_at ? "reading the Google sheet…" : "starting…";
+      el.textContent = syncReq.started_at ? "Reading the Google sheet…" : "Starting…";
       return;
     }
     if (syncReq && syncReq.done_at && syncReq.ok === false && Date.now() - new Date(syncReq.done_at) < 120000) {
-      el.innerHTML = '<span class="text-danger">sync failed: ' + esc(syncReq.message) + '</span>'; return;
+      dot.className = "dot err";
+      el.innerHTML = '<span class="text-danger">Sync failed: ' + esc(syncReq.message) + '</span>'; return;
     }
     if (!t) { el.textContent = ""; return; }
-    if (t.last_error) { el.innerHTML = '<span class="text-danger">sync error: ' + esc(t.last_error) + '</span>'; }
-    else if (t.last_success) { el.textContent = "last synced " + new Date(t.last_success).toLocaleString(); }
+    if (t.last_error) { dot.className = "dot err"; el.innerHTML = '<span class="text-danger">Sync error: ' + esc(t.last_error) + '</span>'; }
+    else if (t.last_success) { el.textContent = "Synced " + ago(t.last_success); el.title = new Date(t.last_success).toLocaleString(); }
     else { el.textContent = ""; }
   }
   async function loadRows(gid) {
     try {
+      if (loadedGid !== gid) skeleton();
       const data = await apiFetch("/dispatch/broker-sheets/" + gid + "/rows");
+      if (gid !== selectedGid) return;        // the user switched tabs meanwhile
       sheet = { headers: data.headers || [], rows: data.rows || [] };
+      if (loadedGid !== gid) {
+        // New tab: drop the previous tab's sort, KPI filter and open row.
+        if (view.sort && sheet.headers.indexOf(view.sort) < 0) view.sort = null;
+        view.kpi = ""; view.term = "";
+        if (drawerRow !== null) bootstrap.Offcanvas.getOrCreateInstance(drawerEl).hide();
+        loadedGid = gid;
+      }
       renderRows();              // the sheet first; EIR marks follow a moment later
       await loadEir();
       renderRows();
     } catch (e) { console.error("broker rows", e); }
+  }
+  function renderTabs() {
+    const bar = document.getElementById("brokerTabs");
+    bar.innerHTML = "";
+    tabs.forEach(function (t) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = t.gid === selectedGid ? "active" : "";
+      b.innerHTML = esc(t.title) + '<span class="count">' + (t.row_count || 0) + "</span>";
+      b.onclick = function () { if (selectedGid === t.gid) return; selectedGid = t.gid; renderTabs(); updateStatus(); loadRows(t.gid); };
+      bar.appendChild(b);
+    });
   }
   async function loadBroker() {
     try {
@@ -255,27 +774,17 @@ if (!initAuth()) throw new Error('not authed');
       tabs = data.tabs || [];
       syncReq = data.sync_request || null;
       watchSync();
-      const bar = document.getElementById("brokerTabs");
-      const thead = document.querySelector("#brokerTable thead");
-      const tbody = document.querySelector("#brokerTable tbody");
       if (!tabs.length) {
-        bar.innerHTML = '<span class="text-muted">No sheet data yet.</span>';
-        thead.innerHTML = ""; tbody.innerHTML = "";
+        document.getElementById("brokerTabs").innerHTML = '<span class="text-muted px-2">No sheet data yet.</span>';
+        document.querySelector("#brokerTable thead").innerHTML = "";
+        document.querySelector("#brokerTable tbody").innerHTML = "";
         document.getElementById("brokerSynced").textContent = "";
         return;
       }
       if (selectedGid === null || !tabs.some(function (t) { return t.gid === selectedGid; })) {
         selectedGid = tabs[0].gid;
       }
-      bar.innerHTML = "";
-      tabs.forEach(function (t) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "btn btn-sm " + (t.gid === selectedGid ? "btn-primary" : "btn-outline-primary");
-        b.textContent = t.title + " (" + (t.row_count || 0) + ")";
-        b.onclick = function () { selectedGid = t.gid; loadBroker(); };
-        bar.appendChild(b);
-      });
+      renderTabs();
       updateStatus();
       await loadRows(selectedGid);
     } catch (e) { console.error("broker tabs", e); }
@@ -296,6 +805,7 @@ if (!initAuth()) throw new Error('not authed');
       document.getElementById("brokerSynced").innerHTML = '<span class="text-danger">' + esc(e.message) + '</span>';
     }
   };
+  applyDensity();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", loadBroker);
   else loadBroker();
   setInterval(loadBroker, 30000);
