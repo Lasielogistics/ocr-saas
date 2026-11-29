@@ -436,7 +436,7 @@ if (!initAuth()) throw new Error('not authed');
 
   // ── Track at the steamship line ───────────────────────────────────────────
   // Opens the line's own tracking page in the user's browser (no scraping). "fill" = the link opens
-  // with the container filled in (ONE checked 2026-11-28; Maersk is its documented /tracking/<no>);
+  // with the container filled in (ONE checked 2026-11-28; Maersk /tracking/<no> confirmed by hand 2026-11-28);
   // the others are best guesses or plain search pages, so the number is also copied to paste.
   const LINES = {
     MAEU: { name: "Maersk", url: "https://www.maersk.com/tracking/{c}", fill: true },
