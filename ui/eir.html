@@ -4,109 +4,148 @@
   <meta charset="utf-8"/>
   <title>EIRs — LASIE TMS</title>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <script>
+    document.documentElement.setAttribute("data-bs-theme", localStorage.getItem("tms-theme") === "dark" ? "dark" : "light");
+  </script>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <link href="tms-theme.css?v=1" rel="stylesheet"/>
   <style>
-    body { margin:0; font-family:'Segoe UI',sans-serif; background:#f9f9fb; }
-    .content { padding:1.5rem 2rem; }
-    .card { border-radius:12px; }
-    .muted-small { font-size:.8rem; color:#6c757d; }
-    table.eirs td, table.eirs th { vertical-align:middle; white-space:nowrap; font-size:.85rem; }
-    table.eirs th { font-size:.75rem; color:#6c757d; font-weight:600; }
-    table.eirs tbody tr:nth-child(even) td { background:#eef2f7; }
-    .mv { display:inline-block; padding:.1rem .5rem; border-radius:999px; font-size:.72rem; font-weight:600; }
+    /* Move pills (same colours as the moves elsewhere in TMS) */
+    .mv { display:inline-block; padding:.12rem .55rem; border-radius:999px; font-size:.72rem; font-weight:700; }
     .mv-load_out { background:#cfe2ff; color:#084298; }
     .mv-empty_in { background:#d1e7dd; color:#0f5132; }
     .mv-load_in  { background:#e2d9f3; color:#59359a; }
     .mv-empty_out{ background:#fff3cd; color:#664d03; }
-    .mv-other    { background:#f1f3f5; color:#495057; }
-    a.act { cursor:pointer; text-decoration:none; }
-    a.act:hover { text-decoration:underline; }
-    .st-found { color:#0f5132; } .st-none { color:#842029; } .st-error { color:#842029; } .st-pending { color:#6c757d; } .st-skipped { color:#6c757d; }
+    .mv-other    { background:var(--line-2); color:var(--ink-2); }
+    [data-bs-theme="dark"] .mv-load_out { background:#1d2d52; color:#9ec0ff; }
+    [data-bs-theme="dark"] .mv-empty_in { background:#163a2a; color:#7fdcab; }
+    [data-bs-theme="dark"] .mv-load_in  { background:#2c2350; color:#c3b2ff; }
+    [data-bs-theme="dark"] .mv-empty_out{ background:#3b2e13; color:#f2c46b; }
+    .st { font-weight:700; }
+    .st-found { color:var(--ok); } .st-none, .st-error { color:var(--bad); } .st-pending, .st-skipped { color:var(--ink-3); }
+    .msg { color:var(--ink-3); white-space:normal; min-width:18em; }
+    .term { font-weight:700; }
+    #getForm .form-label { font-size:.78rem; color:var(--ink-3); font-weight:600; margin-bottom:.2rem; }
+    #fileBody img { max-width:100%; background:#fff; border-radius:6px; box-shadow:0 4px 18px rgba(22,33,58,.15); }
   </style>
 </head>
 <body>
 <div id="sidebar-container"></div>
 
 <div class="content">
-  <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
-    <h2 class="mb-0">EIRs</h2>
-  </div>
-  <p class="muted-small mb-3">Gate tickets (equipment interchange receipts) saved from the terminals' EIR sites, with the
-    ticket as a PDF and picture. TMS fetches them by itself for containers on the broker sheet and on dispatch; use
-    <b>Get EIR</b> for anything else. APM and YTI for now.</p>
-
-  <div class="card shadow-sm mb-3">
-    <div class="card-body py-2">
-      <form class="row g-2 align-items-end" onsubmit="getEir(event)">
-        <div class="col-auto"><label class="form-label muted-small mb-0">Container</label>
-          <input class="form-control form-control-sm" id="gCont" placeholder="ABCD1234567" required style="width:150px;text-transform:uppercase"></div>
-        <div class="col-auto"><label class="form-label muted-small mb-0">Terminal</label>
-          <select class="form-select form-select-sm" id="gTerm"><option value="APM">APM</option><option value="YTI">YTI (Yusen)</option></select></div>
-        <div class="col-auto"><label class="form-label muted-small mb-0">About when was it there?</label>
-          <input type="date" class="form-control form-control-sm" id="gDate" required></div>
-        <div class="col-auto"><label class="form-label muted-small mb-0">Which move</label>
-          <select class="form-select form-select-sm" id="gKind">
-            <option value="around">Any move near that date</option>
-            <option value="out">Pick-up (out-gate) on that date</option>
-            <option value="in">Return (in-gate) on that date</option>
-          </select></div>
-        <div class="col-auto"><button class="btn btn-sm btn-primary" id="gBtn">Get EIR</button></div>
-        <div class="col muted-small" id="gMsg"></div>
-      </form>
+  <div class="page-head">
+    <div>
+      <h1>EIRs</h1>
+      <div class="sub">Gate tickets from APM and YTI · fetched by themselves for the broker sheet and dispatch</div>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      <div class="sync-state" id="pendingState" hidden><span class="dot busy"></span><span id="pendingLbl"></span></div>
+      <button class="theme-btn" type="button"></button>
+      <button class="btn btn-sm btn-accent px-3" type="button" data-bs-toggle="modal" data-bs-target="#getModal">Get EIR</button>
     </div>
   </div>
 
-  <div class="d-flex gap-2 align-items-end mb-2 flex-wrap">
-    <input class="form-control form-control-sm" id="fCont" placeholder="Filter by container" style="width:180px">
-    <select class="form-select form-select-sm" id="fMove" style="width:auto">
-      <option value="">All moves</option><option value="load_out">Load out</option><option value="empty_in">Empty in</option>
-      <option value="load_in">Load in</option><option value="empty_out">Empty out</option>
-    </select>
-    <input type="date" class="form-control form-control-sm" id="fFrom" style="width:auto" title="From">
-    <input type="date" class="form-control form-control-sm" id="fTo" style="width:auto" title="To">
-    <span class="muted-small ms-auto" id="count"></span>
+  <div class="tms-tabs" role="tablist" id="tabs">
+    <button type="button" class="active" data-tab="tickets">Tickets<span class="count" id="cTickets">0</span></button>
+    <button type="button" data-tab="lookups">Lookups<span class="count" id="cLookups">0</span></button>
+  </div>
+  <div class="kpis" id="kpis">
+    <button type="button" class="kpi" data-k="" style="--k:#3b5bdb"><div class="lbl">Tickets</div><div class="val" id="kAll">0</div><div class="hint">saved gate tickets</div></button>
+    <button type="button" class="kpi" data-k="APM" style="--k:#0b7285"><div class="lbl">APM</div><div class="val" id="kApm">0</div><div class="hint">Pier 400</div></button>
+    <button type="button" class="kpi" data-k="YTI" style="--k:#2f9e44"><div class="lbl">YTI</div><div class="val" id="kYti">0</div><div class="hint">Yusen, from Lynx</div></button>
+    <button type="button" class="kpi" data-k="pending" style="--k:#7048e8"><div class="lbl">Waiting</div><div class="val" id="kPending">0</div><div class="hint">lookups in progress</div></button>
+    <button type="button" class="kpi" data-k="problems" style="--k:#e03131"><div class="lbl">Not found</div><div class="val" id="kProblems">0</div><div class="hint">recent lookups with nothing / a problem</div></button>
   </div>
 
-  <div class="card shadow-sm mb-3">
-    <div class="card-body p-0" style="overflow-x:auto">
-      <table class="table eirs mb-0">
+  <div class="sheet-card">
+    <div class="toolbar">
+      <div class="search">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M11.7 10.3a6.5 6.5 0 1 0-1.4 1.4l3.5 3.5a1 1 0 0 0 1.4-1.4l-3.5-3.5ZM6.5 11a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9Z"/></svg>
+        <input type="search" class="form-control form-control-sm" id="fCont" placeholder="Container" autocomplete="off"/>
+        <kbd>/</kbd>
+      </div>
+      <select class="tool-btn" id="fMove" title="Move">
+        <option value="">All moves</option><option value="load_out">Load out</option><option value="empty_in">Empty in</option>
+        <option value="load_in">Load in</option><option value="empty_out">Empty out</option>
+      </select>
+      <select class="tool-btn" id="fTerm" title="Terminal">
+        <option value="">All terminals</option><option value="APM">APM</option><option value="YTI">YTI</option>
+      </select>
+      <input type="date" class="tool-btn" id="fFrom" title="From date">
+      <input type="date" class="tool-btn" id="fTo" title="To date">
+      <div class="ms-auto d-flex gap-2">
+        <label class="tool-btn mb-0" title="Table text size">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M2.5 13 6 3h1.6l3.5 10H9.4l-.9-2.7H5.1L4.2 13H2.5Zm3.1-4.1h2.4L6.8 5.2 5.6 8.9ZM11.2 13l1.9-5.4h1.3L16.3 13h-1.3l-.4-1.3h-1.8l-.4 1.3h-1.2Zm1.9-2.3h1.2l-.6-1.9-.6 1.9Z"/></svg>
+          <select class="ts-select border-0 bg-transparent p-0" id="textSize" aria-label="Text size" style="color:inherit;font:inherit">
+            <option value="auto">Auto (fits screen)</option><option value="s">Small</option><option value="m">Medium</option>
+            <option value="l">Large</option><option value="xl">Extra large</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="table tms-table mb-0" id="ticketsTable">
         <thead><tr>
-          <th class="ps-3">Container</th><th>Move</th><th>Arrived</th><th>Departed</th><th>Terminal</th><th>Ticket</th>
-          <th>Line</th><th>Size/type</th><th>Vessel</th><th>Seal</th><th>Driver ID</th><th class="pe-3">Proof</th>
+          <th class="pin">Container</th><th>Move</th><th>Arrived</th><th>Departed</th><th>Terminal</th><th>Ticket</th>
+          <th>Line</th><th>Size/type</th><th>Vessel</th><th>Seal</th><th>Driver ID</th><th>Proof</th>
         </tr></thead>
-        <tbody id="rows"><tr><td colspan="12" class="text-center text-muted py-4">Loading…</td></tr></tbody>
+        <tbody id="rows"><tr class="skel"><td colspan="12"><span></span></td></tr><tr class="skel"><td colspan="12"><span></span></td></tr></tbody>
       </table>
-    </div>
-  </div>
-
-  <h6 class="mt-4 mb-1">Lookups <span class="muted-small" id="pending"></span></h6>
-  <p class="muted-small mb-2">Each lookup is one search on the terminal's EIR site, covering 3 days either side of the date. Every ticket of ours
-    in that window is saved; other companies' tickets for a reused container are skipped. "Nothing found" usually means the
-    date is off by more than 3 days, or the container wasn't at APM then.</p>
-  <div class="card shadow-sm">
-    <div class="card-body p-0" style="overflow-x:auto">
-      <table class="table table-sm eirs mb-0">
-        <thead><tr><th class="ps-3">Container</th><th>Looking for</th><th>Date</th><th>From</th><th>Status</th><th class="pe-3">Asked</th></tr></thead>
+      <table class="table tms-table mb-0" id="lookupsTable" hidden>
+        <thead><tr><th class="pin">Container</th><th>Terminal</th><th>Looking for</th><th>Date</th><th>From</th><th>Status</th><th>Details</th><th>Asked</th></tr></thead>
         <tbody id="reqs"></tbody>
       </table>
+    </div>
+    <div class="foot">
+      <span id="showing"></span>
+      <span class="legend"><span class="t-muted" id="footHint">Each lookup searches the terminal's site; only our trucking company's tickets are kept</span></span>
     </div>
   </div>
 </div>
 
-<div class="modal fade" id="fileModal" tabindex="-1">
+<div class="modal fade tms-modal" id="getModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" id="getForm" onsubmit="getEir(event)">
+      <div class="modal-header py-2"><h6 class="modal-title fw-bold">Get an EIR</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body" style="background:var(--card)">
+        <div class="row g-2">
+          <div class="col-6"><label class="form-label">Container</label>
+            <input class="form-control form-control-sm" id="gCont" placeholder="ABCD1234567" required style="text-transform:uppercase"></div>
+          <div class="col-6"><label class="form-label">Terminal</label>
+            <select class="form-select form-select-sm" id="gTerm"><option value="APM">APM</option><option value="YTI">YTI (Yusen)</option></select></div>
+          <div class="col-6"><label class="form-label">About when was it there?</label>
+            <input type="date" class="form-control form-control-sm" id="gDate" required></div>
+          <div class="col-6"><label class="form-label">Which move</label>
+            <select class="form-select form-select-sm" id="gKind">
+              <option value="around">Any move near that date</option>
+              <option value="out">Pick-up (out-gate) on that date</option>
+              <option value="in">Return (in-gate) on that date</option>
+            </select></div>
+        </div>
+        <div class="small mt-2" id="gMsg" style="color:var(--ink-3)"></div>
+      </div>
+      <div class="modal-footer py-2" style="background:var(--card)"><button class="btn btn-sm btn-accent px-3" id="gBtn">Get EIR</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="modal fade tms-modal" id="fileModal" tabindex="-1">
   <div class="modal-dialog modal-xl modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header py-2">
-        <h6 class="modal-title" id="fileTitle"></h6>
-        <a class="btn btn-sm btn-outline-primary ms-auto me-2" id="fileDownload">Download</a>
+        <h6 class="modal-title fw-bold" id="fileTitle"></h6>
+        <a class="btn btn-sm btn-accent ms-auto me-2" id="fileDownload">Download</a>
         <button type="button" class="btn-close ms-0" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body p-2 text-center" id="fileBody"></div>
     </div>
   </div>
 </div>
+<div class="toast-mini" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="tms-theme.js?v=1"></script>
 <script src="auth.js?v=2"></script>
 <script src="sidebar.js"></script>
 <script>
@@ -115,11 +154,10 @@ if (!initAuth()) throw new Error('not authed');
 const KIND = { around: 'any move near', out: 'pick-up on', in: 'return on', day: 'anything on' };
 const SOURCE = { broker: 'Broker sheet', dispatch: 'Dispatch', sweep: 'Nightly check', manual: 'Asked in TMS', trigger: 'Driver completed stop' };
 const STATUS = { found: '✓ Found', none: 'Nothing found', error: 'Problem', pending: 'Waiting', skipped: 'Not needed' };
+const esc = TMS.esc;
+const state = { tab: 'tickets', tickets: [], requests: [], pending: 0, kpi: '' };
 let poll = null;
 
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-}
 // Ticket times are the terminal's local time, stored as printed.
 function fmtLocal(iso) {
   if (!iso) return '';
@@ -140,36 +178,78 @@ async function load() {
   }
   try {
     const d = await apiFetch('/eir/tickets?' + p);
-    document.getElementById('count').textContent = d.tickets.length + ' ticket' + (d.tickets.length === 1 ? '' : 's');
-    document.getElementById('rows').innerHTML = d.tickets.length ? d.tickets.map(t => `
-      <tr>
-        <td class="ps-3 fw-semibold">${esc(t.container)}</td>
-        <td><span class="mv mv-${esc(t.move)}">${esc(t.move_label)}</span></td>
-        <td>${esc(fmtLocal(t.arrived_at))}</td><td>${esc(fmtLocal(t.departed_at))}</td>
-        <td>${esc(t.terminal)}</td><td>${esc(t.ticket_no)}</td>
-        <td title="${esc(t.line_name)}">${esc(t.line_code)}</td><td>${esc(t.size_type)}</td>
-        <td>${esc(t.vessel_voyage)}</td><td>${esc(t.seals)}</td><td>${esc(t.driver_id)}</td>
-        <td class="pe-3">${t.has_png ? `<a class="act" onclick="view(${t.id},'png')">Ticket</a>` : ''}
-          ${t.has_pdf ? ` · <a class="act" onclick="view(${t.id},'pdf')">PDF</a>` : ''}</td>
-      </tr>`).join('') : '<tr><td colspan="12" class="text-center text-muted py-4">No EIRs yet.</td></tr>';
-  } catch (e) {
-    document.getElementById('rows').innerHTML = '<tr><td colspan="12" class="text-danger p-3">' + esc(e.message) + '</td></tr>';
-  }
-  loadRequests();
+    state.tickets = d.tickets;
+    state.error = null;
+  } catch (e) { state.tickets = []; state.error = e.message; }
+  await loadRequests();
+  render();
 }
 
 async function loadRequests() {
   try {
-    const d = await apiFetch('/eir/requests?limit=40');
-    document.getElementById('pending').textContent = d.pending ? `· ${d.pending} waiting` : '';
-    document.getElementById('reqs').innerHTML = d.requests.map(r => `
-      <tr><td class="ps-3">${esc(r.container)}</td><td>${esc(KIND[r.kind] || r.kind)}</td><td>${esc(r.event_date)}</td>
-      <td>${esc(SOURCE[r.source] || r.source)}</td>
-      <td class="st-${esc(r.status)}" title="${esc(r.message || '')}">${esc(STATUS[r.status] || r.status)}${r.status === 'pending' && r.attempts ? ' (try ' + (r.attempts + 1) + ')' : ''}${r.status !== 'found' && r.message ? ' · ' + esc(r.message) : ''}</td>
-      <td class="pe-3">${esc(fmtPT(r.created_at))}</td></tr>`).join('');
-    if (d.pending && !poll) poll = setInterval(load, 15000);
-    if (!d.pending && poll) { clearInterval(poll); poll = null; }
-  } catch (e) { /* the ticket list shows errors */ }
+    const d = await apiFetch('/eir/requests?limit=60');
+    state.requests = d.requests; state.pending = d.pending || 0;
+  } catch (e) { /* the tickets view shows errors */ }
+  if (state.pending && !poll) poll = setInterval(load, 15000);
+  if (!state.pending && poll) { clearInterval(poll); poll = null; }
+}
+
+function termOf(x) { return (x.terminal || 'APM').toUpperCase(); }
+function render() {
+  const term = document.getElementById('fTerm').value;
+  const tickets = state.tickets.filter(t => !term || termOf(t) === term);
+  const problems = state.requests.filter(r => r.status === 'none' || r.status === 'error');
+  let reqs = state.requests.filter(r => !term || termOf(r) === term);
+  if (state.kpi === 'pending') reqs = reqs.filter(r => r.status === 'pending');
+  if (state.kpi === 'problems') reqs = reqs.filter(r => r.status === 'none' || r.status === 'error');
+
+  document.getElementById('kAll').textContent = state.tickets.length;
+  document.getElementById('kApm').textContent = state.tickets.filter(t => termOf(t) === 'APM').length;
+  document.getElementById('kYti').textContent = state.tickets.filter(t => termOf(t) === 'YTI').length;
+  document.getElementById('kPending').textContent = state.pending;
+  document.getElementById('kProblems').textContent = problems.length;
+  document.getElementById('cTickets').textContent = tickets.length;
+  document.getElementById('cLookups').textContent = reqs.length;
+  document.querySelectorAll('.kpi').forEach(k => k.classList.toggle('on',
+    (k.dataset.k && k.dataset.k === state.kpi) || (!state.kpi && !k.dataset.k && state.tab === 'tickets' && !term)
+    || (k.dataset.k && k.dataset.k === term && state.tab === 'tickets')));
+  const ps = document.getElementById('pendingState');
+  ps.hidden = !state.pending;
+  document.getElementById('pendingLbl').textContent = state.pending + ' lookup' + (state.pending === 1 ? '' : 's') + ' waiting';
+
+  const tt = document.getElementById('ticketsTable'), lt = document.getElementById('lookupsTable');
+  tt.hidden = state.tab !== 'tickets'; lt.hidden = state.tab !== 'lookups';
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
+
+  if (state.error) {
+    document.getElementById('rows').innerHTML = `<tr><td colspan="12"><div class="empty-state"><b>Couldn't load EIRs</b>${esc(state.error)}</div></td></tr>`;
+  } else {
+    document.getElementById('rows').innerHTML = tickets.length ? tickets.map(t => `
+      <tr>
+        <td class="pin"><span class="cnum">${esc(t.container)}</span></td>
+        <td><span class="mv mv-${esc(t.move)}">${esc(t.move_label)}</span></td>
+        <td>${esc(fmtLocal(t.arrived_at))}</td><td>${esc(fmtLocal(t.departed_at))}</td>
+        <td class="term">${esc(t.terminal)}</td><td>${esc(t.ticket_no)}</td>
+        <td title="${esc(t.line_name)}">${esc(t.line_code)}</td><td>${t.size_type ? `<span class="pill p-size">${esc(t.size_type)}</span>` : ''}</td>
+        <td>${esc(t.vessel_voyage)}</td><td>${esc(t.seals)}</td><td>${esc(t.driver_id)}</td>
+        <td>${t.has_png ? `<a class="act" onclick="view(${t.id},'png')">Ticket</a>` : ''}
+          ${t.has_pdf ? ` · <a class="act" onclick="view(${t.id},'pdf')">PDF</a>` : ''}</td>
+      </tr>`).join('') : '<tr><td colspan="12"><div class="empty-state"><b>No EIRs</b>None match these filters yet.</div></td></tr>';
+  }
+  document.getElementById('reqs').innerHTML = reqs.length ? reqs.map(r => `
+    <tr><td class="pin"><span class="cnum">${esc(r.container)}</span></td><td class="term">${esc(termOf(r))}</td>
+    <td>${esc(KIND[r.kind] || r.kind)}</td><td>${esc(r.event_date)}</td>
+    <td>${esc(SOURCE[r.source] || r.source)}</td>
+    <td class="st st-${esc(r.status)}">${esc(STATUS[r.status] || r.status)}${r.status === 'pending' && r.attempts ? ' (try ' + (r.attempts + 1) + ')' : ''}</td>
+    <td class="msg">${r.status !== 'found' && r.message ? esc(r.message) : ''}</td>
+    <td>${esc(fmtPT(r.created_at))}</td></tr>`).join('')
+    : '<tr><td colspan="8"><div class="empty-state"><b>No lookups</b>Nothing here.</div></td></tr>';
+  document.getElementById('showing').innerHTML = state.tab === 'tickets'
+    ? `Showing <b>${tickets.length}</b> ticket${tickets.length === 1 ? '' : 's'}`
+    : `Showing <b>${reqs.length}</b> recent lookup${reqs.length === 1 ? '' : 's'}`;
+  document.getElementById('footHint').textContent = state.tab === 'tickets'
+    ? 'Ticket times are the terminal’s local time · click Ticket or PDF to view'
+    : 'Each lookup searches the terminal’s site; only our trucking company’s tickets are kept';
 }
 
 async function getEir(ev) {
@@ -177,16 +257,17 @@ async function getEir(ev) {
   const btn = document.getElementById('gBtn'), msg = document.getElementById('gMsg');
   btn.disabled = true;
   try {
+    const term = document.getElementById('gTerm').value;
     await apiFetch('/eir/fetch', { method: 'POST', body: JSON.stringify({
       container: document.getElementById('gCont').value, date: document.getElementById('gDate').value,
-      kind: document.getElementById('gKind').value, terminal: document.getElementById('gTerm').value }) });
-    msg.className = 'col muted-small';
-    msg.textContent = document.getElementById('gTerm').value === 'YTI'
-      ? 'Asked. YTI searches take a few seconds; it shows below when done.'
-      : 'Asked. Each search on APM takes about a minute; it shows below when done.';
+      kind: document.getElementById('gKind').value, terminal: term }) });
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('getModal')).hide();
+    TMS.toast(term === 'YTI' ? 'Asked YTI · takes a few seconds' : 'Asked APM · about a minute per search', 3500);
+    state.tab = 'lookups'; state.kpi = '';
+    msg.textContent = '';
     load();
   } catch (e) {
-    msg.className = 'col muted-small text-danger';
+    msg.style.color = 'var(--bad)';
     msg.textContent = e.message;
   } finally { btn.disabled = false; }
 }
@@ -197,23 +278,44 @@ async function view(id, kind) {
   const key = id + kind;
   if (!blobs[key]) {
     const r = await fetch(API_BASE + `/eir/tickets/${id}/file/${kind}`, { headers: { Authorization: 'Bearer ' + getToken() } });
-    if (!r.ok) { alert('Could not open the file'); return; }
+    if (!r.ok) { TMS.toast('Could not open the file'); return; }
     const cd = r.headers.get('Content-Disposition') || '';
     blobs[key] = { url: URL.createObjectURL(await r.blob()), name: (cd.match(/filename="?([^";]+)"?/) || [])[1] || `eir.${kind}` };
   }
   const f = blobs[key];
   document.getElementById('fileTitle').textContent = f.name;
   document.getElementById('fileBody').innerHTML = kind === 'png'
-    ? `<img src="${f.url}" style="max-width:100%">`
+    ? `<img src="${f.url}">`
     : `<iframe src="${f.url}" style="width:100%;height:80vh;border:0"></iframe>`;
   const dl = document.getElementById('fileDownload');
   dl.href = f.url; dl.download = f.name;
   fileModal.show();
 }
 
+// Tabs, cards, filters
+document.getElementById('tabs').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-tab]'); if (!b) return;
+  state.tab = b.dataset.tab; state.kpi = ''; render();
+});
+document.getElementById('kpis').addEventListener('click', ev => {
+  const k = ev.target.closest('.kpi'); if (!k) return;
+  const v = k.dataset.k;
+  if (v === 'pending' || v === 'problems') { state.tab = 'lookups'; state.kpi = state.kpi === v ? '' : v; }
+  else { state.tab = 'tickets'; state.kpi = ''; document.getElementById('fTerm').value = v; }
+  render();
+});
 document.getElementById('gDate').value = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
 for (const id of ['fMove', 'fFrom', 'fTo']) document.getElementById(id).addEventListener('change', load);
+document.getElementById('fTerm').addEventListener('change', render);
 let t; document.getElementById('fCont').addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 300); });
+document.addEventListener('keydown', ev => {
+  if (ev.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { ev.preventDefault(); document.getElementById('fCont').focus(); }
+});
+TMS.textSize(document.getElementById('textSize'), document.getElementById('ticketsTable'), 'eir-text-size');
+// the lookups table follows the same text size
+new MutationObserver(() => { document.getElementById('lookupsTable').className = document.getElementById('ticketsTable').className; })
+  .observe(document.getElementById('ticketsTable'), { attributes: true, attributeFilter: ['class'] });
+document.getElementById('lookupsTable').className = document.getElementById('ticketsTable').className;
 const qp = new URLSearchParams(location.search).get('container');
 if (qp) document.getElementById('fCont').value = qp;
 load();

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- TMS page template: copy this file to start a new page (look = Broker Sheet; see tms-theme.css). -->
+  <meta charset="utf-8"/>
+  <title>Page title — LASIE TMS</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <script>
+    // Saved light/dark theme before first paint (no white flash in dark mode).
+    document.documentElement.setAttribute("data-bs-theme", localStorage.getItem("tms-theme") === "dark" ? "dark" : "light");
+  </script>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <link href="tms-theme.css?v=1" rel="stylesheet"/>
+  <style>
+    /* Page-specific styles only; colours come from the theme's variables (var(--ink), var(--accent), ...). */
+  </style>
+</head>
+<body>
+<div id="sidebar-container"></div>
+
+<div class="content">
+  <!-- Header: title + one-line description on the left, actions on the right -->
+  <div class="page-head">
+    <div>
+      <h1>Page title</h1>
+      <div class="sub">What this page is for, in one line</div>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      <button class="theme-btn" type="button"></button>
+      <button class="btn btn-sm btn-accent px-3" id="mainAction" type="button">Main action</button>
+    </div>
+  </div>
+
+  <!-- Optional: tabs, then summary cards (button.kpi can filter the table; colour via --k) -->
+  <div class="tms-tabs" role="tablist">
+    <button type="button" class="active">First<span class="count">0</span></button>
+    <button type="button">Second<span class="count">0</span></button>
+  </div>
+  <div class="kpis">
+    <button type="button" class="kpi" style="--k:#3b5bdb"><div class="lbl">Rows</div><div class="val" id="kpiRows">0</div><div class="hint">all of them</div></button>
+    <button type="button" class="kpi" style="--k:#e8590c"><div class="lbl">Needs attention</div><div class="val">0</div><div class="hint">click to filter</div></button>
+  </div>
+
+  <!-- Main card: toolbar / table (the page's one scroll area) / footer -->
+  <div class="sheet-card">
+    <div class="toolbar">
+      <div class="search">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M11.7 10.3a6.5 6.5 0 1 0-1.4 1.4l3.5 3.5a1 1 0 0 0 1.4-1.4l-3.5-3.5ZM6.5 11a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9Z"/></svg>
+        <input type="search" class="form-control form-control-sm" id="q" placeholder="Search…" autocomplete="off"/>
+      </div>
+      <div class="ms-auto d-flex gap-2">
+        <label class="tool-btn mb-0" title="Table text size">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M2.5 13 6 3h1.6l3.5 10H9.4l-.9-2.7H5.1L4.2 13H2.5Zm3.1-4.1h2.4L6.8 5.2 5.6 8.9ZM11.2 13l1.9-5.4h1.3L16.3 13h-1.3l-.4-1.3h-1.8l-.4 1.3h-1.2Zm1.9-2.3h1.2l-.6-1.9-.6 1.9Z"/></svg>
+          <select class="ts-select border-0 bg-transparent p-0" id="textSize" aria-label="Text size" style="color:inherit;font:inherit">
+            <option value="auto">Auto (fits screen)</option><option value="s">Small</option><option value="m">Medium</option>
+            <option value="l">Large</option><option value="xl">Extra large</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="table tms-table sortable clickable mb-0" id="mainTable">
+        <thead><tr><th class="pin">Name</th><th>Status</th><th>Date</th></tr></thead>
+        <tbody><tr><td colspan="3"><div class="empty-state"><b>Nothing yet</b>Rows show here.</div></td></tr></tbody>
+      </table>
+    </div>
+    <div class="foot"><span id="showing"></span><span class="legend"><span class="t-muted">Click a row for details</span></span></div>
+  </div>
+</div>
+<div class="toast-mini" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="tms-theme.js?v=1"></script>
+<script src="auth.js?v=2"></script>
+<script src="sidebar.js"></script>
+<script>
+  if (!initAuth()) throw new Error("not authed");
+  TMS.textSize(document.getElementById("textSize"), document.getElementById("mainTable"), "page-text-size");
+</script>
+</body>
+</html>

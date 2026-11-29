@@ -9,132 +9,15 @@
     document.documentElement.setAttribute("data-bs-theme", localStorage.getItem("tms-theme") === "dark" ? "dark" : "light");
   </script>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <link href="tms-theme.css?v=1" rel="stylesheet"/>
   <style>
-    :root {
-      --ink:#16213a; --ink-2:#4a5672; --ink-3:#8590a6; --line:#e6e9f0; --line-2:#f0f2f7;
-      --bg:#f4f6fb; --card:#fff; --accent:#3b5bdb; --accent-soft:#edf1ff;
-      --ok:#0f7b4b; --ok-soft:#dcf5e7; --warn:#9a6200; --warn-soft:#fff2d6; --bad:#b42318; --bad-soft:#fde7e4;
-      --radius:14px;
-    }
-    body { margin:0; font-family:'Segoe UI',system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); }
-    /* The page fills the window and doesn't scroll itself: the table area is the one scroller (both
-       directions), so there is never a second scroll bar. Spacing scales with the screen. */
-    html, body { height:100%; }
-    body { overflow:hidden; }
-    .content { height:100vh; height:100dvh; box-sizing:border-box; display:flex; flex-direction:column;
-               padding:clamp(.6rem, 1.4vw, 1.6rem) clamp(.7rem, 1.8vw, 2.2rem) clamp(.5rem, 1vw, 1.2rem); }
-    .content > * { flex:none; }
-    .content > .sheet-card { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
-    .sheet-card > .toolbar, .sheet-card > .foot { flex:none; }
-
-    /* Header */
-    .page-head { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:clamp(.5rem, 1vw, 1rem);
-                 margin-bottom:clamp(.5rem, 1vh, 1.1rem); }
-    .page-head h1 { font-size:clamp(1.2rem, 1.1vw + .7rem, 1.7rem); font-weight:700; letter-spacing:-.01em; margin:0; }
-    .page-head .sub { color:var(--ink-3); font-size:.85rem; margin-top:.15rem; }
-    .sync-state { display:flex; align-items:center; gap:.45rem; font-size:.8rem; color:var(--ink-2);
-                  background:var(--card); border:1px solid var(--line); border-radius:999px; padding:.3rem .75rem; }
-    .dot { width:8px; height:8px; border-radius:50%; background:#2fb36d; box-shadow:0 0 0 0 rgba(47,179,109,.5); animation:pulse 2.4s infinite; }
-    .dot.busy { background:var(--accent); box-shadow:0 0 0 0 rgba(59,91,219,.5); animation-duration:1s; }
-    .dot.err { background:var(--bad); animation:none; }
-    @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(47,179,109,.45)} 70%{box-shadow:0 0 0 7px rgba(47,179,109,0)} 100%{box-shadow:0 0 0 0 rgba(47,179,109,0)} }
-    .btn-accent { background:var(--accent); border-color:var(--accent); color:#fff; border-radius:10px; font-weight:600; }
-    .btn-accent:hover, .btn-accent:focus { background:#2f4ac0; border-color:#2f4ac0; color:#fff; }
-    .btn-accent:disabled { background:#8ea2ec; border-color:#8ea2ec; color:#fff; }
-
-    /* Tabs */
-    #brokerTabs { display:inline-flex; align-self:flex-start; gap:.25rem; background:#e8ebf3; padding:.25rem; border-radius:12px;
-                  margin-bottom:clamp(.5rem, 1vh, 1rem); flex-wrap:wrap; }
-    #brokerTabs button { border:0; background:transparent; color:var(--ink-2); font-weight:600; font-size:.88rem;
-                         padding:.4rem .9rem; border-radius:9px; transition:background .15s, color .15s, box-shadow .15s; }
-    #brokerTabs button:hover { color:var(--ink); }
-    #brokerTabs button.active { background:#fff; color:var(--ink); box-shadow:0 1px 3px rgba(22,33,58,.12); }
-    #brokerTabs .count { font-size:.72rem; font-weight:700; color:var(--ink-3); background:var(--line-2); border-radius:999px;
-                         padding:.05rem .45rem; margin-left:.35rem; }
-    #brokerTabs button.active .count { background:var(--accent-soft); color:var(--accent); }
-
-    /* KPI cards (each one is a filter) */
-    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(clamp(104px, 9vw, 190px),1fr)); gap:clamp(.4rem, .8vw, .75rem);
-            margin-bottom:clamp(.5rem, 1vh, 1rem); }
-    .kpi { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:.75rem .95rem; text-align:left;
-           cursor:pointer; transition:transform .12s, box-shadow .12s, border-color .12s; position:relative; overflow:hidden; }
-    .kpi:hover { transform:translateY(-1px); box-shadow:0 4px 14px rgba(22,33,58,.07); }
-    .kpi.on { border-color:var(--k,var(--accent)); box-shadow:0 0 0 2px color-mix(in srgb,var(--k,var(--accent)) 22%,transparent); }
-    .kpi::before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--k,var(--accent)); opacity:.85; }
-    .kpi .lbl { font-size:.75rem; color:var(--ink-3); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
-    .kpi .val { font-size:clamp(1.2rem, .9vw + .7rem, 1.7rem); font-weight:700; line-height:1.15; font-variant-numeric:tabular-nums; }
-    /* Short windows: slimmer cards so the table keeps most of the height. */
-    @media (max-height: 820px) { .kpi { padding:.45rem .8rem; } .kpi .hint { display:none; } .page-head .sub { display:none; } }
-    @media (max-width: 1200px) { .kpi { padding:.4rem .6rem; } .kpi .lbl { font-size:.66rem; letter-spacing:.02em; } .kpi .hint { display:none; } }
-    .kpi .hint { font-size:.74rem; color:var(--ink-3); }
-    .kpi:disabled { cursor:default; opacity:.55; transform:none; box-shadow:none; }
-
-    /* Card + toolbar */
-    .sheet-card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:0 1px 2px rgba(22,33,58,.04); overflow:hidden; }
-    .toolbar { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; padding:.8rem 1rem; border-bottom:1px solid var(--line); }
-    .search { position:relative; flex:1 1 260px; max-width:380px; }
-    .search svg { position:absolute; left:.7rem; top:50%; transform:translateY(-50%); color:var(--ink-3); }
-    .search input { padding-left:2.1rem; border-radius:10px; border-color:var(--line); font-size:.88rem; background:#fafbfd; }
-    .search input:focus { background:#fff; }
-    .search kbd { position:absolute; right:.55rem; top:50%; transform:translateY(-50%); font-size:.68rem; background:var(--line-2);
-                  color:var(--ink-3); border:1px solid var(--line); box-shadow:none; padding:.05rem .35rem; }
-    .chips { display:flex; gap:.35rem; flex-wrap:wrap; }
-    .chips:empty { display:none; }
-    .chip { border:1px solid var(--line); background:#fff; color:var(--ink-2); font-size:.78rem; font-weight:600; border-radius:999px;
-            padding:.22rem .65rem; transition:all .12s; }
-    .chip:hover { border-color:#c9cfdd; color:var(--ink); }
-    .chip.on { background:var(--ink); border-color:var(--ink); color:#fff; }
-    .chip .n { opacity:.6; margin-left:.25rem; font-weight:500; }
-    .tool-btn { border:1px solid var(--line); background:#fff; color:var(--ink-2); border-radius:10px; font-size:.82rem; font-weight:600;
-                padding:.35rem .7rem; display:inline-flex; align-items:center; gap:.35rem; }
-    .tool-btn:hover { color:var(--ink); border-color:#c9cfdd; }
-    .tool-btn.on { background:var(--accent-soft); color:var(--accent); border-color:#cdd7ff; }
-    .colmenu { max-height:60vh; overflow:auto; min-width:260px; font-size:.84rem; }
-    .colmenu label { display:flex; gap:.5rem; align-items:center; padding:.2rem .9rem; cursor:pointer; }
-    .colmenu label:hover { background:var(--line-2); }
-    .colmenu .empty-tag { margin-left:auto; font-size:.68rem; color:var(--ink-3); }
-
-    /* Table */
-    .table-wrap { overflow:auto; flex:1 1 auto; min-height:160px; overscroll-behavior:contain; }
-    /* Text size: "auto" grows with the screen width; the others are fixed. */
-    #brokerTable { --tfs:clamp(12px, .42vw + 7.5px, 17px); margin:0; font-size:var(--tfs); border-collapse:separate; border-spacing:0; }
-    #brokerTable.ts-s { --tfs:12px; } #brokerTable.ts-m { --tfs:14px; } #brokerTable.ts-l { --tfs:16px; } #brokerTable.ts-xl { --tfs:19px; }
-    #brokerTable thead th { position:sticky; top:0; z-index:3; background:#f8f9fc; color:var(--ink-2); font-size:.84em; font-weight:700;
-                            text-transform:uppercase; letter-spacing:.03em; border-bottom:1px solid var(--line); padding:.6em .75em;
-                            white-space:nowrap; cursor:pointer; user-select:none; vertical-align:bottom; }
-    #brokerTable thead th:hover { color:var(--ink); background:#f0f2f8; }
-    #brokerTable thead th .arr { display:inline-block; width:.8em; color:var(--accent); }
-    /* Drag a header to move its column; the blue bar shows where it will land. */
-    #brokerTable thead th[draggable="true"] { cursor:grab; }
-    #brokerTable thead th .grip { display:inline-block; width:.7em; margin-left:-.35em; color:var(--ink-3); opacity:0; transition:opacity .12s; }
-    #brokerTable thead th:hover .grip { opacity:.8; }
-    #brokerTable thead th.dragging { opacity:.45; }
-    #brokerTable thead th.drop-before { box-shadow:inset 3px 0 0 var(--accent); }
-    #brokerTable thead th.drop-after { box-shadow:inset -3px 0 0 var(--accent); }
-    #brokerTable td.col-drag { opacity:.45; }
-    #brokerTable tbody td { padding:.42em .75em; border-bottom:1px solid var(--line-2); white-space:nowrap; vertical-align:middle; color:var(--ink); }
-    .ts-select { appearance:auto; padding-right:.4rem; cursor:pointer; }
-    #brokerTable tbody tr { cursor:pointer; animation:fadeIn .25s ease both; }
-    /* Alternating rows; hover and the open row sit on top, green EIR cells (bg-state) win over all. */
-    #brokerTable tbody tr:nth-child(even) > td { --bs-table-bg-type:#f1f4f9; }
-    #brokerTable tbody tr:hover > td { --bs-table-bg-type:#e6ecf8; }
-    #brokerTable tbody tr.sel > td { --bs-table-bg-type:#dfe6ff; }
-    #brokerTable th.pin, #brokerTable td.pin { position:sticky; left:0; z-index:2; border-right:1px solid var(--line); }
-    #brokerTable thead th.pin { z-index:4; }
-    #brokerTable td.pin { background-color:#fff; }
-    @keyframes fadeIn { from { opacity:0; transform:translateY(3px); } to { opacity:1; transform:none; } }
-    .t-long { display:inline-block; max-width:18em; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom; }
-    .t-num { font-variant-numeric:tabular-nums; text-align:right; }
-    .t-muted { color:var(--ink-3); }
-    .cnum { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-weight:700; letter-spacing:.02em; }
-    .copy { border:0; background:none; color:var(--ink-3); padding:0 .15rem; opacity:0; transition:opacity .12s; vertical-align:1px; }
-    tr:hover .copy { opacity:1; }
-    .copy:hover { color:var(--accent); }
+    /* Broker Sheet only; the shared look is tms-theme.css. */
     /* Track at the steamship line's site */
     .trk { font-size:.68rem; font-weight:700; line-height:1.2; padding:.15rem .45rem; margin-left:.35rem; border-radius:7px; vertical-align:1px;
            border:1px solid var(--line); color:var(--ink-2); background:var(--card); text-decoration:none; white-space:nowrap; }
     .trk:hover { border-color:var(--accent); color:var(--accent); }
     .trk svg { vertical-align:-1px; margin-left:.15rem; }
+    .trk-bl { margin-left:.4rem; }
     /* Line's ETA (from the TMS Tracker extension) next to the sheet's ETA */
     .eta-tag { display:inline-block; font-size:.66rem; font-weight:800; border-radius:6px; padding:.05rem .38rem; margin-left:.4rem;
                vertical-align:1px; white-space:nowrap; cursor:help; }
@@ -143,21 +26,10 @@
     .eta-arr { background:var(--accent-soft); color:var(--accent); }
     .eta-none { background:var(--bg); color:var(--ink-3); border:1px solid var(--line); }
     .eta-slip { color:var(--bad); font-weight:700; }
-    .eta-bad { background:var(--bad-soft, rgba(220,53,69,.14)); color:var(--bad); }
+    .eta-bad { background:var(--bad-soft); color:var(--bad); }
     .eta-tag.unsure { opacity:.75; border:1px dashed currentColor; }
-    .trk-bl { margin-left:.4rem; }
     .warn-box { border-radius:8px; padding:.5rem .7rem; font-size:.8rem; margin:.4rem 0; background:var(--warn-soft); color:var(--warn); }
-    .warn-box.bad { background:var(--bad-soft, rgba(220,53,69,.14)); color:var(--bad); }
-
-    /* Value pills */
-    .pill { display:inline-block; font-size:.72rem; font-weight:700; border-radius:999px; padding:.12rem .55rem; line-height:1.35; }
-    .p-yes { background:var(--ok-soft); color:var(--ok); }
-    .p-no { background:var(--line-2); color:var(--ink-3); }
-    .p-size { background:#eef0f6; color:var(--ink-2); font-family:ui-monospace,Menlo,Consolas,monospace; border-radius:6px; }
-    .p-kind { background:#f1ecff; color:#5b3cc4; }
-    .p-term { color:#fff; border-radius:7px; }
-    .p-late { background:var(--bad-soft); color:var(--bad); }
-    .p-soon { background:var(--warn-soft); color:var(--warn); }
+    .warn-box.bad { background:var(--bad-soft); color:var(--bad); }
 
     /* EIRs: gate-date cells with a saved EIR are green and open it; the button fetches one. */
     #brokerTable td.eir-cell { --bs-table-bg-state:#dcf5e7; color:var(--ok); font-weight:700; cursor:pointer; }
@@ -168,48 +40,26 @@
     .eir-btn { font-size:.7rem; font-weight:700; line-height:1.2; padding:.15rem .5rem; margin-left:.45rem; vertical-align:1px; border-radius:7px; }
     .eir-btn.btn-outline-primary { color:var(--accent); border-color:#cdd7ff; background:var(--accent-soft); }
     .eir-btn.btn-outline-primary:hover { background:var(--accent); border-color:var(--accent); color:#fff; }
-
-    .foot { display:flex; justify-content:space-between; align-items:center; padding:.55rem 1rem; font-size:.78rem; color:var(--ink-3);
-            border-top:1px solid var(--line); background:#fafbfd; flex-wrap:nowrap; gap:1rem; white-space:nowrap; }
-    .legend { display:flex; gap:1rem; align-items:center; flex-wrap:nowrap; overflow:hidden; }
-    @media (max-width: 1200px) { .legend .t-muted { display:none; } .legend { gap:.7rem; } }
-    .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:.3rem; vertical-align:-1px; }
-    .empty-state { padding:3.5rem 1rem; text-align:center; color:var(--ink-3); }
-    .empty-state b { display:block; color:var(--ink-2); font-size:1rem; margin-bottom:.2rem; }
-    .skel td { padding:.7rem !important; }
-    .skel span { display:block; height:10px; border-radius:5px; background:linear-gradient(90deg,#eef0f5 25%,#f6f7fa 50%,#eef0f5 75%);
-                 background-size:200% 100%; animation:shimmer 1.2s infinite; }
-    @keyframes shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
+    [data-bs-theme="dark"] #brokerTable td.eir-cell { --bs-table-bg-state:#173d2b; }
+    [data-bs-theme="dark"] #brokerTable td.eir-cell:hover { --bs-table-bg-state:#1d5038; }
+    [data-bs-theme="dark"] .eir-tag { background:#2f9e65; }
+    [data-bs-theme="dark"] .eir-btn.btn-outline-primary { border-color:#33417a; color:#a9bbff; }
+    [data-bs-theme="dark"] .eir-btn.btn-outline-primary:hover { background:#4c6ef5; color:#fff; }
+    [data-bs-theme="dark"] .legend i[style*="dcf5e7"] { background:#173d2b !important; border-color:#2f6b4c !important; }
 
     /* Row drawer */
-    #rowDrawer { width:440px; border-left:1px solid var(--line); }
     #rowDrawer .offcanvas-header { border-bottom:1px solid var(--line); align-items:flex-start; }
     #rowDrawer .d-title { font-size:1.15rem; }
-    .kv { display:grid; grid-template-columns:42% 58%; font-size:.84rem; }
-    .kv div { padding:.42rem 0; border-bottom:1px solid var(--line-2); }
-    .kv .k { color:var(--ink-3); font-weight:600; padding-right:.6rem; }
-    .kv .v { word-break:break-word; }
-    .sec { font-size:.72rem; text-transform:uppercase; letter-spacing:.05em; font-weight:700; color:var(--ink-3); margin:1.1rem 0 .5rem; }
     .eir-item { display:flex; align-items:center; gap:.7rem; border:1px solid var(--line); border-radius:11px; padding:.55rem .7rem;
                 margin-bottom:.45rem; cursor:pointer; transition:border-color .12s, background .12s; }
     .eir-item:hover { border-color:#a8dcbf; background:#f4fbf7; }
     .eir-item .ic { width:34px; height:34px; border-radius:9px; background:var(--ok-soft); color:var(--ok); display:grid; place-items:center; flex:none; }
     .eir-item small { color:var(--ink-3); }
+    [data-bs-theme="dark"] .eir-item:hover { background:#14281f; border-color:#2f6b4c; }
 
     /* EIR viewer */
-    #eirModal .modal-content { border:0; border-radius:16px; overflow:hidden; }
-    #eirModal .modal-body { background:#eef1f6; }
     #eirImg { max-width:100%; background:#fff; border-radius:6px; box-shadow:0 4px 18px rgba(22,33,58,.15); }
 
-    .toast-mini { position:fixed; bottom:1.2rem; left:50%; transform:translate(-50%,20px); background:var(--ink); color:#fff; font-size:.82rem;
-                  padding:.45rem .9rem; border-radius:10px; opacity:0; transition:all .2s; z-index:2000; pointer-events:none; }
-    .toast-mini.show { opacity:1; transform:translate(-50%,0); }
-
-    /* Theme toggle */
-    .theme-btn { width:34px; height:31px; display:inline-grid; place-items:center; border:1px solid var(--line); background:var(--card);
-                 color:var(--ink-2); border-radius:10px; padding:0; transition:color .15s, border-color .15s; }
-    .theme-btn:hover { color:var(--ink); border-color:var(--ink-3); }
-    .theme-btn .moon { display:none; }
     /* TMS Tracker extension: install / installed / update */
     .trk-btn { display:inline-flex; align-items:center; gap:.35rem; height:31px; padding:0 .7rem; border-radius:8px; font-size:.78rem;
                font-weight:700; border:1px solid var(--accent); background:var(--accent-soft); color:var(--accent); cursor:pointer; }
@@ -223,48 +73,6 @@
     .steps li::before { content:counter(st); position:absolute; left:0; top:-.1rem; width:1.6rem; height:1.6rem; border-radius:50%;
                         display:grid; place-items:center; font-weight:800; font-size:.8rem; background:var(--accent-soft); color:var(--accent); }
     .steps code { background:var(--bg); border:1px solid var(--line); border-radius:5px; padding:.05rem .35rem; color:var(--ink); }
-    [data-bs-theme="dark"] .theme-btn .sun { display:none; }
-    [data-bs-theme="dark"] .theme-btn .moon { display:block; }
-    body, .kpi, .sheet-card, #brokerTable td, #brokerTable th { transition:background-color .2s, color .2s, border-color .2s; }
-
-    /* Dark mode */
-    [data-bs-theme="dark"] {
-      --ink:#e4e8f1; --ink-2:#b3bbcc; --ink-3:#7f8aa1; --line:#2a3246; --line-2:#20283a;
-      --bg:#0e131d; --card:#151b29; --accent:#6f8dff; --accent-soft:#1e2950;
-      --ok:#52d394; --ok-soft:#163a2a; --warn:#f2b54f; --warn-soft:#3b2e13; --bad:#ff8378; --bad-soft:#3e1d1b;
-    }
-    [data-bs-theme="dark"] body { background:var(--bg); color:var(--ink); }
-    [data-bs-theme="dark"] .btn-accent { background:#4c6ef5; border-color:#4c6ef5; }
-    [data-bs-theme="dark"] #brokerTabs { background:#1b2233; }
-    [data-bs-theme="dark"] #brokerTabs button.active { background:#2a3349; box-shadow:0 1px 3px rgba(0,0,0,.4); }
-    [data-bs-theme="dark"] .kpi:hover { box-shadow:0 4px 14px rgba(0,0,0,.35); }
-    [data-bs-theme="dark"] .search input { background:#111725; border-color:var(--line); color:var(--ink); }
-    [data-bs-theme="dark"] .search input:focus { background:#151b29; }
-    [data-bs-theme="dark"] .chip, [data-bs-theme="dark"] .tool-btn { background:var(--card); }
-    [data-bs-theme="dark"] .chip:hover, [data-bs-theme="dark"] .tool-btn:hover { border-color:#3b4560; }
-    [data-bs-theme="dark"] .chip.on { background:var(--accent); border-color:var(--accent); color:#0e131d; }
-    [data-bs-theme="dark"] .tool-btn.on { background:var(--accent-soft); color:#a9bbff; border-color:#33417a; }
-    [data-bs-theme="dark"] #brokerTable { --bs-table-bg:var(--card); --bs-table-color:var(--ink); }
-    [data-bs-theme="dark"] #brokerTable thead th { background:#1a2132; }
-    [data-bs-theme="dark"] #brokerTable thead th:hover { background:#20283b; }
-    [data-bs-theme="dark"] #brokerTable td.pin { background-color:var(--card); }
-    [data-bs-theme="dark"] #brokerTable tbody tr:nth-child(even) > td { --bs-table-bg-type:#1a2131; }
-    [data-bs-theme="dark"] #brokerTable tbody tr:hover > td { --bs-table-bg-type:#222c42; }
-    [data-bs-theme="dark"] #brokerTable tbody tr.sel > td { --bs-table-bg-type:#26315a; }
-    [data-bs-theme="dark"] #brokerTable td.eir-cell { --bs-table-bg-state:#173d2b; }
-    [data-bs-theme="dark"] #brokerTable td.eir-cell:hover { --bs-table-bg-state:#1d5038; }
-    [data-bs-theme="dark"] .eir-tag { background:#2f9e65; }
-    [data-bs-theme="dark"] .p-size { background:#232b3e; color:var(--ink-2); }
-    [data-bs-theme="dark"] .p-kind { background:#2c2350; color:#c3b2ff; }
-    [data-bs-theme="dark"] .eir-btn.btn-outline-primary { border-color:#33417a; color:#a9bbff; }
-    [data-bs-theme="dark"] .eir-btn.btn-outline-primary:hover { background:#4c6ef5; color:#fff; }
-    [data-bs-theme="dark"] .foot { background:#121827; }
-    [data-bs-theme="dark"] .legend i[style*="dcf5e7"] { background:#173d2b !important; border-color:#2f6b4c !important; }
-    [data-bs-theme="dark"] .skel span { background:linear-gradient(90deg,#1c2334 25%,#242d42 50%,#1c2334 75%); background-size:200% 100%; }
-    [data-bs-theme="dark"] .eir-item:hover { background:#14281f; border-color:#2f6b4c; }
-    [data-bs-theme="dark"] #rowDrawer { background:var(--card); }
-    [data-bs-theme="dark"] #eirModal .modal-body { background:#0e131d; }
-    [data-bs-theme="dark"] .toast-mini { background:#e4e8f1; color:#0e131d; }
   </style>
 </head>
 <body>
@@ -291,7 +99,7 @@
     </div>
   </div>
 
-  <div id="brokerTabs" role="tablist"></div>
+  <div class="tms-tabs" id="brokerTabs" role="tablist"></div>
   <div class="kpis" id="kpis"></div>
 
   <div class="sheet-card">
@@ -324,7 +132,7 @@
       <div class="chips w-100" id="termChips"></div>
     </div>
     <div class="table-wrap" id="tableWrap">
-      <table class="table mb-0" id="brokerTable">
+      <table class="table tms-table sortable clickable mb-0" id="brokerTable">
         <thead></thead><tbody></tbody>
       </table>
     </div>
@@ -341,7 +149,7 @@
 </div>
 
 <!-- Row details -->
-<div class="offcanvas offcanvas-end" tabindex="-1" id="rowDrawer">
+<div class="offcanvas offcanvas-end tms-drawer" tabindex="-1" id="rowDrawer">
   <div class="offcanvas-header">
     <div>
       <div class="t-muted small fw-semibold" id="drSub"></div>
@@ -353,7 +161,7 @@
 </div>
 
 <!-- EIR viewer -->
-<div class="modal fade" id="eirModal" tabindex="-1">
+<div class="modal fade tms-modal" id="eirModal" tabindex="-1">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header py-2">

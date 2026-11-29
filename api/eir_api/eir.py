@@ -148,12 +148,12 @@ def recent_requests(limit: int = 50, user: dict = Depends(get_user)):
     conn = get_db()
     try:
         cur = conn.cursor()
-        cur.execute("""SELECT id, kind, event_date, source, status, attempts, last_error, created_at, done_at, container
+        cur.execute("""SELECT id, kind, event_date, source, status, attempts, last_error, created_at, done_at, container, terminal
                          FROM eir_requests WHERE tenant_id = %s ORDER BY (status = 'pending') DESC, id DESC LIMIT %s""",
                     (user["tenant_id"], min(limit, 200)))
         out = []
         for r in cur.fetchall():
-            d = _req(r); d["container"] = r[9]; out.append(d)
+            d = _req(r); d["container"] = r[9]; d["terminal"] = r[10]; out.append(d)
         cur.execute("SELECT count(*) FROM eir_requests WHERE tenant_id = %s AND status = 'pending'", (user["tenant_id"],))
         return {"requests": out, "pending": cur.fetchone()[0]}
     finally:
