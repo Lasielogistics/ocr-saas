@@ -80,7 +80,7 @@ SOURCES = [
     {"key": "piera_gate", "terminal": "PIERA", "kind": "gate", "login": "tw_piera",
      "url": "https://piera.tideworks.com/fc-PA/home/default.do?method=hours"},
 ]
-LOGIN_LABEL = {"its": "ITS TMS", "tw_pct": "PCT Forecast", "tw_piera": "Pier A Forecast", "fenix": "Fenix", "etslink": "ETSLink", "piertrucker": "Pier Trucker",
+LOGIN_LABEL = {"yti": "YTI Lynx", "its": "ITS TMS", "tw_pct": "PCT Forecast", "tw_piera": "Pier A Forecast", "fenix": "Fenix", "etslink": "ETSLink", "piertrucker": "Pier Trucker",
                "portsamerica": "Ports America", "emodal": "eModal"}
 
 

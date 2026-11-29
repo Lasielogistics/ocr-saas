@@ -41,6 +41,8 @@ SITES = [
      "terminals": ["WBCT"], "note": ""},
     {"site": "emodal", "label": "eModal", "url": "https://ecp2.emodal.com",
      "terminals": ["Several"], "note": "Empty Return Instructions lists many terminals and lines in one place."},
+    {"site": "yti", "label": "YTI Lynx", "url": "https://lynx.yti.com/Login.aspx",
+     "terminals": ["YTI"], "note": "For YTI gate tickets (EIRs)."},
     {"site": "piertrucker", "label": "Pier Trucker", "url": "https://piertrucker.com/account/login",
      "terminals": ["PCT", "Pier A"], "note": "SSA's site; only needed if the Forecast logins above don't work out."},
 ]

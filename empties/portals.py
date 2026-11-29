@@ -100,6 +100,15 @@ def _etslink(page, user, pw):
     page.press("input[name=PI_PASSWORD]", "Enter")
 
 
+def _yti(page, user, pw):
+    """YTI Lynx (lynx.yti.com): plain username/password form, no human check."""
+    page.goto("https://lynx.yti.com/Login.aspx", wait_until="domcontentloaded", timeout=45000)
+    page.wait_for_selector("#username", timeout=30000)
+    page.fill("#username", user)
+    page.fill("#password", pw)
+    page.click("#login-submit-btn")
+
+
 def _portsamerica(page, user, pw):
     page.goto("https://tosportal.portsamerica.com/", wait_until="domcontentloaded", timeout=45000)
     page.wait_for_selector("#UserName", timeout=30000)
@@ -152,7 +161,7 @@ TIDEWORKS = {"tw_pct": "https://pct.tideworks.com/fc-PCT/", "tw_piera": "https:/
 
 FORMS = {"tw_pct": _tideworks(TIDEWORKS["tw_pct"]), "tw_piera": _tideworks(TIDEWORKS["tw_piera"]),
          "its": _its, "piertrucker": _piertrucker, "fenix": _fenix, "etslink": _etslink,
-         "portsamerica": _portsamerica, "emodal": _emodal}
+         "portsamerica": _portsamerica, "emodal": _emodal, "yti": _yti}
 
 
 def is_in(site, page):
@@ -165,6 +174,8 @@ def is_in(site, page):
         return "portal.fenixmarineservices.com/apptmt-app" in url and ":8443" not in url and not pw_visible
     if site == "portsamerica":
         return "/logon" not in url.lower() and not pw_visible
+    if site == "yti":
+        return "lynx.yti.com" in url and "login.aspx" not in url.lower() and not pw_visible
     if site == "emodal":
         return url.startswith("https://ecp2.emodal.com") and not pw_visible
     return not pw_visible   # etslink: single-page app, the form just goes away
