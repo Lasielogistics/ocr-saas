@@ -59,6 +59,43 @@ def tideworks(page):
         print(name, "media:", imgs[:15])
 
 
+def yti(page):
+    """YTI Lynx: the Gate Transactions page (where gate tickets / EIRs should be). Look only, no search."""
+    page.goto("https://lynx.yti.com/Pages/Gate/gate-transactions.aspx", wait_until="domcontentloaded", timeout=45000)
+    try: page.wait_for_load_state("networkidle", timeout=20000)
+    except Exception: pass
+    page.wait_for_timeout(2000)
+    dump(page, "yti-gate-transactions")
+    fields = page.evaluate("""() => [...document.querySelectorAll('input,select,textarea,button,a.btn')].map(e => ({
+        tag: e.tagName, type: e.type || '', id: e.id, name: e.name || '', value: e.type === 'password' ? '' : (e.value || '').slice(0, 40),
+        text: (e.innerText || '').trim().slice(0, 40), ph: e.placeholder || '', visible: !!(e.offsetWidth || e.offsetHeight),
+        options: e.tagName === 'SELECT' ? [...e.options].map(o => o.value + '=' + o.text).slice(0, 15) : undefined }))
+        .filter(f => f.type !== 'hidden')""")
+    (OUT / "yti-gate-transactions-fields.json").write_text(json.dumps(fields, indent=1))
+    for f in fields:
+        if f["visible"] and f["tag"] != "SELECT": print(f)
+    if "--search" not in sys.argv:
+        return
+    # One search: our trucking company (LLOV), last 14 days.
+    import datetime as dt
+    has = page.evaluate("() => [...document.querySelectorAll('#ddnTrucking option')].some(o => o.value === 'LLOV')")
+    print("LLOV in trucker list:", has)
+    to = dt.date.today(); fr = to - dt.timedelta(days=14)
+    if has: page.select_option("#ddnTrucking", "LLOV")
+    page.fill("#txtFromDate", fr.strftime("%m/%d/%Y")); page.fill("#txtToDate", to.strftime("%m/%d/%Y"))
+    page.click("#btnSearch")
+    try: page.wait_for_load_state("networkidle", timeout=30000)
+    except Exception: pass
+    page.wait_for_timeout(3000)
+    dump(page, "yti-gate-search")
+    grids = page.evaluate(capture.GRID_JS, page.locator("body").element_handle())
+    (OUT / "yti-gate-search-tables.json").write_text(json.dumps(grids, indent=1))
+    print("tables:", [(len(g["rows"]), g["rows"][:3]) for g in grids][:3])
+    links = page.evaluate("""() => [...document.querySelectorAll('table a, table button, table input[type=button], table img')].map(a =>
+        ({t: (a.innerText || a.value || a.alt || '').trim().slice(0, 30), h: (a.href || '').slice(0, 160), on: (a.getAttribute('onclick') || '').slice(0, 160)}))""")
+    print("row links:", links[:12])
+
+
 site = sys.argv[1]
 conn = psycopg2.connect(capture.DB)
 with sync_playwright() as p:
@@ -78,7 +115,7 @@ with sync_playwright() as p:
     ok, msg, page = portals.sign_in(ctx, site, *portals.get_login(conn, site))
     print("signin", ok, msg)
     if ok:
-        {"fenix": fenix, "etslink": etslink, "tw_pct": tideworks, "tw_piera": tideworks}[site](page)
+        {"fenix": fenix, "etslink": etslink, "tw_pct": tideworks, "tw_piera": tideworks, "yti": yti}[site](page)
     (OUT / f"{site}-xhr.json").write_text(json.dumps(xhr, indent=1))
     print("xhr:", [(x["url"][:110], x["status"], x["len"]) for x in xhr])
     b.close()

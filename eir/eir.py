@@ -25,6 +25,10 @@ move) where each row opens its ticket; none -> blank. So one search per request:
 open and save every ticket that is ours (trucking company) and skip other companies' (reused
 container), and any of ours saved already.
 
+YTI (Yusen) tickets come from Lynx (lynx.yti.com), which needs our sign-in (Terminal Logins page,
+site "yti"); see yti.py. A YTI request searches the container once (Lynx returns all of its
+transactions), saves each of our moves' CTR EIR, and is found when one answers it.
+
 Run: python eir.py            (service loop)
      python eir.py --once     (scan + work the queue once, then exit)
      python eir.py --queue    (work the queue once, no scanning)
@@ -44,6 +48,8 @@ from zoneinfo import ZoneInfo
 
 import psycopg2
 import psycopg2.extras
+
+import yti
 
 DB = os.getenv("DATABASE_URL", "postgresql://tms:tms_secret_password@tms-postgres:5432/tms_main")
 BROKER_DB = os.getenv("BROKER_DATABASE_URL", DB.rsplit("/", 1)[0] + "/broker_sheets")
@@ -93,46 +99,46 @@ def parse_mdy(s):
 
 # ── Queue ─────────────────────────────────────────────────────────────────────
 
-def add_request(cur, container, kind, event_date, source, note=None, user=None):
-    """Idempotent: one request per (container, kind, date)."""
+def add_request(cur, container, kind, event_date, source, note=None, user=None, terminal="APM"):
+    """Idempotent: one request per (terminal, container, kind, date)."""
     container = (container or "").strip().upper()
     if not CONTAINER_RE.match(container) or not event_date:
         return False
-    cur.execute("""INSERT INTO eir_requests (tenant_id, container, kind, event_date, source, source_note, requested_by)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s)
+    cur.execute("""INSERT INTO eir_requests (tenant_id, terminal, container, kind, event_date, source, source_note, requested_by)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                    ON CONFLICT (tenant_id, terminal, container, kind, event_date) DO NOTHING""",
-                (TENANT, container, kind, event_date, source, note, user))
+                (TENANT, terminal, container, kind, event_date, source, note, user))
     return cur.rowcount > 0
 
 
 OUT_MOVES, IN_MOVES = ("load_out", "empty_out"), ("empty_in", "load_in")
 
 
-def covered(cur, container, kind, d):
+def covered(cur, container, kind, d, terminal="APM"):
     """Why this search isn't needed any more, or None. Containers are reused, so once the ticket
     for a move is found we stop looking for that container around that date. Manual ('around')
     lookups always run: someone asked."""
     if kind == "out":
-        cur.execute("""SELECT ticket_no FROM eir_tickets WHERE container = %s AND terminal = 'APM' AND move = ANY(%s)
+        cur.execute("""SELECT ticket_no FROM eir_tickets WHERE container = %s AND terminal = %s AND move = ANY(%s)
                         AND arrived_at::date BETWEEN %s AND %s LIMIT 1""",
-                    (container, list(OUT_MOVES), d - dt.timedelta(days=6), d + dt.timedelta(days=1)))
+                    (container, terminal, list(OUT_MOVES), d - dt.timedelta(days=6), d + dt.timedelta(days=1)))
         r = cur.fetchone()
         return f"already have its out-gate ticket {r[0]}" if r else None
     if kind == "in":
-        cur.execute("""SELECT ticket_no FROM eir_tickets WHERE container = %s AND terminal = 'APM' AND move = ANY(%s)
+        cur.execute("""SELECT ticket_no FROM eir_tickets WHERE container = %s AND terminal = %s AND move = ANY(%s)
                         AND arrived_at::date BETWEEN %s AND %s LIMIT 1""",
-                    (container, list(IN_MOVES), d - dt.timedelta(days=1), d + dt.timedelta(days=6)))
+                    (container, terminal, list(IN_MOVES), d - dt.timedelta(days=1), d + dt.timedelta(days=6)))
         r = cur.fetchone()
         return f"already have its in-gate ticket {r[0]}" if r else None
     if kind == "day":
         # Sweep / driver trigger: done once the container is back after its last out-gate.
-        cur.execute("""SELECT move, ticket_no, arrived_at FROM eir_tickets WHERE container = %s AND terminal = 'APM'
-                        AND arrived_at::date <= %s ORDER BY arrived_at DESC LIMIT 1""", (container, d))
+        cur.execute("""SELECT move, ticket_no, arrived_at FROM eir_tickets WHERE container = %s AND terminal = %s
+                        AND arrived_at::date <= %s ORDER BY arrived_at DESC LIMIT 1""", (container, terminal, d))
         r = cur.fetchone()
         if r and r[0] in IN_MOVES:
             return f"container is back (in-gate ticket {r[1]} on {r[2]:%m/%d})"
-        cur.execute("""SELECT ticket_no FROM eir_tickets WHERE container = %s AND terminal = 'APM'
-                        AND arrived_at::date = %s LIMIT 1""", (container, d))
+        cur.execute("""SELECT ticket_no FROM eir_tickets WHERE container = %s AND terminal = %s
+                        AND arrived_at::date = %s LIMIT 1""", (container, terminal, d))
         r = cur.fetchone()
         return f"already have ticket {r[0]} for that day" if r else None
     return None
@@ -153,7 +159,7 @@ def wanted(kind, d, move, day):
 # ── Sources ───────────────────────────────────────────────────────────────────
 
 def scan_broker(conn):
-    """Broker sheet rows at APM: actual out-gate date -> 'out'; in-gate date returned to APM -> 'in'."""
+    """Broker sheet rows at APM / YTI: actual out-gate date -> 'out'; in-gate date returned there -> 'in'."""
     rows = broker_rows()
     if rows is None:
         return 0
@@ -169,6 +175,13 @@ def scan_broker(conn):
         ig = parse_mdy(d.get("In-gate date"))
         if ig and since <= ig <= today() and APM_NAMES.match(d.get("Return Location") or ""):
             n += add_request(cur, c, "in", ig, "broker", "broker sheet: in-gate date, returned to APM")
+        # YTI (Yusen): same rules, tickets from Lynx
+        if yti.NAMES.match(d.get("TERMINAL") or ""):
+            og = parse_mdy(d.get("Actual Out-gate Date (In Yard)"))
+            if og and since <= og <= today():
+                n += add_request(cur, c, "out", og, "broker", "broker sheet: actual out-gate date", terminal="YTI")
+        if ig and since <= ig <= today() and yti.NAMES.match(d.get("Return Location") or ""):
+            n += add_request(cur, c, "in", ig, "broker", "broker sheet: in-gate date, returned to YTI", terminal="YTI")
     conn.commit()
     return n
 
@@ -371,7 +384,7 @@ def save_files(page, data, d, container):
     data.update(pdf_path=f"{rel}/{base}.pdf", png_path=f"{rel}/{base}.png", html_path=f"{rel}/{base}.html")
 
 
-def save_ticket(cur, data, searched):
+def save_ticket(cur, data, searched, terminal="APM", location=APM_LOCATION):
     cols = ["ticket_no", "move_raw", "move", "container", "size", "type", "height", "chassis", "chassis_size_type",
             "line_code", "line_name", "trucker_code", "trucker_name", "arrived_at", "departed_at", "vessel", "voyage",
             "vessel_call", "port", "release_no", "genset", "driver_id", "driver_name", "temp", "scale_wt", "seals",
@@ -379,12 +392,12 @@ def save_ticket(cur, data, searched):
     vals = [data.get(c) for c in cols]
     cur.execute(f"""
         INSERT INTO eir_tickets (tenant_id, terminal, location, {', '.join(cols)}, fields, searched_date)
-        VALUES (%s, 'APM', %s, {', '.join(['%s'] * len(cols))}, %s, %s)
+        VALUES (%s, %s, %s, {', '.join(['%s'] * len(cols))}, %s, %s)
         ON CONFLICT (terminal, location, ticket_no) DO UPDATE SET
             {', '.join(f'{c} = EXCLUDED.{c}' if c != 'interchange_no' else 'interchange_no = COALESCE(EXCLUDED.interchange_no, eir_tickets.interchange_no)' for c in cols if c != 'ticket_no')},
             fields = EXCLUDED.fields, fetched_at = now()
         RETURNING id, (xmax = 0)""",
-                [TENANT, APM_LOCATION, *vals, psycopg2.extras.Json(data["fields"]), searched])
+                [TENANT, terminal, location, *vals, psycopg2.extras.Json(data["fields"], dumps=lambda o: json.dumps(o, default=str)), searched])
     return cur.fetchone()
 
 
@@ -410,33 +423,37 @@ def accept_and_save(page, cur, container, kind, d, sd, data, found):
     return True
 
 
-def due_requests(conn, limit):
+def due_requests(conn, limit, terminal="APM"):
     cur = conn.cursor()
     # Claim (lease) so parallel workers never pick the same lookup; the outcome update
     # overwrites next_try_at, and a crashed worker's lookups come back after 20 minutes.
     cur.execute("""UPDATE eir_requests r SET next_try_at = now() + interval '20 minutes'
                      FROM (SELECT id FROM eir_requests
-                            WHERE status = 'pending' AND next_try_at <= now() AND terminal = 'APM'
+                            WHERE status = 'pending' AND next_try_at <= now() AND terminal = %s
                             ORDER BY (source = 'manual') DESC, event_date, id
                             LIMIT %s FOR UPDATE SKIP LOCKED) due
                     WHERE r.id = due.id
-                RETURNING r.id, r.container, r.kind, r.event_date, r.attempts, r.source""", (limit,))
+                RETURNING r.id, r.container, r.kind, r.event_date, r.attempts, r.source""", (terminal, limit))
     rows = sorted(cur.fetchall(), key=lambda r: (r[5] != "manual", r[3], r[0]))
     conn.commit()   # also ends the transaction: otherwise now() stays frozen and retries never come due
     return rows
 
 
-def any_due(conn):
+def any_due(conn, terminal="APM"):
     cur = conn.cursor()
     cur.execute("""SELECT count(*) FROM eir_requests WHERE status = 'pending' AND next_try_at <= now()
-                    AND terminal = 'APM'""")
+                    AND terminal = %s""", (terminal,))
     n = cur.fetchone()[0]
     conn.commit()
     return n
 
 
 def run_workers(conn):
-    """Work the queue with up to WORKERS parallel processes (each: python eir.py --queue)."""
+    """Work the queue with up to WORKERS parallel processes (each: python eir.py --queue). YTI lookups
+    run here, one Lynx session at a time (one search per container, few of them)."""
+    if any_due(conn, "YTI"):
+        while work_queue_yti(conn):
+            pass
     n = min(WORKERS, any_due(conn))
     if n <= 1:
         while work_queue(conn):
@@ -538,6 +555,118 @@ def work_queue(conn):
                     if not err:
                         log(f"{container} {kind} {d}: nothing found")
                 conn.commit()
+                done += 1
+        finally:
+            browser.close()
+    return done
+
+
+def finish(conn, cur, rid, container, kind, d, attempts, source, found, err, other, where):
+    """Record a lookup's outcome (shared by the terminals)."""
+    if found:
+        cur.execute("""UPDATE eir_requests SET status = 'found', attempts = attempts + 1, ticket_ids = %s,
+                       last_error = NULL, done_at = now() WHERE id = %s""", (found, rid))
+    elif err and attempts < 4:
+        cur.execute("""UPDATE eir_requests SET attempts = attempts + 1, last_error = %s,
+                       next_try_at = now() + interval '1 hour' WHERE id = %s""", (err, rid))
+    elif d >= today() - dt.timedelta(days=1) and attempts < 4 and source != "sweep":
+        cur.execute("""UPDATE eir_requests SET attempts = attempts + 1, last_error = %s,
+                       next_try_at = now() + interval '3 hours' WHERE id = %s""", ("nothing found yet; trying again later", rid))
+    else:
+        cur.execute("""UPDATE eir_requests SET status = %s, attempts = attempts + 1, last_error = %s,
+                       done_at = now() WHERE id = %s""",
+                    ("error" if err else "none", err or other or f"{where} shows no ticket of ours for that move around that date", rid))
+        if not err:
+            log(f"{container} {kind} {d}: nothing found at {where}")
+    conn.commit()
+
+
+def work_queue_yti(conn):
+    """YTI lookups: sign in to Lynx once, then per container one search (all its transactions);
+    every move of ours gets its CTR EIR saved; the request is found when one answers it."""
+    reqs = due_requests(conn, 10, "YTI")
+    if not reqs:
+        return 0
+    from playwright.sync_api import sync_playwright
+    done = 0
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=["--disable-dev-shm-usage"])
+        try:
+            ctx = browser.new_context(viewport={"width": 1100, "height": 900}, locale="en-US", timezone_id="America/Los_Angeles")
+            page = ctx.new_page()
+            login_err = None
+            try:
+                login = yti.get_login(conn)
+                if not login:
+                    login_err = "no YTI Lynx login saved (Terminal Logins page)"
+                else:
+                    yti.sign_in(page, login)
+            except Exception as e:
+                login_err = f"{type(e).__name__}: {str(e).splitlines()[0][:200]}"
+                if login:
+                    login_err = login_err.replace(login[1], "•••")
+            searched = {}
+            for rid, container, kind, d, attempts, source in reqs:
+                cur = conn.cursor()
+                why = covered(cur, container, kind, d, "YTI")
+                if why:
+                    cur.execute("""UPDATE eir_requests SET status = 'skipped', last_error = %s, done_at = now()
+                                   WHERE id = %s""", (why, rid))
+                    conn.commit()
+                    log(f"YTI {container} {kind} {d}: not searching, {why}")
+                    continue
+                found, err, other, t0, result = [], login_err, None, time.time(), "error"
+                if not err:
+                    try:
+                        rows = searched.get(container)
+                        if rows is None:
+                            rows = searched[container] = yti.search(page, container)
+                            time.sleep(PAUSE_S)
+                        result = "list" if rows else "none"
+                        mine = [r for r in rows if any(n in r["trucker"].upper() for n in OUR_TRUCKER_NAMES)]
+                        if len(mine) < len(rows):
+                            other = f"{len(rows) - len(mine)} transaction(s) of this container belong to other truckers (reused container)"
+                        for r in mine:
+                            doc = next((x for x in r["docs"] if "EIR" in x["type"].upper()), None)
+                            if not doc or r["equipment"] != container:
+                                continue
+                            cur.execute("""SELECT id, move, arrived_at FROM eir_tickets WHERE terminal = 'YTI' AND location = %s
+                                            AND (ticket_no = %s OR interchange_no = %s) LIMIT 1""",
+                                        (yti.LOCATION, r["trans"], r["trans"]))
+                            have = cur.fetchone()
+                            if have:
+                                if have[2] and wanted(kind, d, have[1], have[2].date()):
+                                    found.append(have[0])
+                                continue
+                            html = yti.ticket_html(page, r, doc)
+                            data = yti.parse_ticket(html, r)
+                            if OUR_TRUCKERS and (data["trucker_code"] or "") not in OUR_TRUCKERS:
+                                log(f"YTI {container}: ticket {data['ticket_no']} is {data['trucker_code']}, not ours")
+                                continue
+                            at = data["arrived_at"] or dt.datetime.combine(d, dt.time())
+                            rel = f"{TENANT}/eir/YTI/{at:%Y/%m}"
+                            base = f"{at:%Y-%m-%d}_{container}_{data['move']}_{data['ticket_no']}"
+                            (DOCS / rel).mkdir(parents=True, exist_ok=True)
+                            (DOCS / rel / f"{base}.html").write_text(html)
+                            yti.render(ctx, html, str(DOCS / rel / f"{base}.png"), str(DOCS / rel / f"{base}.pdf"))
+                            data.update(pdf_path=f"{rel}/{base}.pdf", png_path=f"{rel}/{base}.png", html_path=f"{rel}/{base}.html")
+                            tid, new = save_ticket(cur, data, d, "YTI", yti.LOCATION)
+                            hit = wanted(kind, d, data["move"], at.date())
+                            if hit:
+                                found.append(tid)
+                            log(f"YTI {container} {kind} {d}: ticket {data['ticket_no']} {data['move_raw']} {data['arrived_at']} "
+                                f"({'new' if new else 'already saved'}{'' if hit else ', saved but not the move asked for'})")
+                            time.sleep(PAUSE_S)
+                    except Exception as e:
+                        result, err = "error", f"{type(e).__name__}: {str(e).splitlines()[0][:200]}"
+                conn.commit()
+                cur.execute("""INSERT INTO eir_searches (request_id, terminal, location, container, search_date, result,
+                                                         ticket_id, error, duration_ms)
+                               VALUES (%s, 'YTI', %s, %s, %s, %s, %s, %s, %s)""",
+                            (rid, yti.LOCATION, container, d, result, found[0] if found else None, err,
+                             int((time.time() - t0) * 1000)))
+                conn.commit()
+                finish(conn, cur, rid, container, kind, d, attempts, source, found, err, other, "YTI (Lynx)")
                 done += 1
         finally:
             browser.close()

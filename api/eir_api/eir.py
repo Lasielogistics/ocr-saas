@@ -164,6 +164,7 @@ class FetchIn(BaseModel):
     container: str
     date: str                       # YYYY-MM-DD: roughly when the truck was at the terminal
     kind: str = "around"            # around | out | in
+    terminal: str = "APM"           # APM | YTI (where the gate move was)
 
 
 @router.post("/eir/fetch")
@@ -177,19 +178,22 @@ def fetch(body: FetchIn, user: dict = Depends(get_user)):
         raise HTTPException(status_code=422, detail="Give a date")
     if body.kind not in ("around", "out", "in"):
         raise HTTPException(status_code=422, detail="kind must be around, out or in")
+    terminal = (body.terminal or "APM").strip().upper()
+    if terminal not in ("APM", "YTI"):
+        raise HTTPException(status_code=422, detail="EIR lookup works for APM and YTI only so far")
     conn = get_db()
     try:
         cur = conn.cursor()
-        cur.execute("""INSERT INTO eir_requests (tenant_id, container, kind, event_date, source, source_note, requested_by)
-                       VALUES (%s, %s, %s, %s, 'manual', 'asked for in TMS', %s)
+        cur.execute("""INSERT INTO eir_requests (tenant_id, terminal, container, kind, event_date, source, source_note, requested_by)
+                       VALUES (%s, %s, %s, %s, %s, 'manual', 'asked for in TMS', %s)
                        ON CONFLICT (tenant_id, terminal, container, kind, event_date) DO UPDATE
                           SET status = 'pending', next_try_at = now(), attempts = 0, last_error = NULL, done_at = NULL,
                               source = 'manual', requested_by = EXCLUDED.requested_by
-                       RETURNING id""", (user["tenant_id"], c, body.kind, d, user["sub"]))
+                       RETURNING id""", (user["tenant_id"], terminal, c, body.kind, d, user["sub"]))
         rid = cur.fetchone()[0]
         cur.execute("SELECT pg_notify('eir', %s)", (str(rid),))
         audit(conn, user["tenant_id"], user["sub"], "eir_fetch", "eir_requests", None,
-              {"request_id": rid, "container": c, "date": d.isoformat()})
+              {"request_id": rid, "container": c, "date": d.isoformat(), "terminal": terminal})
         conn.commit()
         return {"ok": True, "request_id": rid}
     finally:

@@ -417,6 +417,9 @@ if (!initAuth()) throw new Error('not authed');
   const IN_COLS = ["In-gate date"];
   const OUT_MOVES = ["load_out", "empty_out"], IN_MOVES = ["empty_in", "load_in"];
   const APM = /^\s*(APM|APMT|APM\s*TERMINALS?|PIER\s*400)\b/i;
+  const YTI = /^\s*(YTI|YUSEN)\b/i;
+  // Terminals whose gate tickets TMS fetches (APM: eirinquiry site; YTI: Lynx, with our login).
+  function eirTerm(v) { v = String(v || ""); return APM.test(v) ? "APM" : YTI.test(v) ? "YTI" : null; }
   const DAY = 86400000;
 
   function containerCol(headers) {
@@ -449,17 +452,18 @@ if (!initAuth()) throw new Error('not authed');
     });
     return best;
   }
-  function atApm(r) { return APM.test(r.data.TERMINAL || "") || APM.test(r.data["Return Location"] || ""); }
-  /** A past APM gate move with no EIR yet: out-gate when picked up at APM, in-gate when returned to APM.
+  function atApm(r) { return !!(eirTerm(r.data.TERMINAL) || eirTerm(r.data["Return Location"])); }
+  function eirWhere(r) { return eirTerm(r.data.TERMINAL) || eirTerm(r.data["Return Location"]) || "the terminal"; }
+  /** A past APM/YTI gate move with no EIR yet: out-gate when picked up there, in-gate when returned there.
    *  Either out-gate column having a ticket answers the out move (pre-pulls have two out dates). */
   function missingEir(r, c) {
     if (!c || (eir[c] && eir[c].pending)) return false;
     const t = today0();
     const past = function (h) { const d = parseDay(r.data[h]); return d && d <= t; };
     const outCols = OUT_COLS.filter(past), inPast = past(IN_COLS[0]);
-    const outMissing = APM.test(r.data.TERMINAL || "") && outCols.length
+    const outMissing = eirTerm(r.data.TERMINAL) && outCols.length
       && !outCols.some(function (h) { return ticketFor(c, h, r.data[h]); });
-    const inMissing = APM.test(r.data["Return Location"] || "") && inPast && !ticketFor(c, IN_COLS[0], r.data[IN_COLS[0]]);
+    const inMissing = eirTerm(r.data["Return Location"]) && inPast && !ticketFor(c, IN_COLS[0], r.data[IN_COLS[0]]);
     return !!(outMissing || inMissing);
   }
   function fmtTime(iso) {
@@ -474,12 +478,12 @@ if (!initAuth()) throw new Error('not authed');
         + 'style="width:.6rem;height:.6rem;border-width:.12em"></span> Fetching</button>';
     }
     if (!atApm(r)) {
-      return '<button class="btn btn-outline-secondary eir-btn" disabled title="EIR lookup works for APM only so far">EIR</button>';
+      return '<button class="btn btn-outline-secondary eir-btn" disabled title="EIR lookup works for APM and YTI only so far">EIR</button>';
     }
     const have = info.tickets.map(function (t) { return t.move_label + " " + fmtTime(t.arrived_at); }).join("\n");
     const watch = info.watching ? "\n\nStill out: TMS checks APM every night until it's returned." : "";
     return '<button class="btn btn-outline-primary eir-btn" data-i="' + i + '" data-eir-fetch="' + esc(c) + '" title="'
-      + esc((have ? "Saved EIRs:\n" + have + "\n\nClick to look for more at APM" : "Fetch the EIR from APM") + watch) + '">Get EIR</button>';
+      + esc((have ? "Saved EIRs:\n" + have + "\n\nClick to look for more at " + eirWhere(r) : "Fetch the EIR from " + eirWhere(r)) + watch) + '">Get EIR</button>';
   }
 
   // ── Value formatting ──────────────────────────────────────────────────────
@@ -800,9 +804,9 @@ if (!initAuth()) throw new Error('not authed');
     if (ccol) {
       defs.push({ key: "eir", label: "With EIR", hint: "a gate ticket is saved", color: "#0f7b4b",
         test: function (r, c) { return !!(eir[c] && eir[c].tickets.length); } });
-      defs.push({ key: "missing", label: "Missing EIR", hint: "APM gate date, no ticket yet", color: "#e8590c",
+      defs.push({ key: "missing", label: "Missing EIR", hint: "APM/YTI gate date, no ticket yet", color: "#e8590c",
         test: function (r, c) { return missingEir(r, c); } });
-      defs.push({ key: "pending", label: "Fetching", hint: "looking it up at APM", color: "#7048e8",
+      defs.push({ key: "pending", label: "Fetching", hint: "looking up the ticket", color: "#7048e8",
         test: function (r, c) { return !!(eir[c] && eir[c].pending); } });
     }
     if (hasLfd) defs.push({ key: "lfd", label: "LFD alert", hint: "still at terminal, LFD ≤ 2 days", color: "#b42318",
@@ -1056,7 +1060,7 @@ if (!initAuth()) throw new Error('not authed');
             + '<div class="flex-grow-1"><div class="fw-semibold">' + esc(t.move_label) + '</div><small>' + esc(t.terminal) + " · ticket "
             + esc(t.ticket_no) + " · " + esc(fmtTime(t.arrived_at)) + "</small></div><span class=\"eir-tag\">VIEW</span></div>";
         }).join("")
-        : '<div class="t-muted small">' + (info.pending ? "Looking it up at APM…" : "No EIR saved yet.") + "</div>";
+        : '<div class="t-muted small">' + (info.pending ? "Looking it up at " + eirWhere(r) + "…" : "No EIR saved yet.") + "</div>";
     }
     html += '<div class="sec">Sheet fields</div><div class="kv">' + sheet.headers.map(function (h) {
       const v = String(r.data[h] == null ? "" : r.data[h]).trim();
@@ -1100,19 +1104,22 @@ if (!initAuth()) throw new Error('not authed');
     const outCol = OUT_COLS.find(function (h) { return parseDay(r.data[h]); });
     const outD = outCol && parseDay(r.data[outCol]);
     const inD = parseDay(r.data[IN_COLS[0]]);
-    if (outD && outD <= today && !ticketFor(c, outCol, r.data[outCol])) asks.push({ kind: "out", date: outD });
-    if (inD && inD <= today && !ticketFor(c, IN_COLS[0], r.data[IN_COLS[0]])) asks.push({ kind: "in", date: inD });
+    const outT = eirTerm(r.data.TERMINAL), inT = eirTerm(r.data["Return Location"]);
+    if (outT && outD && outD <= today && !ticketFor(c, outCol, r.data[outCol])) asks.push({ kind: "out", date: outD, terminal: outT });
+    if (inT && inD && inD <= today && !ticketFor(c, IN_COLS[0], r.data[IN_COLS[0]])) asks.push({ kind: "in", date: inD, terminal: inT });
     if (!asks.length) {
       const d = [inD, outD].filter(function (x) { return x && x <= today; }).sort(function (a, b) { return b - a; })[0] || today;
-      asks.push({ kind: "around", date: d });
+      asks.push({ kind: "around", date: d, terminal: outT || inT || "APM" });
     }
     btn.disabled = true;
     btn.textContent = "Asking…";
     try {
       for (const a of asks) {
-        await apiFetch("/eir/fetch", { method: "POST", body: JSON.stringify({ container: c, date: isoDay(a.date), kind: a.kind }) });
+        await apiFetch("/eir/fetch", { method: "POST", body: JSON.stringify({ container: c, date: isoDay(a.date), kind: a.kind,
+                                                                                terminal: a.terminal }) });
       }
-      toast("Looking up the EIR for " + c + " at APM");
+      toast("Looking up the EIR for " + c + " at " + asks.map(function (a) { return a.terminal; })
+        .filter(function (x, k, all) { return all.indexOf(x) === k; }).join(" and "));
       await loadEir();
       renderRows();
     } catch (e) {

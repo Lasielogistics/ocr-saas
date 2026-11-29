@@ -332,6 +332,8 @@ services:
       - EIR_OUR_TRUCKERS=LLOV
       # Parallel searches (each its own browser process; APM's search is ~60 s of waiting).
       - EIR_WORKERS=16
+      # Unlocks the YTI Lynx login saved on the Terminal Logins page (YTI tickets come from Lynx).
+      - TERMINAL_LOGINS_KEY=${TERMINAL_LOGINS_KEY:-}
     volumes:
       - /data/projects/tms/eir:/app
       - /data/projects/tms/dispatch-docs:/docs

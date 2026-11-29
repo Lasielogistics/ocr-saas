@@ -33,14 +33,16 @@
   </div>
   <p class="muted-small mb-3">Gate tickets (equipment interchange receipts) saved from the terminals' EIR sites, with the
     ticket as a PDF and picture. TMS fetches them by itself for containers on the broker sheet and on dispatch; use
-    <b>Get EIR</b> for anything else. APM for now.</p>
+    <b>Get EIR</b> for anything else. APM and YTI for now.</p>
 
   <div class="card shadow-sm mb-3">
     <div class="card-body py-2">
       <form class="row g-2 align-items-end" onsubmit="getEir(event)">
         <div class="col-auto"><label class="form-label muted-small mb-0">Container</label>
           <input class="form-control form-control-sm" id="gCont" placeholder="ABCD1234567" required style="width:150px;text-transform:uppercase"></div>
-        <div class="col-auto"><label class="form-label muted-small mb-0">About when was it at APM?</label>
+        <div class="col-auto"><label class="form-label muted-small mb-0">Terminal</label>
+          <select class="form-select form-select-sm" id="gTerm"><option value="APM">APM</option><option value="YTI">YTI (Yusen)</option></select></div>
+        <div class="col-auto"><label class="form-label muted-small mb-0">About when was it there?</label>
           <input type="date" class="form-control form-control-sm" id="gDate" required></div>
         <div class="col-auto"><label class="form-label muted-small mb-0">Which move</label>
           <select class="form-select form-select-sm" id="gKind">
@@ -177,9 +179,11 @@ async function getEir(ev) {
   try {
     await apiFetch('/eir/fetch', { method: 'POST', body: JSON.stringify({
       container: document.getElementById('gCont').value, date: document.getElementById('gDate').value,
-      kind: document.getElementById('gKind').value }) });
+      kind: document.getElementById('gKind').value, terminal: document.getElementById('gTerm').value }) });
     msg.className = 'col muted-small';
-    msg.textContent = 'Asked. Each search on APM takes about a minute; it shows below when done.';
+    msg.textContent = document.getElementById('gTerm').value === 'YTI'
+      ? 'Asked. YTI searches take a few seconds; it shows below when done.'
+      : 'Asked. Each search on APM takes about a minute; it shows below when done.';
     load();
   } catch (e) {
     msg.className = 'col muted-small text-danger';
