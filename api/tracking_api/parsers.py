@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+from html.parser import HTMLParser
 
 CONTAINER_RE = re.compile(r"^[A-Z]{4}\d{7}$")
 
@@ -195,4 +196,148 @@ def parse_one(body: str, kind: str) -> list[dict]:
     return rows
 
 
-PARSERS = {"MAEU": parse_maersk, "ONEY": parse_one}
+# ── Evergreen (EGLV) ──────────────────────────────────────────────────────────
+# ShipmentLink builds results into the page (the tracker sends the page HTML after filling in the
+# form). B/L search: tables with "B/L No.", "Vessel Voyage on B/L", "Estimated Date of Arrival at
+# Destination : MON-DD-YYYY" (only while the box is on the water), ports, a containers table
+# (Container No. ... Current Status | Date) and per box "Plan Moves : <box>" (Estimated Arrival
+# Date | Location | Vessel/Voyage). Container search: only the box's latest move (Date | Container
+# Moves | Location | Vessel Voyage), no B/L, no ETA. Dates have no time.
+# Samples: samples/evergreen-bl-intransit.html, evergreen-bl-discharged.html, evergreen-container-search.html
+
+class _Tables(HTMLParser):
+    """Every <table> as rows of cell texts (nested tables kept separate)."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tables, self._stack, self._skip = [], [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self._skip += 1
+        elif tag == "table":
+            self._stack.append([])
+            self.tables.append(self._stack[-1])
+        elif tag == "tr" and self._stack:
+            self._stack[-1].append([])
+        elif tag in ("td", "th") and self._stack and self._stack[-1]:
+            self._stack[-1][-1].append("")
+        elif tag == "br" and self._stack and self._stack[-1] and self._stack[-1][-1]:
+            self._stack[-1][-1][-1] += " "
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self._skip = max(0, self._skip - 1)
+        elif tag == "table" and self._stack:
+            self._stack.pop()
+
+    def handle_data(self, data):
+        if not self._skip and self._stack and self._stack[-1] and self._stack[-1][-1]:
+            self._stack[-1][-1][-1] += data
+
+
+def _tables(html: str) -> list[list[list[str]]]:
+    p = _Tables()
+    p.feed(html)
+    out = []
+    for t in p.tables:
+        rows = [[re.sub(r"\s+", " ", c).strip() for c in r] for r in t]
+        rows = [r for r in rows if any(r)]
+        if rows:
+            out.append(rows)
+    return out
+
+
+def _mdy(v) -> dt.datetime | None:
+    m = re.search(r"\b([A-Z]{3})-(\d{1,2})-(\d{4})\b", str(v or "").upper())
+    if not m:
+        return None
+    try:
+        return dt.datetime.strptime(f"{m.group(1)}-{m.group(2)}-{m.group(3)}", "%b-%d-%Y")
+    except ValueError:
+        return None
+
+
+def _vessel_voyage(v: str | None) -> tuple[str | None, str | None]:
+    v = re.sub(r"\s*\(.*?\)\s*$", "", (v or "").strip())     # drop the Chinese name in brackets
+    parts = v.split()
+    if len(parts) < 2:
+        return (v or None), None
+    return " ".join(parts[:-1]), parts[-1]
+
+
+def parse_evergreen(body: str, kind: str) -> list[dict]:
+    if kind != "page" or "<table" not in body.lower():
+        raise ValueError("Evergreen reader needs the ShipmentLink results page HTML")
+    tables = _tables(body)
+    pairs: dict[str, str] = {}                      # label -> value cells across the page
+    for t in tables:
+        for r in t:
+            for i in range(len(r) - 1):
+                k = r[i].rstrip(" :")
+                if k and k not in pairs and r[i + 1]:
+                    pairs[k] = r[i + 1]
+    text = " ".join(" ".join(r) for t in tables for r in t)
+    bl = re.sub(r"\s+", "", pairs.get("B/L No.", "")).upper() or None
+    vessel, voyage = _vessel_voyage(pairs.get("Vessel Voyage on B/L"))
+    m = re.search(r"Estimated Date of Arrival at Destination\s*:\s*([A-Z]{3}-\d{1,2}-\d{4})", text, re.I)
+    bl_eta = _mdy(m.group(1)) if m else None
+    pol, pod = pairs.get("Port of Loading"), pairs.get("Port of Discharge")
+    pod_city = (pod or "").split(",")[0].strip().upper()
+
+    plan = {}                                       # box -> (eta, vessel/voyage) from "Plan Moves : <box>"
+    for t in tables:
+        hm = re.match(r"Plan Moves\s*:\s*([A-Z]{4}\d{7})", t[0][0] if t[0] else "")
+        if hm and len(t) >= 3 and t[1][:1] == ["Estimated Arrival Date"]:
+            plan[hm.group(1)] = (_mdy(t[2][0]), t[2][2] if len(t[2]) > 2 else None)
+
+    rows = []
+    for t in tables:
+        hi = next((i for i, r in enumerate(t) if r and r[0] == "Container No."), None)
+        if hi is None:
+            continue
+        head = t[hi]
+        col = lambda r, name: r[head.index(name)] if name in head and head.index(name) < len(r) else ""
+        for r in t[hi + 1:]:
+            m = re.match(r"\s*([A-Z]{4}\s?\d{7})\b", (r[0] if r else "").upper())   # "EMCU0170051 Smart"
+            if not m:
+                continue
+            num = m.group(1).replace(" ", "")
+            if "Current Status" in head:            # B/L search
+                status, when = col(r, "Current Status"), _mdy(col(r, "Date"))
+                where = status
+                box_vessel, box_voyage = vessel, voyage
+            else:                                   # container search
+                status = " ".join(x for x in (col(r, "Container Moves"), col(r, "Location")) if x)
+                when, where = _mdy(col(r, "Date")), col(r, "Location")
+                box_vessel, box_voyage = _vessel_voyage(col(r, "Vessel Voyage")) if col(r, "Vessel Voyage") else (vessel, voyage)
+            eta, plan_vv = plan.get(num, (None, None))
+            if plan_vv:
+                box_vessel, box_voyage = _vessel_voyage(plan_vv)
+            discharged = bool(re.search(r"\bDischarged\b", status, re.I)) and (not pod_city or pod_city in where.upper()
+                                                                               or "Current Status" not in head)
+            rows.append({
+                "container": num,
+                "bl": bl,
+                "carrier": "EGLV",
+                "status": status or None,
+                "vessel": box_vessel,
+                "voyage": box_voyage,
+                "pol": pol,
+                "pod_terminal": None,              # ShipmentLink names the port, not the terminal
+                "pod_locode": None,
+                "terminal": None,
+                "atd": None,
+                "eta": eta or bl_eta,
+                "eta_original": None,
+                "eta_previous": None,
+                "ata": None,
+                "discharged_at": when if discharged else None,
+                "original_vessel": None,
+                "carrier_updated_at": None,
+            })
+    if not rows:
+        raise ValueError("no containers on the ShipmentLink page")
+    return rows
+
+
+PARSERS = {"MAEU": parse_maersk, "ONEY": parse_one, "EGLV": parse_evergreen}

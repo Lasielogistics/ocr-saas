@@ -24,9 +24,11 @@ test('rows sharing a container but not a B/L get their own answer', async () => 
   const { ctx, page } = await open();
   // ONE said ONEU0234026 is on booking TS8QU0493300: that row matches, the other two are flagged.
   await expect(row(page, 'ONEYTS8QU0493300').locator('.eta-tag')).toContainText('Arrived 11/21');
-  for (const bl of ['ONEYSGNGAX303600', 'ONEYNBOGP5063700']) {
+  // ONE's B/L searches (2026-11-28) showed the other two rows' B/Ls hold other boxes.
+  for (const [bl, real] of [['ONEYSGNGAX303600', 'TRHU6982780'], ['ONEYNBOGP5063700', 'TCNU4914740']]) {
     const tag = row(page, bl).locator('.eta-tag');
-    await expect(tag).toHaveText('Other B/L');
+    await expect(tag).toHaveText('Not on B/L');
+    await expect(tag).toHaveAttribute('title', new RegExp(real));
     console.log(bl, '->', await tag.getAttribute('title'));
   }
   await row(page, 'ONEYSGNGAX303600').locator('xpath=ancestor::table').screenshot({ path: 'tracker-bl-table.png', clip: undefined }).catch(() => {});
@@ -85,7 +87,7 @@ test('a B/L that lists another box flags the row', async () => {
   await expect(tag).toHaveText('Not on B/L', { timeout: 10000 });
   console.log('title:', await tag.getAttribute('title'));
   await r.locator('td').nth(2).click();
-  await expect(page.locator('#rowDrawer .warn-box')).toContainText('lists TESU1234567');
+  await expect(page.locator('#rowDrawer .warn-box')).toContainText('TESU1234567');
   await page.locator('#rowDrawer .offcanvas-body').screenshot({ path: 'tracker-bl-drawer.png' });
   await ctx.close();
 });

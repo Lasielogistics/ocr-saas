@@ -1,0 +1,2716 @@
+<html><head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <title>ShipmentLink - Cargo Tracking</title>
+    
+    <script language="JavaScript" src="/tdb1/html/TDB1_CargoTracking.js?d=1795932706520"></script>
+	<script language="JavaScript" src="/tuf1/js/TUF1_ToolTip.js"></script>
+	<script language="JavaScript" src="/tuf1/js/TUF1_DynamicReqV2.js"></script>
+	
+	<link rel="stylesheet" type="text/css" href="/tuf1/css/TUF1_Fullscreen.css?v=1755574339000">
+	<link rel="stylesheet" type="text/css" href="/_util_lib/fontawesome/5.15.3/css/all.min.css">
+	<script language="JavaScript" src="/tuf1/js/TUF1_Fullscreen.js"></script>
+	
+	<style type="text/css">
+	<!--
+	.style1 {color: #FF0000}
+	-->
+	</style>
+	</head>
+    <body bgcolor="#FFFFFF" text="#000000" leftmargin="0" topmargin="0" marginwidth="0" marginheight="0" oncontextmenu="window.event.returnValue=false" onload="javascript:setDefault();">
+    
+<style type="text/css">
+<!--
+.DEK {POSITION:absolute;VISIBILITY:hidden;Z-INDEX:200;}
+.Title {font-family: "Verdana", "Arial", "Helvetica", "sans-serif"; font-size: 18px;}
+-->
+</style>
+<a name="top"></a>
+<div id="dek" class="dek"></div>
+<script language="JavaScript" src="/tdb1/html/TDB1_PopText.js"></script>
+
+        
+
+
+
+<link rel="stylesheet" href="/_util_lib/fontawesome/5.15.3/css/all.min.css" type="text/css">
+<link rel="stylesheet" media="screen and (min-width: 0px) and (max-width: 1400px)" href="/tuf1/css/TUF1_Main_s.css?v=1755574339000">
+<link rel="stylesheet" media="screen and (min-width: 1401px)" href="/tuf1/css/TUF1_Main.css?v=1755574339000">
+
+
+
+<link rel="stylesheet" href="/tuf1/css/TUF1_MainStyle.css?v=1755574339000">
+
+
+
+
+
+	<script type="text/javascript">
+		var COOKIE_ALLOW_MAP = {
+	"ESSENTIAL_COOKIE":{
+		"COOKIE":[
+			"FUNC_COOKIE","ANALYTICS_COOKIE","MARKETING_COOKIE","JSESSIONID","COOKIE_CONSENT"
+		],
+		"LOCAL_STORAGE":[
+			"SR_DOC_TYPE","SR_DOC_NO","requestURL","CG_UUI_NEVER_SHOW_MSG"
+		]
+	},
+	"FUNC_COOKIE": {
+		"COOKIE":"*",
+		"LOCAL_STORAGE":"*"
+	},	
+	"ANALYTICS_COOKIE": {
+		"COOKIE":"*",
+		"LOCAL_STORAGE":"*"
+	},	
+	"MARKETING_COOKIE":{
+		"COOKIE":"*",
+		"LOCAL_STORAGE":"*"
+	}
+}
+
+
+
+	</script>
+
+<script type="text/javascript" src="/_ui/js/ec_tools/_privacyUtil.js?v=1752059477000"></script>
+<link rel="stylesheet" type="text/css" href="/tuf1/css/TUF1_PopupCalendar.css?v=1755574339000/">
+<link rel="stylesheet" type="text/css" href="/tuf1/css/TUF1_RightBox.css?v=1755574339000/">
+
+<script type="text/javascript" src="/tuf1/js/TUF1_DynamicReqV2.js?v=1755574348000"></script>
+<script type="text/javascript" src="/tuf1/js/TUF1_AllInOneAsync_v020.js?v=1755574348000"></script>
+<script type="text/javascript" src="/tuf1/js/TUF1_Captcha.js?v=1755574348000"></script>
+<script type="text/javascript" src="/tuf1/js/TUF1_RightBox.js?v=1755574348000"></script>
+<script type="text/javascript" src="/tuf1/html/TUF1_DynamicReq.js?v=1755574342000"></script>
+<script type="text/javascript" src="/tuf1/html/TUF1_CacheData.js?v=1755574342000"></script>
+<script>
+//if ("< %=EC_GlobalConfig.get("EC_WEB").toLowerCase()%>" !== (top.location.hostname)){
+//	location.href="https://< %=EC_GlobalConfig.get("EC_WEB")%>"; 
+//}
+
+function showLangLayerMsg() {
+
+}
+
+function saveLangSetting(lang,controller,check) {
+	if(window?.ec?.tools?.privacy?.cookie?.checkItem || (() => true)("WEB_CTRY_LANG")){
+	    //set cookie
+	    var date = new Date((new Date()).getTime() + 2592000000);
+	    document.cookie = "WEB_CTRY_LANG=US_"+lang+";path=/;expires=" + date.toGMTString();
+	    // reload page
+	    location.reload();
+	}
+}   
+</script>
+
+
+
+
+
+<div id="shipmentlink_lang_layer" style="width:300px;height:200px;position:absolute;top:20%;left:50%;margin-left:-150px;z-index:99999;display:none;">
+    <div style="position:absolute;width:300px;height:200px;left:0px;top:150px;background-image:url('/tuf1/images/ec_lang_check.gif');background-repeat:no-repeat;"></div>
+    <div style="position:absolute;width:280px;heigh:10px;left:15px;top:200px;" align="center">
+        <font class="f16tilb2">Would you use language: <b>Español</b> ?</font>
+    </div>  
+    <div style="position:absolute;width:400px;left:23px;top:270px;">
+        <button type="button" style="width:250px;" onclick="javascript:saveLangSetting('es','Y','Y');">Yes, please continue.</button><br>
+        <button type="button" style="width:250px;" onclick="javascript:saveLangSetting('en','Y','Y');">No, use English.</button><br>
+    </div>  
+</div>
+<script>showLangLayerMsg();</script>
+
+
+<div class="ec-header">
+	<div class="ec-navbar">
+		<div class="ec-web-brand">
+			<a class="ec-header-btn" href="https://www.shipmentlink.com" id="link_home" style="display: inline-block;">
+				<img class="" src="/_ui/images/slk_logo_white.svg" alt="shipmentlink logo" style="height:50px;">
+			</a>
+			
+		</div>
+		
+
+
+
+<div class="ec-top-menu">
+
+	<div class="dpdown">
+		<button class="ec-header-btn dpbtn dpdown-toggle" id="" type="button">All-in-One</button>
+		<div class="dpdown-menu " style="width:740px;">
+			<div class="dpmenu-card">
+				<div class="dpmenu-row">
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">Dashboard</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;defaultFunc=DASHBOARD" target="_self">
+							Dashboard
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">Booking</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=EB" target="_self">
+							Booking
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">Demurrage &amp; Detention</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=DM" target="_self">
+							View Details &amp; Calculate
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">My Export</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=BI" target="_self">
+							B/L Instruction
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=BIENS" target="_self">
+							Supplementary EU ENS Data
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=PF" target="_self">
+							Proofreading
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tdb2/jsp/TDB2_InternetBL.jsp" target="_self">
+							Non-negotiable B/L
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=ET" target="_self">
+							i-B/L
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=EP" target="_self">
+							i-Dispatch
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/ebl1/jsp/EBL1_Information.jsp" target="_self">
+							eBL
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">My Import</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=AN" target="_self">
+							Arrival Notice
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/mdb1/jsp/MDB1_QueryOrder.jsp" target="_self">
+							Import Door Delivery
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=IS" target="_self">
+							US Importer Security Filing (ISF)
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=DF" target="_self">
+							Drop Off Request
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">My Payment</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=FD" target="_self">
+							Freight Details
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=IV" target="_self">
+							i-Invoice
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=EC" target="_self">
+							e-Payment
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">VGM</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/EVG1_ReportVGMController.do?action=vgmIndex" target="_self">
+							Submitting VGM
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/eqc1/jsp/EQC1_Container_Tare_Weight_Search.jsp" target="_self">
+							Container Tare Weight
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="dpdown">
+		<button class="ec-header-btn dpbtn dpdown-toggle" id="" type="button">Tracking</button>
+		<div class="dpdown-menu " style="width:740px;">
+			<div class="dpmenu-card">
+				<div class="dpmenu-row">
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">Tracking</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://ct.shipmentlink.com/servlet/TDB1_CargoTracking.do" target="_self">
+							Cargo Tracking
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TDB1_MemberTracking.do" target="_self">
+							Member Tracking
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tdb1/jsp/iot/TDB1_SmartIOT.jsp" target="_self">
+							EverDRY SMART
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">Reefer Online Service</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tdb1/jsp/sr/TDB1_SmartReefer.jsp" target="_self">
+							Reefer Online Service
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">N.American Information</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/ena1/jsp/ENA1_CanadaWareHouse.jsp" target="_self">
+							Canada WareHouse &amp; Sublocation Codes
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tdb1/jsp/TDB1_UsaItLocation.jsp" target="_self">
+							U.S.A. IT Location
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/ena1/jsp/ENA1_RailStatus.jsp" target="_self">
+							N.America Rail Information
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">e-Report</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TAM1_ShipmentReportController.do" target="_self">
+							Shipment Statistics
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TDB1_TRController.do" target="_self">
+							Tracking Report
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tdb1/jsp/en/TDB1_EventNotification.jsp" target="_self">
+							Event Notification
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="dpdown">
+		<button class="ec-header-btn dpbtn dpdown-toggle" id="" type="button">Sailing Schedule</button>
+		<div class="dpdown-menu dpdown-menu-end" style="width:740px;">
+			<div class="dpmenu-card">
+				<div class="dpmenu-row">
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">Schedule</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://ss.shipmentlink.com/tvs2/jsp/TVS2_LongTermMenu.jsp?type=L" target="_self">
+							Search by Area
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://ss.shipmentlink.com/tvs2/jsp/TVS2_InteractiveSchedule.jsp" target="_self">
+							Search by Point
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://ss.shipmentlink.com/tvs2/jsp/TVS2_VesselSchedule.jsp" target="_self">
+							Search by Vessel
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">Vessel</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://ss.shipmentlink.com/tvs2/jsp/TVS2_VesselArrivalTime.jsp" target="_self">
+							Vessel Arrival Time
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://ss.shipmentlink.com/tvs2/jsp/TVS2_TerminalProspect.jsp" target="_self">
+							Terminal Prospect
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://ss.shipmentlink.com/tvs2/jsp/TVS2_LongTermMenu.jsp?type=S" target="_self">
+							Routing Network
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://ss.shipmentlink.com/tvi1/jsp/TVI1_VesselParticulars.jsp" target="_self">
+							Vessel Particulars
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">Subscription</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tvs3/jsp/TVS3_SchedulesMail.jsp" target="_self">
+							Schedule e-mail
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="dpdown">
+		<button class="ec-header-btn dpbtn dpdown-toggle" id="" type="button">EDI/API</button>
+		<div class="dpdown-menu dpdown-menu-end" style="width:500px;">
+			<div class="dpmenu-card">
+				<div class="dpmenu-row">
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">EDI</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tam1/jsp/TAM1_EdiRegisterNotice.jsp" target="_self">
+							EDI Service
+							<i class="fas fa-lock-alt ec-text-default ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">API</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/_ec/APIPORTAL_Home" target="_blank">
+							API Portal
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="dpdown">
+		<button class="ec-header-btn dpbtn dpdown-toggle" id="" type="button">Location</button>
+		<div class="dpdown-menu dpdown-menu-end" style="width:740px;">
+			<div class="dpmenu-card">
+				<div class="dpmenu-row">
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">Asia</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/cn/" target="_blank">
+							China
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/hk/" target="_self">
+							Hong Kong
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/in/" target="_self">
+							India
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/id/" target="_self">
+							Indonesia
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/jp/" target="_self">
+							Japan
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/jo/" target="_self">
+							Jordan
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/kr/" target="_self">
+							Korea (South)
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/my/" target="_self">
+							Malaysia
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/ph/" target="_self">
+							Philippines
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tw/" target="_self">
+							Taiwan
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/th/" target="_self">
+							Thailand
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tr/" target="_self">
+							Turkey
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/ae/" target="_self">
+							United Arab Emirates
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/vn/" target="_self">
+							Vietnam
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">America</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/ar/" target="_self">
+							Argentina
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/br/" target="_self">
+							Brazil
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/cl/" target="_self">
+							Chile
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/co/" target="_self">
+							Colombia
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/ec/" target="_self">
+							Ecuador
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/mx/" target="_self">
+							Mexico
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/pa/" target="_self">
+							Panama
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/pe/" target="_self">
+							Peru
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/uy/" target="_self">
+							Uruguay
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="dpmenu-col-auto dpmenu-column">
+
+			<div class="dpitem-first">Europe</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/de/" target="_self">
+							Germany
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/it/" target="_self">
+							Italy
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/nl/" target="_self">
+							Netherlands
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/pl/" target="_self">
+							Poland
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/es/" target="_self">
+							Spain
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/gb/" target="_self">
+							United Kingdom
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="dpdown">
+		<button class="ec-header-btn dpbtn dpdown-toggle" id="" type="button">Others</button>
+		<div class="dpdown-menu dpdown-menu-end" style="width:;">
+			<div class="dpmenu-card">
+				<div class="dpmenu-row">
+
+		<div class="dpmenu-col-auto dpmenu-column">
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/msq1/jsp/MSQ1_Index.jsp" target="_self">
+							Tariff &amp; Rates
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.evergreen-line.com/blclauses/jsp/BookingTermsConditions.jsp" target="_self">
+							Booking Terms and Conditions
+							
+						</a>
+					</li>
+
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tdb2/jsp/TDB2_Blclause.jsp" target="_self">
+							Bill of Lading Clauses
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+				</div>
+			</div>
+		</div>
+	</div>
+
+		<div class="dpdown">
+			<a class="ec-header-btn normalbtn" href="https://www.shipmentlink.com/tcc1/jsp/TCC1_Contact.jsp" target="_self" style="display: flex;align-items: center;">Contact us</a>
+		</div>
+
+
+</div>
+<div class="ec-user-box dpdown" data-ec-login="false">
+	<button class="ec-header-btn dpbtn dpdown-toggle" id="btn_user_box" title="Member Info" type="button">
+		<i class="fas fa-user fa-lg dpbtn-fa"></i>
+		<i class="fas fa-user-circle fa-2x dpbtn-fa"></i>
+	</button>
+	<ul class="dpdown-menu dpdown-menu-end" aria-labelledby="btn_user_box" data-bs-popper="none">
+		
+		<li class="user-is-logout"><a class="dpdown-item" href="https://www.shipmentlink.com/tam1/jsp/TAM1_RegisterDispatcher.jsp" target="" id="dpitem_user_register">Register</a></li>
+		<li class=""><a class="dpdown-item " href="https://www.shipmentlink.com/servlet/TAM1_SpMaintainController.do" target="" id="dpitem_user_profile">Update My Password or Profile</a></li>
+		<li class=""><a class="dpdown-item " href="https://www.shipmentlink.com/tam1/jsp/TAM1_UsrUpdateService.jsp" target="" id="dpitem_user_services">Apply E-Commerce Services</a></li>
+		<li class=""><span class="dpdown-item ec-pointer" id="dpitem_user_cookie_preferences">Manage cookie preferences</span></li>
+		<li class=""><hr class="dpdown-divider"></li>
+		
+			<li class="user-is-logout"><a class="dpdown-item" href="https://www.shipmentlink.com/tam1/jsp/TAM1_Login.jsp" target="" id="dpitem_user_login">Login</a></li>
+        
+	</ul>	
+</div>
+<div class="ec-menu-box dpdown">
+	<button class="ec-header-btn normalbtn" id="btn_menu_box" title="Website menu" type="button">
+		<i class="fas fa-bars"></i>
+	</button>
+</div>
+
+
+	</div>
+</div>
+
+
+
+
+
+
+
+
+<div class="offcvs" id="offcanvas_menu" aria-labelledby="offcanvas_right_label">
+	<div class="offcvs-header">
+		<h5 id="offcanvas_right_label"></h5><button class="btn-close" data-ec-dismiss="offcanvas" aria-label="Close" type="button">×</button>
+	</div>
+	<div class="offcvs-body"><div class="accd" id="accdGlobalMenu">
+
+	<div class="accd-item">
+        <h2 class="accd-header" id="globalmenu-heading1">
+            <button class="accd-button collapsed" data-bs-toggle="collapse" data-ec-target="#globalmenu-collapse1" data-ec-parent="#accdGlobalMenu" aria-expanded="false" aria-controls="globalmenu-collapse1" type="button">
+                All-in-One
+            </button>
+        </h2>
+        <div class="accd-collapse" id="globalmenu-collapse1" aria-labelledby="globalmenu-heading1" data-bs-parent="#accdArrow">
+            <div class="accd-body">
+            <div class="accd-row">
+            
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">Dashboard</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;defaultFunc=DASHBOARD" target="_self">
+							Dashboard
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">Booking</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=EB" target="_self">
+							Booking
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">Demurrage &amp; Detention</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=DM" target="_self">
+							View Details &amp; Calculate
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">My Export</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=BI" target="_self">
+							B/L Instruction
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=BIENS" target="_self">
+							Supplementary EU ENS Data
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=PF" target="_self">
+							Proofreading
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tdb2/jsp/TDB2_InternetBL.jsp" target="_self">
+							Non-negotiable B/L
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=ET" target="_self">
+							i-B/L
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=EP" target="_self">
+							i-Dispatch
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/ebl1/jsp/EBL1_Information.jsp" target="_self">
+							eBL
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">My Import</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=AN" target="_self">
+							Arrival Notice
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/mdb1/jsp/MDB1_QueryOrder.jsp" target="_self">
+							Import Door Delivery
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=IS" target="_self">
+							US Importer Security Filing (ISF)
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=DF" target="_self">
+							Drop Off Request
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">My Payment</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=FD" target="_self">
+							Freight Details
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=IV" target="_self">
+							i-Invoice
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TUF1_ControllerServlet.do?action=allInOne&amp;lang=en&amp;defaultFunc=EC" target="_self">
+							e-Payment
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">VGM</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/EVG1_ReportVGMController.do?action=vgmIndex" target="_self">
+							Submitting VGM
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/eqc1/jsp/EQC1_Container_Tare_Weight_Search.jsp" target="_self">
+							Container Tare Weight
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+			</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="accd-item">
+        <h2 class="accd-header" id="globalmenu-heading2">
+            <button class="accd-button collapsed" data-bs-toggle="collapse" data-ec-target="#globalmenu-collapse2" data-ec-parent="#accdGlobalMenu" aria-expanded="false" aria-controls="globalmenu-collapse2" type="button">
+                Tracking
+            </button>
+        </h2>
+        <div class="accd-collapse" id="globalmenu-collapse2" aria-labelledby="globalmenu-heading2" data-bs-parent="#accdArrow">
+            <div class="accd-body">
+            <div class="accd-row">
+            
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">Tracking</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://ct.shipmentlink.com/servlet/TDB1_CargoTracking.do" target="_self">
+							Cargo Tracking
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TDB1_MemberTracking.do" target="_self">
+							Member Tracking
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tdb1/jsp/iot/TDB1_SmartIOT.jsp" target="_self">
+							EverDRY SMART
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">Reefer Online Service</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tdb1/jsp/sr/TDB1_SmartReefer.jsp" target="_self">
+							Reefer Online Service
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">N.American Information</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/ena1/jsp/ENA1_CanadaWareHouse.jsp" target="_self">
+							Canada WareHouse &amp; Sublocation Codes
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tdb1/jsp/TDB1_UsaItLocation.jsp" target="_self">
+							U.S.A. IT Location
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/ena1/jsp/ENA1_RailStatus.jsp" target="_self">
+							N.America Rail Information
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">e-Report</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TAM1_ShipmentReportController.do" target="_self">
+							Shipment Statistics
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/servlet/TDB1_TRController.do" target="_self">
+							Tracking Report
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tdb1/jsp/en/TDB1_EventNotification.jsp" target="_self">
+							Event Notification
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+			</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="accd-item">
+        <h2 class="accd-header" id="globalmenu-heading3">
+            <button class="accd-button collapsed" data-bs-toggle="collapse" data-ec-target="#globalmenu-collapse3" data-ec-parent="#accdGlobalMenu" aria-expanded="false" aria-controls="globalmenu-collapse3" type="button">
+                Sailing Schedule
+            </button>
+        </h2>
+        <div class="accd-collapse" id="globalmenu-collapse3" aria-labelledby="globalmenu-heading3" data-bs-parent="#accdArrow">
+            <div class="accd-body">
+            <div class="accd-row">
+            
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">Schedule</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://ss.shipmentlink.com/tvs2/jsp/TVS2_LongTermMenu.jsp?type=L" target="_self">
+							Search by Area
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://ss.shipmentlink.com/tvs2/jsp/TVS2_InteractiveSchedule.jsp" target="_self">
+							Search by Point
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://ss.shipmentlink.com/tvs2/jsp/TVS2_VesselSchedule.jsp" target="_self">
+							Search by Vessel
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">Vessel</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://ss.shipmentlink.com/tvs2/jsp/TVS2_VesselArrivalTime.jsp" target="_self">
+							Vessel Arrival Time
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://ss.shipmentlink.com/tvs2/jsp/TVS2_TerminalProspect.jsp" target="_self">
+							Terminal Prospect
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://ss.shipmentlink.com/tvs2/jsp/TVS2_LongTermMenu.jsp?type=S" target="_self">
+							Routing Network
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://ss.shipmentlink.com/tvi1/jsp/TVI1_VesselParticulars.jsp" target="_self">
+							Vessel Particulars
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">Subscription</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tvs3/jsp/TVS3_SchedulesMail.jsp" target="_self">
+							Schedule e-mail
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+			</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="accd-item">
+        <h2 class="accd-header" id="globalmenu-heading4">
+            <button class="accd-button collapsed" data-bs-toggle="collapse" data-ec-target="#globalmenu-collapse4" data-ec-parent="#accdGlobalMenu" aria-expanded="false" aria-controls="globalmenu-collapse4" type="button">
+                EDI/API
+            </button>
+        </h2>
+        <div class="accd-collapse" id="globalmenu-collapse4" aria-labelledby="globalmenu-heading4" data-bs-parent="#accdArrow">
+            <div class="accd-body">
+            <div class="accd-row">
+            
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">EDI</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tam1/jsp/TAM1_EdiRegisterNotice.jsp" target="_self">
+							EDI Service
+							<i class="fas fa-lock-alt ec-text-default fa-xs ec-fs-10"></i>
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">API</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/_ec/APIPORTAL_Home" target="_blank">
+							API Portal
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+			</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="accd-item">
+        <h2 class="accd-header" id="globalmenu-heading5">
+            <button class="accd-button collapsed" data-bs-toggle="collapse" data-ec-target="#globalmenu-collapse5" data-ec-parent="#accdGlobalMenu" aria-expanded="false" aria-controls="globalmenu-collapse5" type="button">
+                Location
+            </button>
+        </h2>
+        <div class="accd-collapse" id="globalmenu-collapse5" aria-labelledby="globalmenu-heading5" data-bs-parent="#accdArrow">
+            <div class="accd-body">
+            <div class="accd-row">
+            
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">Asia</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/cn/" target="_blank">
+							China
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/hk/" target="_self">
+							Hong Kong
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/in/" target="_self">
+							India
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/id/" target="_self">
+							Indonesia
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/jp/" target="_self">
+							Japan
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/jo/" target="_self">
+							Jordan
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/kr/" target="_self">
+							Korea (South)
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/my/" target="_self">
+							Malaysia
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/ph/" target="_self">
+							Philippines
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tw/" target="_self">
+							Taiwan
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/th/" target="_self">
+							Thailand
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tr/" target="_self">
+							Turkey
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/ae/" target="_self">
+							United Arab Emirates
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/vn/" target="_self">
+							Vietnam
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">America</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/ar/" target="_self">
+							Argentina
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/br/" target="_self">
+							Brazil
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/cl/" target="_self">
+							Chile
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/co/" target="_self">
+							Colombia
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/ec/" target="_self">
+							Ecuador
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/mx/" target="_self">
+							Mexico
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/pa/" target="_self">
+							Panama
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/pe/" target="_self">
+							Peru
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/uy/" target="_self">
+							Uruguay
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+		<div class="accd-col-12">
+
+			<div class="dpitem-first">Europe</div>
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/de/" target="_self">
+							Germany
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/it/" target="_self">
+							Italy
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/nl/" target="_self">
+							Netherlands
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/pl/" target="_self">
+							Poland
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/es/" target="_self">
+							Spain
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/gb/" target="_self">
+							United Kingdom
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+			</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="accd-item">
+        <h2 class="accd-header" id="globalmenu-heading6">
+            <button class="accd-button collapsed" data-bs-toggle="collapse" data-ec-target="#globalmenu-collapse6" data-ec-parent="#accdGlobalMenu" aria-expanded="false" aria-controls="globalmenu-collapse6" type="button">
+                Others
+            </button>
+        </h2>
+        <div class="accd-collapse" id="globalmenu-collapse6" aria-labelledby="globalmenu-heading6" data-bs-parent="#accdArrow">
+            <div class="accd-body">
+            <div class="accd-row">
+            
+
+		<div class="accd-col-12">
+			
+			<div class="dplist-second">
+				<ul class="ec-dpitem-ereport">
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/msq1/jsp/MSQ1_Index.jsp" target="_self">
+							Tariff &amp; Rates
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.evergreen-line.com/blclauses/jsp/BookingTermsConditions.jsp" target="_self">
+							Booking Terms and Conditions
+							
+						</a>
+					</li>
+
+					<li class="">
+						<a class="dpitem-second ec-link-dark lh-1" href="https://www.shipmentlink.com/tdb2/jsp/TDB2_Blclause.jsp" target="_self">
+							Bill of Lading Clauses
+							
+						</a>
+					</li>
+
+				</ul>
+			</div>
+		</div>
+
+			</div>
+			</div>
+		</div>
+	</div>
+
+		<div class="accd-item">
+			<h2 class="accd-header">
+	            <a class="accd-link d-none-icon collapsed" href="https://www.shipmentlink.com/tcc1/jsp/TCC1_Contact.jsp" target="_self">Contact us</a>
+	        </h2>
+        </div>
+
+
+	</div></div>
+</div>
+
+
+<div class="mdl-backdrop"></div>
+<div id="tuf1_top" class="headtop" style="height: 100px;"></div>
+
+<div class="ec-content"><center>
+
+        
+    	<table class="globalpage ec-my-3">
+			<tbody><tr>
+    			<td align="left" width="50%"><h1 class="f16tilb3">Cargo Tracking</h1></td>
+    			<td class="ec-fs-16" align="right" width="50%">
+				
+	                <form name="frmPrint" action="/servlet/TDB1_CargoTracking.do" method="post" target="TrackingPrintWin">
+	                    <input type="hidden" name="TYPE" value="BL">
+	                    <input type="hidden" name="BL" value="141601155674">
+	                    <input type="hidden" name="CNTR" value="">
+	                    <input type="hidden" name="PRINT" value="YES">
+	                </form>
+                
+					<img src="/tuf1/images/ico_Item1.gif" border="0" align="absmiddle">&nbsp;
+					<a href="javascript:frmPrint()">Printable Page</a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                
+				</td>
+			</tr>
+		</tbody></table>
+		
+		<table class="globalpage">
+		    <tbody><tr>
+		        <td align="center">
+                    <form name="frmCargo" action="/servlet/TDB1_CargoTracking.do" method="post" onkeypress="return frmSubmit(event,1)">
+				        <input type="hidden" name="TYPE">
+				        <input type="hidden" name="BL">
+				        <input type="hidden" name="CNTR">
+				        <input type="hidden" name="bkno">
+				        <input type="hidden" name="query_bkno">
+				        <input type="hidden" name="query_rvs">
+				        <input type="hidden" name="query_docno">
+				        <input type="hidden" name="query_seq">
+				        <input type="hidden" name="PRINT">
+				        <div class="ec-border ec-py-3">
+			        	<table id="quick2" width="85%" cellpadding="0" cellspacing="0">
+							<tbody><tr>
+								<td width="50%" align="left" valign="top">
+									<table width="100%" cellpadding="0" cellspacing="0">
+										<tbody><tr class="ec-bg-light">
+											<td width="40%" class="ec-p-2 ec-text-end" valign="top" nowrap="">
+												<div class="ec-input-p-default">
+													<font class="f12wrdb2">Trace shipments by</font>
+												</div>
+											</td>
+											<td width="60%" class="ec-p-2" valign="top" nowrap="">
+												<div class="ec-input-p-default">
+													<input type="radio" value="s_bl" id="s_bl" name="SEL" checked="">
+													<label class="ec-fs-16" for="s_bl">Bill of Lading No.&nbsp;(e.g., 012345678900)</label>
+												</div>
+												<div class="ec-input-p-default">
+													<input type="radio" value="s_cntr" id="s_cntr" name="SEL">
+													<label class="ec-fs-16" for="s_cntr">Container No.&nbsp;(e.g., EISU1234567)</label>
+												</div>
+												<div class="ec-input-p-default">
+													<input type="radio" value="bk" name="SEL" id="s_bk">
+													<label class="ec-fs-16" for="s_bk">Booking No.&nbsp;(e.g., 012345678900)</label>
+												</div>
+											</td>
+										</tr>
+									</tbody></table>
+								</td>
+								<td class="ec-text-start" width="50%" align="left" valign="top">
+									<table width="100%" cellpadding="0" cellspacing="0">
+										<tbody><tr>
+											<td class="ec-p-2" valign="top">
+												<div class="ec-pb-1">
+													<input type="text" name="NO" maxlength="12" value="141601155674" onkeypress="IsEngorInt(event)" onkeyup="this.value = this.value.toUpperCase();">
+												</div>
+												<div>
+													<input class="ec-btn ec-btn-default ec-fs-16" type="button" align="absmiddle" value="Submit" onclick="javascript:frmSubmit(13,2);">
+												</div>
+											</td>
+										</tr>
+									</tbody></table>
+								</td>
+							</tr>
+						</tbody></table>
+			        	</div>
+                    </form>
+	            </td>
+	        </tr>
+       </tbody></table>
+
+
+
+		<table class="globalpage">
+
+		<tbody><tr><td align="center">
+  
+        <table class="ec-table ec-table-sm">
+		<form name="frmCntrMove" action="/servlet/TDB1_CargoTracking.do" method="post" target="CntrMoveWin"></form>
+            <input type="hidden" name="bl_no" value="141601155674">
+            <input type="hidden" name="cntr_no">
+            <input type="hidden" name="onboard_date" value="20261108">
+            <input type="hidden" name="pol" value="CNXGA">
+			<input type="hidden" name="pod" value="USLAX">
+			<input type="hidden" name="podctry" value="US"> 
+            <input type="hidden" name="TYPE" value="CntrMove">
+        
+        <form name="frmAMSDetail" action="/servlet/TDB1_CargoTracking.do" method="post" target="amsDetail"></form>
+            <input type="hidden" name="bl_no" value="141601155674">
+            <input type="hidden" name="country" value="US">
+            <input type="hidden" name="TYPE" value="AMS">
+            <input type="hidden" name="pod" value="USLAX">
+			<input type="hidden" name="customs" value="">
+			<input type="hidden" name="filing_pod" value="">
+        
+        <form name="frmSmartReefer" action="https://www.shipmentlink.com/tdb1/jsp/sr/TDB1_ResultSmartReefer.jsp" method="post" target="smartReeferWin"></form>
+            <input type="hidden" name="docType" value="BL">
+            <input type="hidden" name="docNo" value="141601155674">
+            <input type="hidden" name="cntrNo">
+            <input type="hidden" name="src" value="CT">
+        
+        <form name="frmEverDrySmart" action="https://www.shipmentlink.com/tdb1/jsp/iot/TDB1_QuerySmartIOT.jsp" method="post" target="everDrySmartWin"></form>
+            <input type="hidden" name="docType" value="BL">
+            <input type="hidden" name="docNo" value="141601155674">
+            <input type="hidden" name="cntrNo">
+            <input type="hidden" name="src" value="CT">
+        
+            <tbody><tr>
+                <td width="10%" align="center" class="f12wrdb2" nowrap="">
+                    <img src="/tuf1/images/EGLV_logo.gif" alt="">
+                </td>
+                <th width="10%" align="center" class="#F0F0F0 ec-fs-16b" nowrap="">B/L No.</th>
+                <td width="30%" align="center" class="f12wrdb2" nowrap="">EGLV 141601155674</td>
+                <th width="20%" align="center" class="#F0F0F0 ec-fs-16b" nowrap="">Vessel Voyage on B/L</th>
+                <td width="30%" align="center" class="f12wrdb2" nowrap="">
+                EVER LOVELY 1246-070E  
+                
+                &nbsp;(長麗輪)
+                </td>
+            </tr>
+        </tbody></table>
+        
+				<br>
+	            <table class="ec-table">
+                    <tbody><tr>
+                        <td class="ec-fs-16b" align="left">Estimated Date of Arrival at Destination : <font color="#9E0B0E">DEC-02-2026</font></td>
+                    </tr>
+                </tbody></table>
+        
+		<br>
+		<table class="ec-table ec-table-sm">
+			<tbody><tr>
+				<td colspan="4" class="#f13tabb2 ec-fs-16b /title/ ec-bg-theme-100" align="left">Basic Information : i-B/L</td>
+			</tr>
+	        <tr>
+				<th width="20%" align="right" class="#F0F0F0 ec-fs-16" nowrap="">Place of Receipt</th>
+				<td width="30%" align="left" class="ec-fs-16" nowrap="">&nbsp;XINGANG (CN)</td>
+				<th width="23%" align="right" class="#F0F0F0 ec-fs-16" nowrap="">Container Count</th>
+				<td width="27%" align="left" class="ec-fs-16" nowrap="">&nbsp;    1</td>
+			</tr>
+			<tr>
+				<th align="right" class="#F0F0F0 ec-fs-16" nowrap="">Port of Loading</th>
+				<td align="left" class="ec-fs-16" nowrap="">&nbsp;XINGANG (CN)</td>
+				<th align="right" class="#F0F0F0 ec-fs-16" nowrap="">Gross Weight</th>
+				<td align="left" class="ec-fs-16" nowrap="">&nbsp;      19,754.000 KGS</td>
+			</tr>
+			<tr>
+				<th align="right" class="#F0F0F0 ec-fs-16" nowrap="">Port of Discharge</th>
+				<td align="left" class="ec-fs-16" nowrap="">&nbsp;LOS ANGELES, CA (US)</td>
+				<th align="right" class="#F0F0F0 ec-fs-16" nowrap="">Measurement</th>
+				<td align="left" class="ec-fs-16" nowrap="">&nbsp;          68.0000 CBM</td>
+			</tr>
+			<tr>
+				<th align="right" class="#F0F0F0 ec-fs-16" nowrap="">Place of Delivery</th>
+				<td align="left" class="ec-fs-16" nowrap="">&nbsp;LOS ANGELES, CA (US)</td>
+				<th align="right" class="#F0F0F0 ec-fs-16" nowrap="">Manifest Quantity</th>
+				<td align="left" class="ec-fs-16" nowrap="">&nbsp;     2,700 CARTONS</td>
+			</tr>
+			<tr>
+				<th align="right" class="#F0F0F0 ec-fs-16" nowrap="">OCP Final Destination</th>
+				<td align="left" class="ec-fs-16" nowrap="">&nbsp; </td>
+				<th align="right" class="#F0F0F0 ec-fs-16" nowrap="">Estimated On Board Date</th>
+				<td align="left" class="ec-fs-16" nowrap="">&nbsp;NOV-08-2026</td>
+			</tr>
+			<tr>
+				 <th align="right" class="#F0F0F0 ec-fs-16" nowrap="">Service Mode</th>
+				 <td align="left" class="ec-fs-16" nowrap="">&nbsp;PORT/PORT</td>
+				 <th align="right" class="#F0F0F0 ec-fs-16" nowrap="">VGM Cut Off Date(via Hard Copy)</th>
+				 <td align="left" class="ec-fs-16" nowrap="">&nbsp;</td>
+			</tr>
+			<tr>
+			     <th align="right" class="#F0F0F0 ec-fs-16" nowrap="">&nbsp;</th>
+			     <td align="left" class="ec-fs-16" nowrap="">&nbsp;&nbsp;</td>
+			     <th align="right" class="ec-fs-16" nowrap="">VGM Cut Off Date(via EDI/WEB/APP)</th>
+			     <td align="left" class="ec-fs-16" nowrap="">&nbsp;</td>
+			</tr>
+			<tr>
+			     <th align="right" class="#F0F0F0 ec-fs-16" nowrap="">&nbsp;</th>
+			     <td align="left" class="ec-fs-16" nowrap="">&nbsp;&nbsp;</td>
+			     <th align="right" class="#F0F0F0 ec-fs-16" nowrap="">Cut Off Date</th>
+			     <td align="left" class="ec-fs-16" nowrap="">&nbsp;</td>
+			</tr>
+			<tr>
+                 <th align="right" class="#F0F0F0 ec-fs-16" nowrap="">&nbsp;</th>
+                 <td align="left" class="ec-fs-16" nowrap="">&nbsp;&nbsp;</td>
+                 <th align="right" class="#F0F0F0 ec-fs-16" nowrap="">Price Calculation Date</th>
+                 <td align="left" class="ec-fs-16" nowrap="">&nbsp;NOV-05-2026</td>
+            </tr>
+			
+		</tbody></table>
+        
+            <br>
+			<table class="ec-table ec-table-sm">
+			<tbody><tr class="###-title">
+				<td colspan="9" class="#f13tabb2 ec-fs-16b /title/ ec-bg-theme-100" align="left">Container(s) information on B/L and Current Status</td>
+			</tr>
+			<tr>
+				<th align="left" class="#F0F0F0 ec-fs-16" nowrap="">Container No.</th>
+				<th align="center" class="#F0F0F0 ec-fs-16" nowrap="">Size/Type</th>
+				<th align="center" class="#F0F0F0 ec-fs-16" nowrap="">Seal No.</th>
+				<th align="center" class="#F0F0F0 ec-fs-16" nowrap="">Service Type</th>				
+                <th align="center" class="#F0F0F0 ec-fs-16" nowrap="">Quantity</th>
+                <th align="center" class="#F0F0F0 ec-fs-16" nowrap="">Method</th>
+                <th align="center" class="#F0F0F0 ec-fs-16" nowrap="">VGM</th>
+				<th align="center" class="#F0F0F0 ec-fs-16" nowrap="">Current Status</th>
+				<th align="center" class="#F0F0F0 ec-fs-16" nowrap="">Date</th>
+			</tr>
+
+			<tr>
+				<td align="left" class="ec-fs-16" nowrap="">
+					<a href="javascript:frmCntrMoveDetail('EMCU1782806');" onmouseover="window.status='Container:EMCU1782806 onboard:20261108 pol:CNXGA';return true;" onmouseout="window.status=''">EMCU1782806</a>
+				    
+				</td>
+				<td align="center" class="#f12rown1 ec-fs-16" nowrap="">
+                    <span ectype="ToolTip" msg="40 FEET HI-CUBE STEEL DRY CARGO CONTAINER" underline="" inittooltip="" style="color: rgb(0, 0, 153); border-bottom: 1px dotted;">40'(SH)</span>	
+				</td>
+				<td align="center" class="#f12rown1 ec-fs-16" nowrap="">EMCVGZ2764</td>
+				<td align="center" class="#f12rown1 ec-fs-16" nowrap="">FCL/FCL</td>                
+				<td align="center" class="#f12rown1 ec-fs-16" nowrap="">     2,700 CARTONS</td>
+                <td align="center" class="#f12rown1 ec-fs-16" nowrap="">2</td>
+                <td align="center" class="#f12rown1 ec-fs-16" nowrap="">23424 KGS</td>
+                				
+				<td class="#f12rown1 ec-fs-16">Loaded (FCL) on <a href="javascript:getVesselSchedule('EVER LOVELY','LOVY','1246-070E');">EVER LOVELY 1246-070E</a> at TIANJIN (CN)</td>
+				<td align="center" class="#f12rown1 ec-fs-16" nowrap="">NOV-07-2026</td>
+			</tr>
+            
+            </tbody></table>
+            <table width="100%" align="center">
+			<tbody><tr>
+				<td align="left" class="#f12rown1 ec-fs-16"><img src="/tuf1/images/ico_Item1.gif" border="0" align="absmiddle">&nbsp;Click Container No. to browse its movement history.</td>
+			</tr>
+            </tbody></table>
+        
+                <br>
+				<table class="ec-table ec-table-sm">
+				<tbody><tr class="###-title">
+					<td colspan="3" class="#f13tabb2 ec-fs-16b /title/ ec-bg-theme-100" align="left">Plan Moves  : <font class="f12wrdb2">EMCU1782806</font></td>
+				</tr>
+				<tr>
+					<th width="20%" align="left" class="#F0F0F0 ec-fs-16">Estimated Arrival Date</th>
+					<th width="35%" align="left" class="#F0F0F0 ec-fs-16">Location</th>
+					<th align="left" class="#F0F0F0 ec-fs-16">Estimated Arrival Vessel/Voyage</th>
+				</tr>
+                
+				<tr>
+					<td align="left" class="#f12rown1 ec-fs-16" nowrap="">&nbsp;DEC-02-2026</td>
+					<td align="left" class="#f12rown1 ec-fs-16">&nbsp;LOS ANGELES, CA (US)</td>
+                    
+					<td align="left" class="#f12rown1 ec-fs-16">&nbsp;EVER LOVELY 1246-070E</td>
+				</tr>
+                
+                </tbody></table>
+        
+				<br>
+				<table class="ec-table ec-table-border-0">
+	                <tbody><tr class="###-title">
+	                  <td align="left" class="f13tabn4" scope="col">
+	                    <span class="style1" id="CustomsTitle">+</span> 
+	                    <a href="JavaScript:toggle('CustomsInfo');">Customs Information (Incl. Advance Filing Status)</a>                     
+	                  </td>
+	                </tr>
+			 	</tbody></table>
+	            <div id="CustomsInfo" style="display:none; width:92%; text-align:left">
+	               
+	                    <table class="ec-table ec-table-border-0">
+	                    <tbody><tr>
+	                      <td align="left" class="f13tabn4" scope="col"><span class="style1" id="AMTitle">+</span> 
+	                        <a href="JavaScript:getDispInfo('AMTitle','AMInfo');">Advance Filing Status</a>
+	                      </td>
+	                    </tr>
+	                    </tbody></table>
+	                    <div id="AMInfo"></div>
+	                    <br>
+	                
+	            </div>
+	        
+			<br>
+			<table class="ec-table ec-table-border-0">
+				<tbody><tr>
+				  <td align="left" class="f13tabn4" scope="col"><span class="style1" id="RlsStatusTitle">+</span> 
+				  	<a href="JavaScript:getDispInfo('RlsStatusTitle','RlsStatusInfo');">Release Status</a>
+				  </td>
+				</tr>
+			</tbody></table>
+			<div id="RlsStatusInfo"></div>	
+                   
+			<br>
+			<table class="ec-table ec-table-border-0">
+				<tbody><tr>
+				  <td align="left" class="f13tabn4" scope="col"><span class="style1" id="ContactOfficeTitle">+</span> 
+					<a href="JavaScript:getDispInfo('ContactOfficeTitle','ContactOfficeInfo');">Contact Office</a>
+				  </td>
+				</tr>
+			</tbody></table>
+			<div id="ContactOfficeInfo"></div>
+			
+			<br>
+			<table class="ec-table ec-table-border-0">
+				<tbody><tr>
+				  <td align="left" class="f13tabn4" scope="col"><span class="style1" id="PickupRefTitle">+</span> 
+					<a href="JavaScript:getDispInfo('PickupRefTitle','PickupRefInfo');">Pick-up Reference Information</a>
+				  </td>
+				</tr>
+			</tbody></table>
+			<div id="PickupRefInfo"></div>
+        
+        <br>
+		<table width="100%" align="center">
+			<tbody><tr><td align="left" valign="top" class="f12wrdn2">DISCLAIMER : A minimum delay of 20-minutes is in effect for database updates. All information is subject to change without prior notice.</td></tr>
+		    <tr>
+		        <td align="right">
+		            <a href="#top"><img src="/tuf1/images/ico_Top.gif" border="0" alt=""></a>&nbsp;&nbsp;
+		        </td>
+		    </tr>
+        </tbody></table>
+    
+    
+	
+		<table width="100%" align="center">
+		    <tbody><tr>
+		        <td align="center">
+		            <a class="ec-btn ec-btn-default ec-fs-16" href="javascript:backForBL();">Back</a>
+		        </td>
+		    </tr>
+		</tbody></table>
+	
+</td></tr>
+</tbody></table>
+
+
+
+
+
+	</center></div>
+	
+	<div class="ec-footer">
+		<div class="globalpage">
+			
+		    
+        	<div><a href="https://www.shipmentlink.com/tuf1/jsp/TUF1_DisclaimerClause.jsp?clause=terms">Terms of Use</a>, <a href="https://www.shipmentlink.com/tuf1/jsp/TUF1_DisclaimerClause.jsp?clause=copyright">Copyright</a>, <a href="https://www.shipmentlink.com/tuf1/jsp/TUF1_DisclaimerClause.jsp?clause=privacy">Privacy Policy</a> and <a href="https://www.shipmentlink.com/tuf1/jsp/TUF1_DisclaimerClause.jsp?clause=cookie">Cookie Policy</a> for ShipmentLink Shipping &amp; Transport Website.</div>
+		    <div>Copyright© 2001-2026 , All Rights Reserved.</div>
+		</div>
+	</div>
+	
+	<div class="mdl fade" id="modal_cookie_alert" tabindex="-1" aria-labelledby="modal_cookie_alert_label" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false" data-evg-version="V1">
+		<div class="mdl-dialog mdl-lg //mdl-dialog-centered mdl-dialog-scrollable ec-mdl-primary">
+			<div class="mdl-content">
+				<div class="mdl-header">
+					<h5 class="mdl-title" id="modal_cookie_alert_label">Manage cookie preferences</h5>
+				</div>
+				<div class="mdl-body gap-3">
+						<div class="">
+							<p>
+							    We use cookies and similar technologies (collectively, “Cookies”) to ensure our Site functions properly, enhance your browsing experience, analyze traffic, and support other purposes described in our 
+							    <a class="link color-white" href="https://www.shipmentlink.com/tuf1/jsp/TUF1_DisclaimerClause.jsp?clause=cookie">Cookie Policy</a>. You can accept all Cookies, reject non-essential Cookies, or manage your preferences. For details, please see our 
+								<a class="link color-white" href="https://www.shipmentlink.com/tuf1/jsp/TUF1_DisclaimerClause.jsp?clause=cookie">Cookie Policy</a>. 
+							</p>
+						</div>
+						<div class="collapse" id="collapse_manage_preferences_item">
+							<div class="border-top" style="border-top: 1px solid #dee2e6;"></div>
+							<ul class="ec-list-3 list-unstyled my-3">
+								<li class="">
+								    <div class="frm-check">
+										<input class="frm-check-input" name="cookie" type="checkbox" value="ESSENTIAL_COOKIE" id="chk_cookie_essential" checked="" disabled="">
+										<label class="frm-check-label opacity-0" for="chk_cookie_essential">
+											<div class="h5 fw-bold">Strictly Necessary/Essential Cookies</div>
+											<div class="">Load pages, balance server traffic, prevent fraud, remember cookie banner choices, and ensure Site's usability, functionality and efficiency.</div>
+										</label>
+									</div>
+							    </li>
+							</ul>
+							<ul class="ec-list-3 list-unstyled my-3">
+								<li class="">
+								    <div class="frm-check">
+										<input class="frm-check-input" name="cookie" type="checkbox" value="FUNC_COOKIE" id="chk_cookie_functional" checked="">
+										<label class="frm-check-label opacity-0" for="chk_cookie_functional">
+											<div class="h5 fw-bold">Functional Cookies</div>
+											<div class="">Remember login credentials, language preferences, regional or interface settings, and to enhance Site’s usability and efficiency.</div>
+										</label>
+									</div>
+							    </li>
+							</ul>
+							<ul class="ec-list-3 list-unstyled my-3">
+								<li class="">
+								    <div class="frm-check">
+										<input class="frm-check-input" name="cookie" type="checkbox" value="ANALYTICS_COOKIE" id="chk_cookie_analytics" checked="">
+										<label class="frm-check-label opacity-0" for="chk_cookie_analytics">
+											<div class="h5 fw-bold">Statistics &amp; Analytics Cookies</div>
+											<div class="">Count visits, understand user navigation paths, and improve Site’s content.</div>
+										</label>
+									</div>
+							    </li>
+							</ul>
+							<ul class="ec-list-3 list-unstyled my-3">
+								<li class="">
+								    <div class="frm-check">
+										<input class="frm-check-input" name="cookie" type="checkbox" value="MARKETING_COOKIE" id="chk_cookie_marketing" checked="">
+										<label class="frm-check-label opacity-0" for="chk_cookie_marketing">
+											<div class="h5 fw-bold">Marketing Cookies</div>
+											<div class="">Deliver relevant advertisements, limit the frequency of advertisements, and measure advertisement performance.</div>
+										</label>
+									</div>
+							    </li>
+							</ul>
+						</div>
+				</div>
+				<div class="mdl-footer">
+					<button class="mdl-btn mdl-btn-text-dark" id="btn_cookie_accept_all" name="btn_show_when_collapsed" data-bs-dismiss="modal" type="button">Accept All</button>
+					<button class="mdl-btn mdl-btn-text-dark" id="btn_cookie_essential_only" name="btn_show_when_collapsed" data-bs-dismiss="modal" type="button">Reject Non-Essential</button>
+					<button class="mdl-btn mdl-btn-text-dark coll-button" id="btn_cookie_manage_preferences" name="btn_show_when_collapsed" data-bs-toggle="collapse" data-ec-target="#collapse_manage_preferences_item" aria-expanded="false" aria-controls="collapse_manage_preferences_item" type="button">Manage Preferences</button>
+					<button class="mdl-btn mdl-btn-text-dark d-none" id="btn_cookie_save_preferences" name="btn_show_when_expanded" data-bs-dismiss="modal" type="button">Save Preferences</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+
+
+
+	<script type="text/javascript">
+		var COOKIE_ALLOW_MAP = {
+	"ESSENTIAL_COOKIE":{
+		"COOKIE":[
+			"FUNC_COOKIE","ANALYTICS_COOKIE","MARKETING_COOKIE","JSESSIONID","COOKIE_CONSENT"
+		],
+		"LOCAL_STORAGE":[
+			"SR_DOC_TYPE","SR_DOC_NO","requestURL","CG_UUI_NEVER_SHOW_MSG"
+		]
+	},
+	"FUNC_COOKIE": {
+		"COOKIE":"*",
+		"LOCAL_STORAGE":"*"
+	},	
+	"ANALYTICS_COOKIE": {
+		"COOKIE":"*",
+		"LOCAL_STORAGE":"*"
+	},	
+	"MARKETING_COOKIE":{
+		"COOKIE":"*",
+		"LOCAL_STORAGE":"*"
+	}
+}
+
+
+
+	</script>
+
+<script type="text/javascript" src="/_ui/js/ec_tools/_privacyUtil.js?v=1752059477000"></script>
+<script>
+let cookieConsentObj = {
+	"cookie_version":"",
+	"timestamp":"",
+	"consents_approved":[],
+	"consents_denied":[],
+}
+
+
+function setHeadtop(isRWD){
+	if(isRWD == "RWD"){ 
+		var headtop = document.querySelector(".headtop");
+		headtop.style.height = 30;
+		return; 
+	}else{
+		var w = window.innerWidth;
+		var scrolly = window.scrollY
+		var header = document.querySelector(".ec-header");
+		var headtop = document.querySelector(".headtop");
+		
+		headtop.style.height = header.offsetHeight + 40;
+	}
+}	
+
+function gotop() {
+	// scroll to the top
+	window.scroll({ top: 0, behavior: 'smooth' });
+}
+
+
+function toggleOffcanvasWebsiteMenu(e) {
+	document.getElementById("offcanvas_menu").classList.add("show");
+	document.querySelector(".mdl-backdrop").classList.add("show");
+}
+
+
+function eventOfBtnClose(e) {
+	let arr_btn_close = document.querySelectorAll(".btn-close");
+	arr_btn_close.forEach(element => element.addEventListener('click', event => {
+		let dismissType = event.target.getAttributeNode("data-ec-dismiss").value
+		if(dismissType == "alert"){
+			event.target.parentElement.remove();
+		}else if(dismissType == "offcanvas"){
+			event.target.parentElement.parentElement.classList.remove("show");
+			document.querySelector(".mdl-backdrop").classList.remove("show");
+		}
+	}));
+}
+
+
+function eventOfDpdownMenu(event,thisBtn) {
+	let arr_dpdown_menu = document.querySelectorAll(".dpdown-menu");
+	arr_dpdown_menu.forEach((element) => {
+		element.classList.remove("show")
+	});
+	
+	let eventElement = event.target;
+	if(eventElement.classList.contains("dpbtn-fa") == true){
+		eventElement = eventElement.parentElement;
+		eventElement.nextElementSibling.classList.add("show")
+	}else if(eventElement.classList.contains("dpbtn") == true){
+	    eventElement.nextElementSibling.classList.add("show")
+    }else{}
+}
+
+
+function eventOfAccdButtonMenu(event,thisBtn) {
+	let eventTarget = event.target
+	let elementParent = eventTarget.dataset.ecParent;
+	let elementTarget = eventTarget.getAttributeNode("data-ec-target").value;
+	let isExpaneded = eventTarget.getAttributeNode("aria-expanded").value;
+	
+	if(elementParent != null && isExpaneded == false){
+	 	let arr_accd_button = document.querySelectorAll(".accd-button");
+	 	arr_accd_button.forEach((accdBtn) => {
+	 		let accdBtnParent = accdBtn.dataset.ecParent;
+	 		let accdBtnTarget = accdBtn.getAttributeNode("data-ec-target").value;
+	 		let accdIsExpaneded = accdBtn.getAttributeNode("aria-expanded").value;
+	 		
+	 		if(accdBtnParent == elementParent) {
+	 			if(accdIsExpaneded == true){
+		 			accdBtn.setAttribute("aria-expanded", false);
+				}else{
+					accdBtn.setAttribute("aria-expanded", true);
+				}
+	 			accdBtn.classList.add("collapsed")
+	 			document.querySelector(accdBtnTarget).classList.remove("show");
+	 		}
+	 	});	
+	 	eventTarget.classList.remove("collapsed");
+		document.querySelector(elementTarget).classList.add("show");
+	}else{
+		if(isExpaneded == true){
+			eventTarget.setAttribute("aria-expanded", false);
+		}else{
+			eventTarget.setAttribute("aria-expanded", true);
+		}
+		eventTarget.classList.toggle("collapsed");
+		document.querySelector(elementTarget).classList.toggle("show");
+	}
+}
+function eventOfCollapse(event,thisBtn){
+	let eventTarget = event.target
+	let elementTarget = event.target.getAttributeNode("data-ec-target").value;
+	let isExpaneded = event.target.getAttributeNode("aria-expanded").value;
+	
+	if(isExpaneded == true){
+		eventTarget.setAttribute("aria-expanded", false);
+	}else{
+		eventTarget.setAttribute("aria-expanded", true);
+	}
+	document.querySelector(elementTarget).classList.toggle("show");
+}
+
+
+function openCookieAlert(elementId) {
+	var element = document.getElementById(elementId);
+	let version = element.getAttribute("data-evg-version");
+	let cookieConsent = ec.tools.privacy.cookie.getItem("COOKIE_CONSENT")
+	
+	if(cookieConsent == null){ /*only first time*/ }
+	else{ 
+		cookieConsentObj = JSON.parse( cookieConsent )
+		if(cookieConsentObj.cookie_version == version){ return; }
+	}
+	
+	document.querySelector(".mdl-backdrop").classList.add("show");
+	document.getElementById(elementId).classList.add("show");
+}
+function closeCookieAlert(elementId, approvedItem) { //approvedItem種類: ALL, ESSENTIAL, CUSTOM, NONE(close directly)
+	var element = document.getElementById(elementId);
+	let version = element.getAttribute("data-evg-version");
+	
+	if(approvedItem !=="NONE"){
+		updateCookieConsent(elementId, approvedItem); 
+		cookieStorageUpdateCookieConsent(cookieConsentObj,version);
+	}
+	
+   	document.querySelector(".mdl-backdrop").classList.remove("show");
+	document.getElementById(elementId).classList.remove("show");
+}
+function updateCookieConsent(elementId, approvedItem) {
+	let cookieList = document.getElementById(elementId).querySelectorAll("input[name=cookie]")
+	
+	cookieConsentObj.consents_approved = []
+	cookieConsentObj.consents_denied = []
+	
+	if(approvedItem =="ALL"){
+		for (let i = 0; i < cookieList.length; i++) {
+			ec.tools.privacy.cookie.setItem(cookieList[i].value,"Y",365);
+			cookieConsentObj.consents_approved.push(cookieList[i].value) 
+		}
+	}else if(approvedItem =="ESSENTIAL"){
+		for (let i = 0; i < cookieList.length; i++) {
+		    if(cookieList[i].value == "ESSENTIAL_COOKIE"){
+				ec.tools.privacy.cookie.setItem(cookieList[i].value,"Y",365);
+				cookieConsentObj.consents_approved.push(cookieList[i].value) 
+			}else{ 
+				ec.tools.privacy.cookie.setItem(cookieList[i].value,"N",365);
+				cookieConsentObj.consents_denied.push(cookieList[i].value) 
+			}
+		}
+	}else{
+		for (let i = 0; i < cookieList.length; i++) {
+		    if(cookieList[i].checked){
+				ec.tools.privacy.cookie.setItem(cookieList[i].value,"Y",365);
+				cookieConsentObj.consents_approved.push(cookieList[i].value) 
+			}else{ 
+				ec.tools.privacy.cookie.setItem(cookieList[i].value,"N",365);
+				cookieConsentObj.consents_denied.push(cookieList[i].value) 
+			}
+		}
+	}
+	
+	let dr = new TUF1_DynamicReq();
+	let content = dr.getContent("/servlet/TUF1_ControllerServlet.do?action=tuf1_CookieRecord")
+	
+	if (content != null) {
+		let docCookieList = document.cookie.split(';');
+	    let cookieKeys = docCookieList.map(cookie=> cookie.split("=")[0]);
+	    for(let i = 0; i < cookieKeys.length; i++){
+	    	let key = cookieKeys[i];
+	    	if(key != "" && ec.tools.privacy.cookie.checkItem(key) == false){
+	    		ec.tools.privacy.cookie.removeItem(key);
+	    	}
+	    }
+	}
+}
+function manageCookiePreferences(elementId) {
+	let cookieConsent = ec.tools.privacy.cookie.getItem("COOKIE_CONSENT")
+	cookieConsentObj = JSON.parse( cookieConsent )
+	
+	let cookieList = document.getElementById(elementId).querySelectorAll("input[name=cookie]")
+	for (let i = 0; i < cookieList.length; i++) {
+	    if(cookieConsentObj.consents_denied.includes(cookieList[i].value)){
+			cookieList[i].checked = false
+		}else{ }
+	}
+	
+	document.querySelector(".mdl-backdrop").classList.add("show");
+	document.getElementById(elementId).classList.add("show");
+}
+function cookieStorageUpdateCookieConsent(cookieObj, cookieVersion){
+	const d = new Date();
+	cookieObj.timestamp = d.getTime()
+	cookieObj.cookie_version = cookieVersion;
+	ec.tools.privacy.cookie.setItem("COOKIE_CONSENT",JSON.stringify( cookieObj ),365);
+}
+function controlCookieAlertButton(){
+	let arr_collapsed_button = document.getElementsByName("btn_show_when_collapsed");
+	arr_collapsed_button.forEach((collBtn) => {
+		collBtn.classList.add("d-none");
+	});
+	let arr_expanded_button = document.getElementsByName("btn_show_when_expanded");
+	arr_expanded_button.forEach((expaBtn) => {
+		expaBtn.classList.remove("d-none");
+	});
+}
+
+(function() {
+	//<< 初始化設定 >>
+	setHeadtop();
+	
+	//<< resize事件 >>
+	window.addEventListener("resize", function() {
+		setHeadtop();
+	})
+	
+	eventOfBtnClose();
+	
+	document.addEventListener("click",function(){ 
+		eventOfDpdownMenu(event); 
+	})
+	
+// 	let arr_dpdown_menu = document.querySelectorAll(".dpdown");
+// 	arr_dpdown_menu.forEach((dpdownBtn) => {
+// 		dpdownBtn.addEventListener('click', function(e) { eventOfDpdownMenu(e,dpdownBtn); });
+// 	});
+	
+	let arr_accd_button = document.querySelectorAll(".accd-button");
+	arr_accd_button.forEach((accdBtn) => {
+		accdBtn.addEventListener('click', function(e) { eventOfAccdButtonMenu(e,accdBtn); });
+	});
+	
+	let arr_collapse_button = document.querySelectorAll(".coll-button");
+	arr_collapse_button.forEach((collBtn) => {
+		collBtn.addEventListener('click', function(e) { eventOfCollapse(e,collBtn); });
+	});
+	
+	let btnMenuBox = document.getElementById("btn_menu_box");
+	btnMenuBox.addEventListener("click", function(e){ toggleOffcanvasWebsiteMenu(e); });
+	
+	openCookieAlert("modal_cookie_alert"); 
+	let btnAcceptAllCookie = document.getElementById("btn_cookie_accept_all");
+	btnAcceptAllCookie.addEventListener("click", function(){ closeCookieAlert("modal_cookie_alert","ALL"); });
+	let btnEssentialOnlyCookie = document.getElementById("btn_cookie_essential_only");
+	btnEssentialOnlyCookie.addEventListener("click", function(){ closeCookieAlert("modal_cookie_alert","ESSENTIAL"); });
+	let btnManageCookie = document.getElementById("btn_cookie_manage_preferences");
+	btnManageCookie.addEventListener("click", function(){ controlCookieAlertButton(); });
+	let btnSaveCookie = document.getElementById("btn_cookie_save_preferences");
+	btnSaveCookie.addEventListener("click", function(){ closeCookieAlert("modal_cookie_alert","CUSTOM"); });
+	let btnUserCookiePreferences = document.getElementById("dpitem_user_cookie_preferences");
+	btnUserCookiePreferences.addEventListener("click", function(){ manageCookiePreferences("modal_cookie_alert"); });
+})()
+</script>
+
+
+
+    
+	<script language="javascript">
+    function setDefault() {
+        initToolTip(); //20151218 for MAC 
+    }
+	
+	function toggle(divName) {
+		var obj = document.getElementById(divName);
+		if (obj.style.display == 'none'){
+			document.getElementById('CustomsTitle').innerHTML = '-';
+			obj.style.display = "block";
+		} else {
+			document.getElementById('CustomsTitle').innerHTML = '+';			
+			obj.style.display = 'none';
+		}
+	}
+	
+	function getBlockInfo(dataDivName) {
+		var objData=document.getElementById(dataDivName); // 顯示資料的 DIV		
+		var contentUrl = '';
+		var tdb1_dispInfo = new TUF1_DynamicReq();
+		tdb1_dispInfo.setMsgShowType("2","Loading... Please wait a moment.");
+		tdb1_dispInfo.setMsgBoxOffset(-50,0);
+		
+		if (dataDivName == 'AMInfo') {
+			contentUrl = "/servlet/TDB1_CargoTracking.do?TYPE=GetDispInfo&Item=AMSACK&BL=141601155674&firstCtnNo=EMCU1782806&pod=USLAX";
+		} else if (dataDivName == 'atbNoInfo') {
+			contentUrl = "/servlet/TDB1_CargoTracking.do?TYPE=GetDispInfo&Item=atbNo&BL=141601155674";
+		}		
+		tdb1_dispInfo.getContent(contentUrl, dataDivName);
+	}
+	
+	// 用來抓取收合型態之資料
+	function getDispInfo(titleDivName, dataDivName) {
+		var objTitle=document.getElementById(titleDivName); // 資料的 Title
+		var objData=document.getElementById(dataDivName); // 顯示資料的 DIV
+		
+		// 當尚未抓取 pickup & return depot information 時，才透過 AJAX 去抓資料
+		if (objData.innerHTML == '') {
+			var contentUrl = '';
+			var tdb1_dispInfo = new TUF1_DynamicReq();
+			tdb1_dispInfo.setMsgShowType("2","Loading... Please wait a moment.");
+			tdb1_dispInfo.setMsgBoxOffset(-50,0);
+			
+			if (dataDivName == 'pickupRtnInfo') {
+				var podctry = document.frmCntrMove.podctry.value;
+				contentUrl = "/servlet/TDB1_CargoTracking.do?TYPE=GetPickupRtnInfo&BL=141601155674&ctrycode="+podctry+"&firstCtnNo=EMCU1782806&firstCtnType=S&pickupVslVoy=null";
+			} else if (dataDivName == 'AMInfo') {
+				contentUrl = "/servlet/TDB1_CargoTracking.do?TYPE=GetDispInfo&Item=AMSACK&BL=141601155674&firstCtnNo=EMCU1782806&pod=USLAX";
+			} else if (dataDivName == 'RlsStatusInfo') {
+				contentUrl = "/servlet/TDB1_CargoTracking.do?TYPE=GetDispInfo&Item=RlsStatus&BL=141601155674";
+			} else if (dataDivName == 'ContactOfficeInfo') {
+				contentUrl = "/servlet/TDB1_CargoTracking.do?TYPE=GetDispInfo&Item=ContactOffice&BL=141601155674";
+			} else if (dataDivName == 'PickupRefInfo') {
+				contentUrl = "/servlet/TDB1_CargoTracking.do?TYPE=GetDispInfo&Item=PickupRef&BL=141601155674&firstCtnNo=EMCU1782806";
+			} else if (dataDivName == 'CtnMovesInfo') {
+				contentUrl = "/servlet/TDB1_CargoTracking.do?TYPE=GetDispInfo&Item=CtnMoves&BL=141601155674&firstCtnNo=EMCU1782806&ctnFromDate=202610261842&ctnToDate=202611070558";
+			} else if (dataDivName == 'atbNoInfo') {
+				contentUrl = "/servlet/TDB1_CargoTracking.do?TYPE=GetDispInfo&Item=atbNo&BL=141601155674";
+			}			
+			tdb1_dispInfo.getContent(contentUrl, dataDivName);
+			objTitle.innerHTML = '-';
+		} else { // 縮合的功能
+			if (objData.style.display == '') {
+				objData.style.display = "none";
+				objTitle.innerHTML = '+';
+			} else {
+				objData.style.display = '';
+				objTitle.innerHTML = '-';
+			}
+		}
+	}
+	
+	getVesselSchedule = function(vessel_name,vessel_code,vessel_voyage) {
+		var win1;
+		win1 = window.open('/tvs2/jsp/TVS2_ShowVesselSchedule.jsp?vessel_name='+vessel_name+'&vessel_code='+vessel_code+'&vessel_voyage='+vessel_voyage,"win1","left="+((screen.width-520)/2)+",top="+((screen.height-500)/2-50)+",width=520,height=500,toolbar=0,menubar=0,resizable=0,scrollbars=1,status=0");
+	}
+
+	</script>
+<dwc-rzdgokdedjgs></dwc-rzdgokdedjgs><div style="position: absolute; visibility: hidden; z-index: 10000;"></div><iframe style="position: absolute; visibility: hidden; z-index: 9999;"></iframe></body></html>

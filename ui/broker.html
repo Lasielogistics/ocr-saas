@@ -126,6 +126,7 @@
     .eta-same { background:var(--ok-soft); color:var(--ok); }
     .eta-diff { background:var(--warn-soft); color:var(--warn); }
     .eta-arr { background:var(--accent-soft); color:var(--accent); }
+    .eta-none { background:var(--bg); color:var(--ink-3); border:1px solid var(--line); }
     .eta-slip { color:var(--bad); font-weight:700; }
     .eta-bad { background:var(--bad-soft, rgba(220,53,69,.14)); color:var(--bad); }
     .eta-tag.unsure { opacity:.75; border:1px dashed currentColor; }
@@ -586,7 +587,9 @@ if (!initAuth()) throw new Error('not authed');
   }
   const ETA_COLS = ["ETA", "Vessel ETA"];
   function md(iso) { const d = parseDay(iso); return d ? (d.getMonth() + 1) + "/" + d.getDate() : ""; }
-  function longTime(iso) { return iso ? fmtTime(iso) : ""; }
+  // Lines that give only a date (Evergreen) come in at midnight: show the date alone.
+  function longTime(iso) { return !iso ? "" : /T00:00(:00)?$/.test(iso) ? fmtDate(iso) : fmtTime(iso); }
+  function fmtDate(iso) { const d = parseDay(iso); return d ? (d.getMonth() + 1) + "/" + d.getDate() + "/" + d.getFullYear() : iso; }
   function agoDays(iso) {
     const days = Math.floor((Date.now() - new Date(iso)) / DAY);
     return days <= 0 ? "today" : days === 1 ? "yesterday" : days + " days ago";
@@ -597,7 +600,8 @@ if (!initAuth()) throw new Error('not authed');
   }
   function trackSummary(t) {
     return [t.line_name + " · " + [t.vessel, t.voyage].filter(Boolean).join(" ") + (t.original_vessel ? " (rolled from " + t.original_vessel + ")" : ""),
-      t.ata ? "Arrived " + longTime(t.ata) : "ETA " + longTime(t.eta),
+      t.ata ? "Arrived " + longTime(t.ata) : t.eta ? "ETA " + longTime(t.eta) : t.discharged_at ? "" : "No ETA from " + t.line_name,
+      t.status ? "Status: " + t.status : "",
       t.eta_original && slipDays(t) ? "First ETA " + longTime(t.eta_original) + " (" + (slipDays(t) > 0 ? "+" : "") + slipDays(t) + " days)" : "",
       t.discharged_at ? "Discharged " + longTime(t.discharged_at) : "",
       t.pod_terminal ? "Terminal: " + t.pod_terminal : "",
@@ -609,10 +613,12 @@ if (!initAuth()) throw new Error('not authed');
     if (m.kind === "notonbl") return '<span class="eta-tag eta-bad" title="' + esc(note) + '">Not on B/L</span>';
     if (m.kind === "otherbl") return '<span class="eta-tag eta-bad" title="' + esc(note) + '">Other B/L</span>';
     const t = m.t;
-    if (!t || !t.eta) return "";
+    if (!t) return "";
     const un = m.kind === "unsure" ? " unsure" : "", q = un ? "?" : "";
     const title = esc(trackSummary(t) + (note ? "\n\n" + note : ""));
     if (t.ata) return '<span class="eta-tag eta-arr' + un + '" title="' + title + '">Arrived ' + md(t.ata) + q + "</span>";
+    if (t.discharged_at) return '<span class="eta-tag eta-arr' + un + '" title="' + title + '">Disch ' + md(t.discharged_at) + q + "</span>";
+    if (!t.eta) return '<span class="eta-tag eta-none' + un + '" title="' + title + '">No ETA' + q + "</span>";
     const sd = parseDay(sheetVal), ld = parseDay(t.eta);
     const same = sd && ld && sd.getTime() === ld.getTime();
     return '<span class="eta-tag ' + (same ? "eta-same" : "eta-diff") + un + '" title="' + title + '">'
@@ -1000,12 +1006,13 @@ if (!initAuth()) throw new Error('not authed');
     if (t) {
       const slip = slipDays(t);
       const kv = [["Vessel / voyage", [t.vessel, t.voyage].filter(Boolean).join(" / ") + (t.original_vessel ? " (rolled from " + t.original_vessel + ")" : "")],
-        [t.ata ? "Arrived" : "ETA", longTime(t.ata || t.eta) + (t.eta_previous && !t.ata ? " (was " + longTime(t.eta_previous) + ")" : "")],
+        ["Status", t.status || ""],
+        [t.ata ? "Arrived" : "ETA", longTime(t.ata || t.eta) + (t.eta_previous && !t.ata && t.eta ? " (was " + longTime(t.eta_previous) + ")" : "")],
         ["First ETA", t.eta_original ? longTime(t.eta_original) + (slip ? ' <span class="eta-slip">' + (slip > 0 ? "+" : "") + slip + " days</span>" : "") : ""],
         ["Departed", t.atd ? longTime(t.atd) + (t.pol ? " · " + t.pol : "") : ""],
         ["Discharged", longTime(t.discharged_at)],
         ["Terminal", t.pod_terminal || ""],
-        ["Checked", agoDays(t.checked_at) + " (line updated " + (t.carrier_updated_at ? agoDays(t.carrier_updated_at) : "?") + ")"]];
+        ["Checked", agoDays(t.checked_at) + (t.carrier_updated_at ? " (line updated " + agoDays(t.carrier_updated_at) + ")" : "")]];
       html += '<div class="sec">Vessel &amp; ETA · ' + esc(t.line_name) + '</div><div class="kv">' + kv.filter(function (x) { return x[1]; })
         .map(function (x) { return '<div class="k">' + x[0] + '</div><div class="v">' + (x[0] === "First ETA" ? x[1] : esc(x[1])) + "</div>"; }).join("") + "</div>";
     }
