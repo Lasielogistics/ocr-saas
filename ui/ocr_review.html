@@ -2451,7 +2451,9 @@
 
         input.value = res.value || '';
         if (field === 'container_number') checkContainerField();
-        setFieldProvenance(field, 'zone');
+        // 'drawn': the reviewer chose this box. A template pass that finishes later (e.g. the one
+        // started when the document opened) must not move it or replace its value.
+        setFieldProvenance(field, 'drawn');
         updateConfidenceBadge(field, res.confidence);
         setEngineChip(field, res.engine);
         setZoneBox(field, rect);
@@ -2515,6 +2517,9 @@
       Object.entries(res.results || {}).forEach(([field, r]) => {
         const input = document.getElementById('field-' + field);
         if (!input) return;
+        // A box drawn by hand on this document wins over the template, unless the reviewer asked
+        // for every field to be re-read (Run all).
+        if (zoneState.provenance[field] === 'drawn' && !opts.overwrite) return;
 
         if (r.value && canAutoFill(field, input, opts.overwrite)) {
           input.value = r.value;
@@ -2575,7 +2580,7 @@
           const name = input.dataset.field || input.id.replace('field-', '');
           const prov = zoneState.provenance[name];
           // Machine guesses were made for the old type; only human and stored values carry over.
-          if (input.value.trim() && (prov === 'user' || prov === 'db' || !prov)) {
+          if (input.value.trim() && (prov === 'user' || prov === 'db' || prov === 'drawn' || !prov)) {
             keep[name] = { value: input.value, provenance: prov || 'user' };
           }
         });
