@@ -29,7 +29,7 @@ MOVE_LABEL = {"load_out": "Load out", "empty_in": "Empty in", "load_in": "Load i
 COLS = ("id, terminal, location, ticket_no, move_raw, move, container, size, type, height, chassis, "
         "chassis_size_type, line_code, line_name, trucker_code, trucker_name, arrived_at, departed_at, vessel, "
         "voyage, vessel_call, port, release_no, genset, driver_id, driver_name, temp, scale_wt, seals, "
-        "pdf_path, png_path, fetched_at")
+        "pdf_path, png_path, fetched_at, extra_docs")
 
 
 def _row(r) -> dict:
@@ -42,6 +42,8 @@ def _row(r) -> dict:
     d["vessel_voyage"] = " ".join(x for x in (d["vessel"], d["voyage"]) if x)
     d["has_pdf"] = bool(d.pop("pdf_path"))
     d["has_png"] = bool(d.pop("png_path"))
+    # other documents for the same gate move (YTI: CTR PKUP pickup slip): index + label only
+    d["docs"] = [{"i": i, "type": x.get("type"), "label": x.get("label")} for i, x in enumerate(d.pop("extra_docs") or [])]
     return d
 
 
@@ -198,6 +200,28 @@ def fetch(body: FetchIn, user: dict = Depends(get_user)):
         return {"ok": True, "request_id": rid}
     finally:
         conn.close()
+
+
+@router.get("/eir/tickets/{ticket_id}/doc/{i}/{kind}")
+def ticket_doc_file(ticket_id: int, i: int, kind: str, user: dict = Depends(get_user)):
+    """Another document of the same gate move (e.g. YTI's CTR PKUP pickup slip)."""
+    if kind not in ("pdf", "png"):
+        raise HTTPException(status_code=404, detail="Unknown file")
+    conn = get_db()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT extra_docs, container, ticket_no, move, arrived_at FROM eir_tickets WHERE id = %s AND tenant_id = %s",
+                    (ticket_id, user["tenant_id"]))
+        r = cur.fetchone()
+    finally:
+        conn.close()
+    docs = (r[0] if r else None) or []
+    if not (0 <= i < len(docs)) or not docs[i].get(kind) or not (DOCS / docs[i][kind]).is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", docs[i].get("type") or "doc").strip("-")
+    name = f"{slug}_{r[1]}_{r[3]}_{r[4].strftime('%Y-%m-%d') if r[4] else ''}_{r[2]}.{kind}"
+    return FileResponse(DOCS / docs[i][kind], media_type="application/pdf" if kind == "pdf" else "image/png",
+                        filename=name, content_disposition_type="inline")
 
 
 @router.get("/eir/tickets/{ticket_id}/file/{kind}")

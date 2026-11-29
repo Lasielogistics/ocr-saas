@@ -150,6 +150,7 @@ if (!initAuth()) throw new Error('not authed');
 
 const KIND = { around: 'any move near', out: 'pick-up on', in: 'return on', day: 'anything on' };
 const SOURCE = { broker: 'Broker sheet', dispatch: 'Dispatch', sweep: 'Nightly check', manual: 'Asked in TMS', trigger: 'Driver completed stop' };
+const DOC_SHORT = { 'CTR PKUP': 'Pickup slip' };
 const STATUS = { found: '✓ Found', none: 'Nothing found', error: 'Problem', pending: 'Waiting', skipped: 'Not needed' };
 const esc = TMS.esc;
 const state = { tab: 'tickets', tickets: [], requests: [], pending: 0, kpi: '' };
@@ -231,7 +232,8 @@ function render() {
         <td title="${esc(t.line_name)}">${esc(t.line_code)}</td><td>${t.size_type ? `<span class="pill p-size">${esc(t.size_type)}</span>` : ''}</td>
         <td>${esc(t.vessel_voyage)}</td><td>${esc(t.seals)}</td><td>${esc(t.driver_id)}</td>
         <td>${t.has_png ? `<a class="act" onclick="view(${t.id},'png')">Ticket</a>` : ''}
-          ${t.has_pdf ? ` · <a class="act" onclick="view(${t.id},'pdf')">PDF</a>` : ''}</td>
+          ${t.has_pdf ? ` · <a class="act" onclick="view(${t.id},'pdf')">PDF</a>` : ''}
+          ${(t.docs || []).map(x => ` · <a class="act" onclick="view(${t.id},'png',${x.i})" title="${esc(x.label)}">${esc(DOC_SHORT[x.type] || x.type)}</a>`).join('')}</td>
       </tr>`).join('') : '<tr><td colspan="12"><div class="empty-state"><b>No EIRs</b>None match these filters yet.</div></td></tr>';
   }
   document.getElementById('reqs').innerHTML = reqs.length ? reqs.map(r => `
@@ -272,10 +274,11 @@ async function getEir(ev) {
 
 const fileModal = new bootstrap.Modal(document.getElementById('fileModal'));
 const blobs = {};
-async function view(id, kind) {
-  const key = id + kind;
+async function view(id, kind, doc) {
+  const key = id + kind + (doc == null ? '' : 'd' + doc);
   if (!blobs[key]) {
-    const r = await fetch(API_BASE + `/eir/tickets/${id}/file/${kind}`, { headers: { Authorization: 'Bearer ' + getToken() } });
+    const path = doc == null ? `/eir/tickets/${id}/file/${kind}` : `/eir/tickets/${id}/doc/${doc}/${kind}`;
+    const r = await fetch(API_BASE + path, { headers: { Authorization: 'Bearer ' + getToken() } });
     if (!r.ok) { TMS.toast('Could not open the file'); return; }
     const cd = r.headers.get('Content-Disposition') || '';
     blobs[key] = { url: URL.createObjectURL(await r.blob()), name: (cd.match(/filename="?([^";]+)"?/) || [])[1] || `eir.${kind}` };

@@ -19,6 +19,12 @@ test('EIR page', async ({ page }) => {
   await page.locator('.kpi[data-k="YTI"]').click();
   await expect(page.locator('#rows tr')).toHaveCount(+(await page.locator('#kYti').innerText()));
   await expect(page.locator('#rows')).toContainText('HMMU6089973');
+  // YTI moves also keep the pickup slip (CTR PKUP)
+  await page.locator('#rows tr', { hasText: 'HMMU6089973' }).getByText('Pickup slip').click();
+  await expect(page.locator('#fileModal img')).toBeVisible();
+  await expect(page.locator('#fileTitle')).toContainText('CTR-PKUP_HMMU6089973');
+  await page.locator('#fileModal .btn-close').click();
+  await expect(page.locator('#fileModal')).toBeHidden();
   // Lookups tab shows terminals
   await page.locator('#tabs button[data-tab="lookups"]').click();
   await expect(page.locator('#lookupsTable')).toBeVisible();

@@ -630,13 +630,21 @@ def work_queue_yti(conn):
                             doc = next((x for x in r["docs"] if "EIR" in x["type"].upper()), None)
                             if not doc or r["equipment"] != container:
                                 continue
-                            cur.execute("""SELECT id, move, arrived_at FROM eir_tickets WHERE terminal = 'YTI' AND location = %s
+                            cur.execute("""SELECT id, move, arrived_at, extra_docs, html_path, move_raw, container, ticket_no, departed_at
+                                             FROM eir_tickets WHERE terminal = 'YTI' AND location = %s
                                             AND (ticket_no = %s OR interchange_no = %s) LIMIT 1""",
                                         (yti.LOCATION, r["trans"], r["trans"]))
                             have = cur.fetchone()
                             if have:
                                 if have[2] and wanted(kind, d, have[1], have[2].date()):
                                     found.append(have[0])
+                                if not have[3] and have[4] and len(r["docs"]) > 1:   # saved before other docs were kept
+                                    rel, base = have[4].rsplit("/", 1)[0], have[4].rsplit("/", 1)[1][:-5]
+                                    extra = yti.save_other_docs(page, ctx, r, {"move": have[1], "move_raw": have[5], "container": have[6],
+                                                                               "ticket_no": have[7], "arrived_at": have[2], "departed_at": have[8]},
+                                                                DOCS, rel, base)
+                                    cur.execute("UPDATE eir_tickets SET extra_docs = %s WHERE id = %s", (json.dumps(extra), have[0]))
+                                    log(f"YTI {container}: added {', '.join(x['type'] for x in extra) or 'no'} other docs to ticket {have[7]}")
                                 continue
                             html = yti.ticket_html(page, r, doc)
                             data = yti.parse_ticket(html, r)
@@ -651,6 +659,8 @@ def work_queue_yti(conn):
                             yti.render(ctx, html, str(DOCS / rel / f"{base}.png"), str(DOCS / rel / f"{base}.pdf"), data)
                             data.update(pdf_path=f"{rel}/{base}.pdf", png_path=f"{rel}/{base}.png", html_path=f"{rel}/{base}.html")
                             tid, new = save_ticket(cur, data, d, "YTI", yti.LOCATION)
+                            extra = yti.save_other_docs(page, ctx, r, data, DOCS, rel, base)   # e.g. CTR PKUP (pickup slip)
+                            cur.execute("UPDATE eir_tickets SET extra_docs = %s WHERE id = %s", (json.dumps(extra), tid))
                             hit = wanted(kind, d, data["move"], at.date())
                             if hit:
                                 found.append(tid)

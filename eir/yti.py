@@ -159,7 +159,16 @@ MOVE_WORDS = {"load_out": "LOAD OUT - full container leaving YTI", "empty_out": 
               "other": "CHASSIS / OTHER move"}
 
 
-def banner(data: dict) -> str:
+DOC_LABEL = {"CTR EIR": "Interchange receipt (CTR EIR) - printed when the truck left the gate",
+             "CTR PKUP": "Pickup slip (CTR PKUP) - printed when the truck arrived at the gate"}
+
+
+def doc_label(doc_type: str) -> str:
+    t = (doc_type or "").strip().upper()
+    return DOC_LABEL.get(t, t or "Document")
+
+
+def banner(data: dict, doc_type: str = "CTR EIR") -> str:
     """A strip above the replica saying what the move is in plain words: Lynx prints only the N4
     code (DI, RM, ...). Marked as added by TMS so it isn't mistaken for the terminal's text."""
     import html as h
@@ -169,19 +178,39 @@ def banner(data: dict) -> str:
     return ("<div style=\"font:600 15px 'Segoe UI',Arial,sans-serif;background:#16213a;color:#fff;padding:10px 14px;margin:0 0 10px;"
             "border-radius:6px\"><div style=\"font-size:11px;letter-spacing:.08em;opacity:.7\">ADDED BY LASIE TMS - NOT PART OF THE YTI TICKET</div>"
             f"<div style=\"font-size:20px;margin-top:2px\">{h.escape(move)}</div>"
+            f"<div style=\"font-weight:600;margin-top:2px\">{h.escape(doc_label(doc_type))}</div>"
             f"<div style=\"font-weight:400;opacity:.9\">{h.escape(data.get('move_raw') or '')} · container {h.escape(data.get('container') or '')}"
             f" · gate {h.escape(gate)} · YTI ticket {h.escape(data.get('ticket_no') or '')}</div></div>")
 
 
-def render(ctx, html: str, png: str, pdf: str, data: dict | None = None):
+def render(ctx, html: str, png: str, pdf: str, data: dict | None = None, doc_type: str = "CTR EIR"):
     """PNG + PDF of the replica, styled with Lynx's own stylesheet, with the TMS move banner on top."""
     p = ctx.new_page()
     try:
         page = html.replace("href='/assets/", f"href='{LYNX}assets/")
         if data:
-            page = page.replace("<body>", "<body>" + banner(data), 1) if "<body>" in page else banner(data) + page
+            b = banner(data, doc_type)
+            page = page.replace("<body>", "<body>" + b, 1) if "<body>" in page else b + page
         p.set_content(page, wait_until="load", timeout=30000)
         p.screenshot(path=png, full_page=True)
         p.pdf(path=pdf, format="Letter", print_background=True)
     finally:
         p.close()
+
+
+def save_other_docs(page, ctx, row: dict, data: dict, docs_dir, rel: str, base: str) -> list[dict]:
+    """Every other document Lynx keeps for the move (e.g. CTR PKUP), saved next to the main ticket
+    as HTML + PNG + PDF with the TMS strip. Returns the extra_docs entries."""
+    out = []
+    for d in row["docs"]:
+        if "EIR" in d["type"].upper():
+            continue
+        slug = re.sub(r"[^a-z0-9]+", "-", d["type"].lower()).strip("-") or "doc"
+        html = ticket_html(page, row, d)
+        if not html.strip():
+            continue
+        (docs_dir / rel / f"{base}_{slug}.html").write_text(html)
+        render(ctx, html, str(docs_dir / rel / f"{base}_{slug}.png"), str(docs_dir / rel / f"{base}_{slug}.pdf"), data, d["type"])
+        out.append({"type": d["type"], "label": doc_label(d["type"]), "created": d["created"],
+                    "html": f"{rel}/{base}_{slug}.html", "png": f"{rel}/{base}_{slug}.png", "pdf": f"{rel}/{base}_{slug}.pdf"})
+    return out
