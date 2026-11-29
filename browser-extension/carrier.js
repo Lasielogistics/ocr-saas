@@ -19,6 +19,18 @@
   // What this page was searched for: the B/L number or the container.
   function searchKey() { return byBl() ? blNumber(ctx.pending.bl) : containerHint(); }
 
+  function pageText() {
+    if (!document.body) return "";
+    const n = document.getElementById("__tms_tracker_note");
+    const t = document.body.innerText;
+    return n ? t.replace(n.innerText, "") : t;
+  }
+  function pageHtml() {
+    const n = document.getElementById("__tms_tracker_note");
+    const h = document.documentElement.outerHTML;
+    return n ? h.replace(n.outerHTML, "") : h;
+  }
+
   function note(text, kind) {
     let el = document.getElementById("__tms_tracker_note");
     if (!el) {
@@ -89,15 +101,15 @@
     const timer = setInterval(function () {
       if (Date.now() - started > 15 * 60 * 1000) { clearInterval(timer); return; }
       const c = searchKey();
-      const text = document.body ? document.body.innerText : "";
+      const text = pageText();
       if (pending || !c || text.length < 500 || text.toUpperCase().indexOf(c) < 0) return;
       if (sentLen && text.length < sentLen * 1.3) return;
       pending = setTimeout(function () {          // let the page finish drawing
         pending = null;
-        const now = document.body.innerText;
+        const now = pageText();
         if (now.toUpperCase().indexOf(c) < 0) return;
         sentLen = now.length;
-        const body = ctx.line.page === "html" ? document.documentElement.outerHTML : now;
+        const body = ctx.line.page === "html" ? pageHtml() : now;
         send("page", location.href, body.slice(0, 2000000));
       }, 2500);
     }, 1500);
@@ -109,7 +121,7 @@
     if (!p || f || p.prefilled) return;
     const n = searchKey();
     setTimeout(function () {
-      const text = document.body ? document.body.innerText.toUpperCase() : "";
+      const text = pageText().toUpperCase();
       if (n && text.indexOf(n) < 0) note("paste " + (byBl() ? "B/L " : "") + n + " into the search box (it's copied), then search", "info");
     }, 3000);
   }
@@ -161,7 +173,7 @@
     let tries = 0;
     const timer = setInterval(function () {
       tries += 1;
-      const text = document.body ? document.body.innerText.toUpperCase() : "";
+      const text = pageText().toUpperCase();
       if (text.indexOf(n) < 0) { if (tries > 20) clearInterval(timer); return; }
       clearInterval(timer);
       chrome.runtime.sendMessage({ type: "followed" });

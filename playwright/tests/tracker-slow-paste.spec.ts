@@ -27,6 +27,8 @@ test('slow manual search on a paste-only line is still saved', async () => {
   await expect(tab.locator('#__tms_tracker_note')).toContainText('paste B/L ' + num, { timeout: 10000 });
   console.log('hint:', await tab.locator('#__tms_tracker_note').innerText());
   await tab.waitForTimeout(70000);                                   // the person takes a while
+  // the hint names the number, but must not count as the page showing it: nothing sent before the search
+  expect(await tab.locator('#__tms_tracker_note').count()).toBe(0);  // hint gone, nothing "saved" shown
   await tab.fill('#q', num);
   await tab.click('#go');
   await expect(tab.locator('#__tms_tracker_note')).toContainText('saved', { timeout: 15000 });

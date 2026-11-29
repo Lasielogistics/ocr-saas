@@ -645,7 +645,7 @@ if (!initAuth()) throw new Error('not authed');
     } catch (e) { console.error("tracking summary", e); }
   }
   // ── Install button for the TMS Tracker extension (its tms.js marks <html data-tms-tracker="version">) ──
-  const TRACKER_VERSION = "1.5.0";          // set by scripts/build-tracker.py from browser-extension/manifest.json
+  const TRACKER_VERSION = "1.5.1";          // set by scripts/build-tracker.py from browser-extension/manifest.json
   const TRACKER_FILLS = ["EGLV", "WHLC", "HDMU"];            // lines whose search form the tracker fills in (rules "fill"/"fill_bl", tracker >= 1.2)
   function newer(a, b) {
     const x = a.split(".").map(Number), y = b.split(".").map(Number);
