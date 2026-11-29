@@ -48,7 +48,7 @@ test('Track B/L at Maersk ties the result to the row', async () => {
     headers: { 'access-control-allow-origin': '*' } }); });
   const r = row(page, 'MAEU280146296');
   await expect(r.locator('.eta-tag')).toHaveClass(/unsure/);          // from a container search only
-  const link = r.locator('a.trk-bl');
+  const link = r.locator('td.c-cell a.trk');
   await expect(link).toHaveAttribute('href', 'https://www.maersk.com/tracking/280146296');
   const [carrier] = await Promise.all([ctx.waitForEvent('page'), link.click()]);
   await expect(carrier.locator('#__tms_tracker_note')).toContainText('B/L 280146296', { timeout: 20000 });
@@ -74,7 +74,7 @@ test('a B/L that lists another box flags the row', async () => {
       vesselVoyage: { vesselName: 'TEST VESSEL', inboundConsortiumVoyage: '001E' },
       cargoEvents: [{ matrixId: 'E089', localPortDate: '2026-12-20T08:00:00.000Z', trigger: 'ESTIMATED' }] }] }) }));
   const r = row(page, 'ONEYSGNGAX303600');
-  const link = r.locator('a.trk-bl');
+  const link = r.locator('td.c-cell a.trk');
   await expect(link).toHaveAttribute('href', /trakNoParam=SGNGAX303600&trakNoTpCdParam=B$/);
   const [carrier] = await Promise.all([ctx.waitForEvent('page'), link.click()]);
   await expect(carrier.locator('#__tms_tracker_note')).toContainText('TESU1234567', { timeout: 20000 });
@@ -104,7 +104,7 @@ test('Track B/L at Evergreen fills the B/L search', async () => {
       <div id="nav-quick"><input type="radio" value="s_bl" id="s_bl" name="SEL"><input type="radio" value="s_cntr" id="s_cntr" name="SEL" checked>
       <input type="text" id="NO" name="NO"><input type="button" value="Submit" onclick="document.frmCargo.submit()"></div></form></body></html>` });
   });
-  const link = page.locator('#brokerTable a.trk-bl[data-scac="EGLV"]').first();
+  const link = page.locator('#brokerTable td.c-cell a.trk-bl[data-scac="EGLV"]').first();
   const bl = await link.getAttribute('data-bl');
   const [carrier] = await Promise.all([ctx.waitForEvent('page'), link.click()]);
   await expect(carrier.locator('h2')).toContainText('B/L', { timeout: 15000 });

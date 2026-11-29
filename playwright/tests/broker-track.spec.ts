@@ -27,11 +27,12 @@ test('broker sheet track links', async ({ page, context }) => {
   console.log('daily rows', n, 'track links', links);
   expect(links).toBeGreaterThan(n * 0.8);
 
-  // ONE container: opens with the container filled in.
-  const one = page.locator('#brokerTable tbody tr', { hasText: 'ONEU0234026' }).first().locator('a.trk:not(.trk-bl)');
+  // Track searches by the row's B/L (MBOL without its line prefix); ONE opens with it filled in.
+  const one = page.locator('#brokerTable tbody tr', { hasText: 'ONEYTS8QU0493300' }).first().locator('td.c-cell a.trk');
   await expect(one).toHaveText('ONE');
-  expect(await one.getAttribute('href')).toContain('trakNoParam=ONEU0234026');
-  const evg = page.locator('#brokerTable tbody tr', { hasText: 'EITU9205263' }).first().locator('a.trk:not(.trk-bl)');
+  await expect(one).toHaveAttribute('data-by', 'bl');
+  expect(await one.getAttribute('href')).toContain('trakNoParam=TS8QU0493300&trakNoTpCdParam=B');
+  const evg = page.locator('#brokerTable tbody tr', { hasText: 'EITU9205263' }).first().locator('td.c-cell a.trk');
   await expect(evg).toHaveText('Evergreen');
   await page.locator('#brokerTable tbody tr', { hasText: 'ONEU0234026' }).first().locator('td.c-cell').screenshot({ path: 'broker-track-cell.png' });
 
@@ -39,7 +40,7 @@ test('broker sheet track links', async ({ page, context }) => {
   const [popup] = await Promise.all([context.waitForEvent('page'), one.click()]);
   await popup.waitForLoadState();
   expect(popup.url()).toContain('one-line.com');
-  await expect(page.locator('#toast')).toContainText('ONEU0234026');
+  await expect(page.locator('#toast')).toContainText('B/L TS8QU0493300');
   await expect(page.locator('#rowDrawer')).not.toHaveClass(/show/);
   await popup.close();
 
@@ -48,9 +49,10 @@ test('broker sheet track links', async ({ page, context }) => {
   await expect(page.locator('#toast')).toContainText('copied');
   await p2.close();
 
-  // The row drawer has a "Track at …" button too.
-  await page.locator('#brokerTable tbody tr', { hasText: 'ONEU0234026' }).first().locator('td').nth(2).click();
-  await expect(page.locator('#rowDrawer a.trk[data-by="container"]')).toHaveText(/Track container at ONE/);
+  // The row drawer: B/L first, container search as the backup.
+  await page.locator('#brokerTable tbody tr', { hasText: 'ONEYTS8QU0493300' }).first().locator('td').nth(2).click();
+  await expect(page.locator('#rowDrawer a.trk[data-by="container"]')).toHaveText(/Track container \(backup\)/);
+  expect(await page.locator('#rowDrawer a.trk[data-by="container"]').getAttribute('href')).toContain('trakNoParam=ONEU0234026&trakNoTpCdParam=C');
   await expect(page.locator('#rowDrawer a.trk[data-by="bl"]')).toHaveText(/Track B\/L at ONE/);
   console.log('opened', opened.map(u => u.slice(0, 80)).join(' | '));
   expect(errors).toEqual([]);

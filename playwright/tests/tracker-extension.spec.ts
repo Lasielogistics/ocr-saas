@@ -32,13 +32,17 @@ test('tracker extension sends Maersk ETA to TMS', async () => {
   expect(await page.evaluate(() => document.documentElement.dataset.tmsTracker)).toBeTruthy();   // extension present
 
   const row = page.locator('#brokerTable tbody tr', { hasText: 'MRSU2046178' }).first();
-  await expect(row.locator('a.trk:not(.trk-bl)')).toHaveText('Maersk');
-  const [carrier] = await Promise.all([ctx.waitForEvent('page'), row.locator('a.trk:not(.trk-bl)').click()]);
+  await expect(row.locator('td.c-cell a.trk')).toHaveText('Maersk');
+  await expect(row.locator('td.c-cell a.trk')).toHaveAttribute('data-by', 'bl');       // table Track = B/L search
+  await row.locator('td').nth(2).click();                                            // container search: drawer backup
+  const backup = page.locator('#rowDrawer a.trk[data-by="container"]');
+  const [carrier] = await Promise.all([ctx.waitForEvent('page'), backup.click()]);
   await carrier.waitForLoadState();
   const note = carrier.locator('#__tms_tracker_note');
   await expect(note).toContainText('saved', { timeout: 20000 });
   console.log('note on carrier page:', await note.innerText());
   await carrier.close();
+  await page.keyboard.press('Escape');
 
   // Back on the Broker Sheet: Maersk's ETA (12/15) next to the sheet's ETA, details in the drawer.
   await page.bringToFront();

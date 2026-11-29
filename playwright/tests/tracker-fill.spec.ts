@@ -40,7 +40,9 @@ test('tracker fills ShipmentLink form and sends the results page', async () => {
   await page.waitForTimeout(3000);
   await expect(page.locator('#trackerLbl')).toHaveText('Tracker on');
 
-  const link = page.locator('#brokerTable a.trk', { hasText: 'Evergreen' }).first();
+  // The table's Track searches by B/L; container search is the drawer's backup button.
+  await page.locator('#brokerTable td.c-cell a.trk', { hasText: 'Evergreen' }).first().locator('xpath=ancestor::tr').locator('td').nth(2).click();
+  const link = page.locator('#rowDrawer a.trk[data-by="container"]');
   const cntr = await link.getAttribute('data-track');
   console.log('Evergreen container:', cntr);
   const [carrier] = await Promise.all([ctx.waitForEvent('page'), link.click()]);
