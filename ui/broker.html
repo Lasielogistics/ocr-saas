@@ -4,6 +4,10 @@
   <meta charset="utf-8"/>
   <title>Broker Sheet — LASIE TMS</title>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <script>
+    // Theme before first paint (no white flash in dark mode).
+    document.documentElement.setAttribute("data-bs-theme", localStorage.getItem("tms-theme") === "dark" ? "dark" : "light");
+  </script>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
   <style>
     :root {
@@ -166,6 +170,54 @@
     .toast-mini { position:fixed; bottom:1.2rem; left:50%; transform:translate(-50%,20px); background:var(--ink); color:#fff; font-size:.82rem;
                   padding:.45rem .9rem; border-radius:10px; opacity:0; transition:all .2s; z-index:2000; pointer-events:none; }
     .toast-mini.show { opacity:1; transform:translate(-50%,0); }
+
+    /* Theme toggle */
+    .theme-btn { width:34px; height:31px; display:inline-grid; place-items:center; border:1px solid var(--line); background:var(--card);
+                 color:var(--ink-2); border-radius:10px; padding:0; transition:color .15s, border-color .15s; }
+    .theme-btn:hover { color:var(--ink); border-color:var(--ink-3); }
+    .theme-btn .moon { display:none; }
+    [data-bs-theme="dark"] .theme-btn .sun { display:none; }
+    [data-bs-theme="dark"] .theme-btn .moon { display:block; }
+    body, .kpi, .sheet-card, #brokerTable td, #brokerTable th { transition:background-color .2s, color .2s, border-color .2s; }
+
+    /* Dark mode */
+    [data-bs-theme="dark"] {
+      --ink:#e4e8f1; --ink-2:#b3bbcc; --ink-3:#7f8aa1; --line:#2a3246; --line-2:#20283a;
+      --bg:#0e131d; --card:#151b29; --accent:#6f8dff; --accent-soft:#1e2950;
+      --ok:#52d394; --ok-soft:#163a2a; --warn:#f2b54f; --warn-soft:#3b2e13; --bad:#ff8378; --bad-soft:#3e1d1b;
+    }
+    [data-bs-theme="dark"] body { background:var(--bg); color:var(--ink); }
+    [data-bs-theme="dark"] .btn-accent { background:#4c6ef5; border-color:#4c6ef5; }
+    [data-bs-theme="dark"] #brokerTabs { background:#1b2233; }
+    [data-bs-theme="dark"] #brokerTabs button.active { background:#2a3349; box-shadow:0 1px 3px rgba(0,0,0,.4); }
+    [data-bs-theme="dark"] .kpi:hover { box-shadow:0 4px 14px rgba(0,0,0,.35); }
+    [data-bs-theme="dark"] .search input { background:#111725; border-color:var(--line); color:var(--ink); }
+    [data-bs-theme="dark"] .search input:focus { background:#151b29; }
+    [data-bs-theme="dark"] .chip, [data-bs-theme="dark"] .tool-btn { background:var(--card); }
+    [data-bs-theme="dark"] .chip:hover, [data-bs-theme="dark"] .tool-btn:hover { border-color:#3b4560; }
+    [data-bs-theme="dark"] .chip.on { background:var(--accent); border-color:var(--accent); color:#0e131d; }
+    [data-bs-theme="dark"] .tool-btn.on { background:var(--accent-soft); color:#a9bbff; border-color:#33417a; }
+    [data-bs-theme="dark"] #brokerTable { --bs-table-bg:var(--card); --bs-table-color:var(--ink); }
+    [data-bs-theme="dark"] #brokerTable thead th { background:#1a2132; }
+    [data-bs-theme="dark"] #brokerTable thead th:hover { background:#20283b; }
+    [data-bs-theme="dark"] #brokerTable td.pin { background-color:var(--card); }
+    [data-bs-theme="dark"] #brokerTable tbody tr:nth-child(even) > td { --bs-table-bg-type:#1a2131; }
+    [data-bs-theme="dark"] #brokerTable tbody tr:hover > td { --bs-table-bg-type:#222c42; }
+    [data-bs-theme="dark"] #brokerTable tbody tr.sel > td { --bs-table-bg-type:#26315a; }
+    [data-bs-theme="dark"] #brokerTable td.eir-cell { --bs-table-bg-state:#173d2b; }
+    [data-bs-theme="dark"] #brokerTable td.eir-cell:hover { --bs-table-bg-state:#1d5038; }
+    [data-bs-theme="dark"] .eir-tag { background:#2f9e65; }
+    [data-bs-theme="dark"] .p-size { background:#232b3e; color:var(--ink-2); }
+    [data-bs-theme="dark"] .p-kind { background:#2c2350; color:#c3b2ff; }
+    [data-bs-theme="dark"] .eir-btn.btn-outline-primary { border-color:#33417a; color:#a9bbff; }
+    [data-bs-theme="dark"] .eir-btn.btn-outline-primary:hover { background:#4c6ef5; color:#fff; }
+    [data-bs-theme="dark"] .foot { background:#121827; }
+    [data-bs-theme="dark"] .legend i[style*="dcf5e7"] { background:#173d2b !important; border-color:#2f6b4c !important; }
+    [data-bs-theme="dark"] .skel span { background:linear-gradient(90deg,#1c2334 25%,#242d42 50%,#1c2334 75%); background-size:200% 100%; }
+    [data-bs-theme="dark"] .eir-item:hover { background:#14281f; border-color:#2f6b4c; }
+    [data-bs-theme="dark"] #rowDrawer { background:var(--card); }
+    [data-bs-theme="dark"] #eirModal .modal-body { background:#0e131d; }
+    [data-bs-theme="dark"] .toast-mini { background:#e4e8f1; color:#0e131d; }
   </style>
 </head>
 <body>
@@ -179,6 +231,10 @@
     </div>
     <div class="d-flex align-items-center gap-2">
       <div class="sync-state"><span class="dot" id="syncDot"></span><span id="brokerSynced">Loading…</span></div>
+      <button class="theme-btn" id="themeBtn" type="button" title="Dark mode" aria-label="Toggle dark mode">
+        <svg class="sun" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6Zm0 1a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM8 0a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 0Zm0 13a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 13Zm8-5a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2a.5.5 0 0 1 .5.5ZM3 8a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2A.5.5 0 0 1 3 8Zm10.66-5.66a.5.5 0 0 1 0 .71l-1.42 1.41a.5.5 0 1 1-.7-.7l1.41-1.42a.5.5 0 0 1 .71 0Zm-9.2 9.2a.5.5 0 0 1 0 .7l-1.41 1.42a.5.5 0 0 1-.71-.71l1.42-1.41a.5.5 0 0 1 .7 0Zm9.2 2.12a.5.5 0 0 1-.71 0l-1.41-1.42a.5.5 0 0 1 .7-.7l1.42 1.41a.5.5 0 0 1 0 .71Zm-9.2-9.2a.5.5 0 0 1-.7 0L2.34 3.05a.5.5 0 1 1 .71-.71l1.41 1.42a.5.5 0 0 1 0 .7Z"/></svg>
+        <svg class="moon" width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M6 .28a.77.77 0 0 1 .08.86 7.2 7.2 0 0 0-.86 3.44c0 4.02 3.28 7.28 7.32 7.28.53 0 1.04-.06 1.53-.16a.79.79 0 0 1 .81.32.73.73 0 0 1-.03.89A8.35 8.35 0 0 1 8.34 16C3.73 16 0 12.29 0 7.71 0 4.27 2.11 1.31 5.12.06A.75.75 0 0 1 6 .28Z"/></svg>
+      </button>
       <button class="btn btn-sm btn-accent px-3" id="syncBtn" type="button">Sync now</button>
     </div>
   </div>
@@ -900,6 +956,17 @@ if (!initAuth()) throw new Error('not authed');
     }
   };
   applyDensity();
+  function applyTheme() {
+    const dark = document.documentElement.getAttribute("data-bs-theme") === "dark";
+    document.getElementById("themeBtn").title = dark ? "Switch to light mode" : "Switch to dark mode";
+  }
+  document.getElementById("themeBtn").onclick = function () {
+    const dark = document.documentElement.getAttribute("data-bs-theme") !== "dark";
+    document.documentElement.setAttribute("data-bs-theme", dark ? "dark" : "light");
+    localStorage.setItem("tms-theme", dark ? "dark" : "light");
+    applyTheme();
+  };
+  applyTheme();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", loadBroker);
   else loadBroker();
   setInterval(loadBroker, 30000);
