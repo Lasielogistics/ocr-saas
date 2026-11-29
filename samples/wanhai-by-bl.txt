@@ -1,0 +1,65 @@
+
+	[Close Page]
+Tracking Information Content [By B/L No.]
+
+
+The information is for reference only. If any question please contact your local Wan Hai office, Thank you.
+
+
+* Basic Information
+BL no.
+	026G574025	B/L Issue Date	2026/11/14 00:00:00	B/L Type	OBL
+
+
+Vessel Name	ONE SINGAPORE	Voyage	521E
+
+System transhipment route data is for reference only before shipment arriving destination.
+Any else, please further check with WHL PIC to receive confirmation.
+
+
+Gate-in Date Of the last Container	2026/11/08
+
+
+Place of Receipt	XIAMEN (CN)	ONE SINGAPORE / 521E	Estimated Departure Date	2026/11/14
+Port of Loading	XIAMEN (CN)	ONE SINGAPORE / 521E	Estimated Departure Date	2026/11/14
+Port of Discharging	LOS ANGELES, CA (US)	ONE SINGAPORE / 521E	Estimated Arrival Date	2026/12/04
+Place of Delivery	LOS ANGELES, CA (US)	ONE SINGAPORE / 521E	Estimated Arrival Date	2026/12/04
+Final Destination				---
+
+
+
+
+* Container Information
+	
+B/L Total Quantity / Weight : 1800   CTN(S)  /  9642.5 (KGM)   
+ 	Ctnr No.	Container Type
+Container Size
+Ctnr Height
+	Seal No.	Max Gross Weight (KG/LB)	Max Cargo Weight (KG/LB)	Container Package
+/
+Cargo Weight in B/L	Current Status	Status Date
+1	DFSU7676921	DRY STEEL
+40'
+9'6"
+	WHA4535998	32500
+/
+71651	28700
+/
+63273	1800   CTN (S)
+/
+9642.5 (KG)	Laden Ctnr Loaded On Board Vessel.(Mother Vessel,Fixed Slot Charter/Joint Venture Vessel)	2026/11/14 13:07
+
+
+
+
+
+
+
+
+
+Privacy Policy    | Copyright © WAN HAI LINES LTD. All rights reserved./ Business ID number：11395000
+Add：10TH FLOOR, 136, SUNG CHIANG ROAD, TAIPEI, TAIWAN / Tel：886-2-25677961 / Fax：886-2-25216000
+
+
+
+

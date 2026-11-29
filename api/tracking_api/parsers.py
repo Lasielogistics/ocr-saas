@@ -340,4 +340,129 @@ def parse_evergreen(body: str, kind: str) -> list[dict]:
     return rows
 
 
-PARSERS = {"MAEU": parse_maersk, "ONEY": parse_one, "EGLV": parse_evergreen}
+# ── Wan Hai (WHLC) ────────────────────────────────────────────────────────────
+# cargo_track_v2: the query form leads to tracking_data_list.xhtml (one row per B/L: no., on-board
+# date, voyage, vessel; links "Booking Data" / "B/L Data"), whose pages are read here:
+#   tracking_data_page_by_bl.xhtml   "Tracking Information Content [By B/L No.]": vessel/voyage,
+#     Port of Loading / Discharging with Estimated|Actual Departure / Arrival Date, and per box
+#     Current Status + Status Date.
+#   tracking_data_page_by_booking.xhtml "[By Book No.]": same ports and dates, boxes with gate times.
+# The list page names no container, so it is kept but not read. Pages may come as text (cells split by
+# tabs, as Chrome's innerText) or HTML (turned into the same text first).
+# Samples: samples/wanhai-by-bl.txt, wanhai-by-booking.txt, wanhai-list.txt
+
+class _Text(HTMLParser):
+    """HTML -> text laid out like Chrome's innerText: cells split by tabs, rows / blocks by newlines."""
+    BLOCK = {"div", "p", "table", "tbody", "thead", "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "form", "section"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out, self._skip, self._cells = [], 0, []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style", "noscript"):
+            self._skip += 1
+        elif tag == "tr":
+            self._cells.append(0)
+        elif tag in ("td", "th"):
+            if self._cells:
+                if self._cells[-1]:
+                    self.out.append("\t")
+                self._cells[-1] += 1
+        elif tag == "br":
+            self.out.append("\n")
+        elif tag in self.BLOCK:
+            self.out.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "noscript"):
+            self._skip = max(0, self._skip - 1)
+        elif tag == "tr":
+            if self._cells:
+                self._cells.pop()
+            self.out.append("\n")
+        elif tag in self.BLOCK:
+            self.out.append("\n")
+
+    def handle_data(self, data):
+        if not self._skip:
+            self.out.append(re.sub(r"\s+", " ", data))
+
+
+def _page_text(body: str) -> str:
+    if not re.search(r"<(html|table|div|body)\b", body[:5000], re.I):
+        return body.replace("\r", "")
+    p = _Text()
+    p.feed(body)
+    t = "".join(p.out)
+    t = re.sub(r"[ \xa0]*\t[ \xa0]*", "\t", t)
+    t = re.sub(r"[ \xa0]*\n[ \xa0]*", "\n", t)
+    return t
+
+
+_WH_DATE = r"\d{4}/\d{2}/\d{2}(?: \d{2}:\d{2}(?::\d{2})?)?"
+
+
+def _ymd(v) -> dt.datetime | None:
+    m = re.search(r"(\d{4})/(\d{2})/(\d{2})(?: (\d{2}):(\d{2}))?", str(v or ""))
+    if not m:
+        return None
+    y, mo, d, h, mi = m.groups()
+    return dt.datetime(int(y), int(mo), int(d), int(h or 0), int(mi or 0))
+
+
+def parse_wanhai(body: str, kind: str) -> list[dict]:
+    if kind != "page":
+        raise ValueError("Wan Hai reader needs the results page")
+    t = _page_text(body)
+    by_bl = "[By B/L No.]" in t
+    if not by_bl and "[By Book No.]" not in t:
+        raise ValueError("Wan Hai list page (no containers); open B/L Data for the details")
+    def one(pat):
+        m = re.search(pat, t)
+        return m.groups() if m else None
+    vv = one(r"Vessel Name\t([^\t\n]+)\tVoyage\t([^\t\n]+)")
+    pol = one(r"Port of Loading\t([^\t\n]+)")
+    dep = one(r"Port of Loading\t[^\n]*?(Estimated|Actual) Departure Date\t(" + _WH_DATE + ")")
+    pod = one(r"Port of Discharging\t([^\t\n]+)")
+    arr = one(r"Port of Discharging\t[^\n]*?(Estimated|Actual) Arrival Date\t(" + _WH_DATE + ")")
+    blno = one(r"BL no\.\s*\t?\s*([A-Z0-9]{8,})") if by_bl else None
+    status_ok = by_bl and "Current Status" in t
+
+    starts = [(m.start(), m.group(1)) for m in re.finditer(r"(?m)^\d+\t([A-Z]{4}\d{7})\t", t)]
+    end_all = t.find("Privacy Policy") if "Privacy Policy" in t else len(t)
+    rows = []
+    for i, (pos, num) in enumerate(starts):
+        chunk = t[pos:starts[i + 1][0] if i + 1 < len(starts) else end_all].strip()
+        status, when = None, None
+        if status_ok:
+            sm = re.search(r"\t([^\t\n]+)\t(" + _WH_DATE + r")\s*$", chunk)
+            if sm:
+                status, when = sm.group(1).strip(), _ymd(sm.group(2))
+        actual_arr = bool(arr) and arr[0] == "Actual"
+        rows.append({
+            "container": num,
+            "bl": "WHLC" + blno[0] if blno else None,
+            "carrier": "WHLC",
+            "status": status,
+            "vessel": vv[0].strip() if vv else None,
+            "voyage": vv[1].strip() if vv else None,
+            "pol": pol[0].strip() if pol else None,
+            "pod_terminal": None,              # Wan Hai names the port, not the terminal
+            "pod_locode": None,
+            "terminal": None,
+            "atd": _ymd(dep[1]) if dep and dep[0] == "Actual" else None,
+            "eta": _ymd(arr[1]) if arr else None,
+            "eta_original": None,
+            "eta_previous": None,
+            "ata": _ymd(arr[1]) if actual_arr else None,
+            "discharged_at": when if status and re.search(r"discharg", status, re.I) else None,
+            "original_vessel": None,
+            "carrier_updated_at": None,
+        })
+    if not rows:
+        raise ValueError("no containers on the Wan Hai page")
+    return rows
+
+
+PARSERS = {"MAEU": parse_maersk, "ONEY": parse_one, "EGLV": parse_evergreen, "WHLC": parse_wanhai}

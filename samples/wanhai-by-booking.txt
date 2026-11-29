@@ -1,0 +1,61 @@
+
+	[Close Page]
+Tracking Information Content [By Book No.]
+
+
+The booking information is for reference only. If any question please contact your local Wan Hai office, Thank you.
+
+
+* Basic Information
+Book No.	026G574025	Booking Date	2026/10/22 15:39:26
+Vessel Name	ONE SINGAPORE	Voyage	521E
+Booking Status	LOADED
+
+System transhipment route data is for reference only before shipment arriving destination.
+Any else, please further check with WHL PIC to receive confirmation.
+
+
+Earliest Return Date		Close Date	2026/11/14 00:00	Doc Cutoff Date	
+
+
+Place of Receipt	XIAMEN (CN)	Estimated Departure Date	2026/11/14
+Port of Loading	XIAMEN (CN)	Estimated Departure Date	2026/11/14
+Port of Discharging	LOS ANGELES, CA (US)	Estimated Arrival Date	2026/12/04
+Place of Delivery	LOS ANGELES, CA (US)	Estimated Arrival Date	2026/12/04
+Final Destination	---		---
+
+
+
+Container Type	Container Size	Ctnr Height	DG Goods	Quantity
+DRY STEEL	40'	9'6"	No	1
+
+
+
+* Container Information
+ 	Ctnr No.	Container Type
+Container Size
+Ctnr Height
+	Seal No.	Gate out Time
+Gate In Time	Out Depot
+In Depot
+1	DFSU7676921	DRY STEEL
+40'
+9'6"
+	WHA4535998	2026/11/08 08:33
+2026/11/08 21:18	Xiamen Sinotrans Haicang Depot
+Xiamen International Container Terminal Co., Ltd (Xict)
+
+
+
+
+
+
+
+
+
+Privacy Policy    | Copyright © WAN HAI LINES LTD. All rights reserved./ Business ID number：11395000
+Add：10TH FLOOR, 136, SUNG CHIANG ROAD, TAIPEI, TAIWAN / Tel：886-2-25677961 / Fax：886-2-25216000
+
+
+
+
