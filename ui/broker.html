@@ -505,9 +505,10 @@ if (!initAuth()) throw new Error('not authed');
     MSCU: { name: "MSC", url: "https://www.msc.com/en/track-a-shipment?trackingNumber={c}&trackingMode=0", blFull: true },
     HDMU: { name: "HMM", url: "https://www.hmm21.com/e-service/general/trackNTrace/TrackNTrace.do" },
     HLCU: { name: "Hapag-Lloyd", url: "https://www.hapag-lloyd.com/solutions/tracking/" },
-    // COSCO eLines (single-page app): whether it takes the number in the address is unconfirmed, so link
-    // the plain page; the number is copied, and the tracker keeps the JSON the page loads.
-    COSU: { name: "COSCO", url: "https://elines.coscoshipping.com/ebusiness/cargoTracking" },
+    // COSCO eLines: results load in a frame (/scct/public/ct/base) that runs the search itself when the address
+    // has trackingType (BILLOFLADING / CONTAINER / BOOKING) and number (EB_HOME_PAGE_SEARCH_TYPE_MAPPING in its code).
+    COSU: { name: "COSCO", url: "https://elines.coscoshipping.com/ebusiness/cargoTracking?trackingType=CONTAINER&number={c}", fill: true,
+            blUrl: "https://elines.coscoshipping.com/ebusiness/cargoTracking?trackingType=BILLOFLADING&number={b}", blFill: true },
     ZIMU: { name: "ZIM", url: "https://www.zim.com/tools/track-a-shipment?consnumber={c}" },
     // Wan Hai (Incapsula-protected): both searches go through the query form, which the tracker fills;
     // for a B/L it then opens that B/L's "B/L Data" page (which only works after a search in the session).
