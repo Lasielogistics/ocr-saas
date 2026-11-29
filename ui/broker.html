@@ -1126,19 +1126,26 @@ if (!initAuth()) throw new Error('not authed');
     if (v) { viewEir(+v.dataset.eirView); return; }
     const tk = ev.target.closest("[data-track]");
     if (tk) {
-      // Open the tab ourselves, first: copying (execCommand on plain http) can use up the click's
-      // permission to open a tab, so letting the link open after the copy sometimes did nothing.
+      // Order matters for the copy: on https the clipboard only accepts text while this tab has focus,
+      // so the copy starts before the new tab opens (copying after it silently failed). On plain http
+      // the old execCommand copy can use up the click's permission to open a tab, so there the tab
+      // opens first.
       ev.preventDefault();
       // The TMS Tracker extension (if installed) remembers which container this tab is for.
       window.postMessage({ source: "tms-page", type: "track", container: tk.dataset.cntr, bl: tk.dataset.bl, by: tk.dataset.by,
                            scac: tk.dataset.scac }, location.origin);
+      const secure = !!(navigator.clipboard && window.isSecureContext);
+      const copied = secure ? navigator.clipboard.writeText(tk.dataset.track) : null;
       window.open(tk.href, "_blank", "noopener,noreferrer");
-      copyText(tk.dataset.track).then(function () {
-        const filler = document.documentElement.dataset.tmsTracker && TRACKER_FILLS.indexOf(tk.dataset.scac) >= 0;
-        const what = (tk.dataset.by === "bl" ? "B/L " : "") + tk.dataset.track;
+      const filler = document.documentElement.dataset.tmsTracker && TRACKER_FILLS.indexOf(tk.dataset.scac) >= 0;
+      const what = (tk.dataset.by === "bl" ? "B/L " : "") + tk.dataset.track;
+      (copied || copyText(tk.dataset.track)).then(function () {
         toast(tk.dataset.fill === "1" ? "Opening " + tk.dataset.line + " tracking for " + what
           : filler ? "Opening " + tk.dataset.line + ", the tracker will look up " + what
           : what + " copied, paste it into " + tk.dataset.line + "'s search box", 3500);
+      }, function () {
+        toast(tk.dataset.fill === "1" || filler ? "Opening " + tk.dataset.line + " for " + what
+          : "Couldn't copy " + what + ", type it into " + tk.dataset.line + "'s search box", 6000);
       });
       return;
     }
