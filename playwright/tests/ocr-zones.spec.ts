@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page, APIRequestContext } from '@playwright/test';
 
 // Zone OCR: draw a box on the document, have that region read into the field, and have the
 // rectangle remembered as a template for the document type.
@@ -13,6 +13,13 @@ const API_KEY = 'ocr_test_key_123';
 // arrives on several different forms, so the type was the wrong thing to hang a box off.
 const SEED_JOB = '9708d109-667';
 const SEED_LOCATION = 'apm';
+// A drawn box is saved as a template sample. Tests that draw save under their own throwaway
+// location, never the real 'apm' one: every run used to add a sample to the live APM template
+// and drag its box off the real position. Each such test removes its location when it ends
+// (one location per test, because the tests in this file run in parallel).
+async function forgetZone(request: APIRequestContext, location: string) {
+  await request.delete(`/api/v1/zones/${location}/container_number`, { headers: { 'X-API-Key': API_KEY } });
+}
 // Where that container number actually sits on the page, as page fractions.
 const CONTAINER_RECT = { x: 0.4204, y: 0.2835, w: 0.2245, h: 0.0736 };
 
@@ -59,9 +66,13 @@ test('page loads without console errors', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('drawing a box reads the region into the field and saves a template', async ({ page }) => {
+test('drawing a box reads the region into the field and saves a template', async ({ page, request }) => {
+  const TEST_LOCATION = 'playwright_test_draw';
+  try {
   await openDoc(page, SEED_JOB);
-  await page.fill('#cls-location', SEED_LOCATION);
+  await page.fill('#cls-location', TEST_LOCATION);
+  await page.locator('#cls-location').dispatchEvent('change');
+  await page.waitForTimeout(1500);   // let the zone pass for the new location settle
 
   // The canvas must not be shrunk by its flex parent, or every coordinate derived from the
   // rendered size would be wrong.
@@ -94,10 +105,11 @@ test('drawing a box reads the region into the field and saves a template', async
 
   // The template is now queryable for the whole document type.
   const zones = await page.evaluate(async k => {
-    const r = await fetch('/api/v1/zones/apm', { headers: { 'X-API-Key': k } });
+    const r = await fetch(`/api/v1/zones/${k.loc}`, { headers: { 'X-API-Key': k.key } });
     return r.json();
-  }, API_KEY);
+  }, { key: API_KEY, loc: TEST_LOCATION });
   expect(zones.zones.map((z: any) => z.field_name)).toContain('container_number');
+  } finally { await forgetZone(request, TEST_LOCATION); }
 });
 
 test('the zones toggle shows every saved zone with a legend', async ({ page }) => {
@@ -126,10 +138,14 @@ test('a typed value survives a document type change', async ({ page }) => {
   await expect(page.locator('#field-container_number')).toHaveValue('TYPEDBYHAND1');
 });
 
-test('setting the issuer regenerates the boxes from its template', async ({ page }) => {
+test('setting the issuer regenerates the boxes from its template', async ({ page, request }) => {
+  const TEST_LOCATION = 'playwright_test_issuer';
+  try {
   // Seed the template from the known-good document.
   await openDoc(page, SEED_JOB);
-  await page.fill('#cls-location', SEED_LOCATION);
+  await page.fill('#cls-location', TEST_LOCATION);
+  await page.locator('#cls-location').dispatchEvent('change');
+  await page.waitForTimeout(1500);   // let the zone pass for the new location settle
   const drawn = page.waitForResponse(r => r.url().includes('/ocr-region'));
   await drawBox(page, 'container_number', CONTAINER_RECT);
   await drawn;
@@ -142,12 +158,13 @@ test('setting the issuer regenerates the boxes from its template', async ({ page
 
   const applied = page.waitForResponse(
     r => r.url().includes('/apply-zones') && r.request().method() === 'POST');
-  await page.fill('#cls-location', SEED_LOCATION);
+  await page.fill('#cls-location', TEST_LOCATION);
   const body = await (await applied).json();
 
   expect(Object.keys(body.results)).toContain('container_number');
   expect(body.results.container_number.value).toBe('HAMU4702801');
   await expect(page.locator('#field-container_number')).toHaveValue('HAMU4702801');
+  } finally { await forgetZone(request, TEST_LOCATION); }
 });
 
 test('a document with a known issuer auto-applies on open', async ({ page }) => {
