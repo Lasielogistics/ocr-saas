@@ -4,7 +4,11 @@
   <meta charset="utf-8"/>
   <title>OCR Review - TMS</title>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <script>
+    document.documentElement.setAttribute("data-bs-theme", localStorage.getItem("tms-theme") === "dark" ? "dark" : "light");
+  </script>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <link href="tms-theme.css?v=1" rel="stylesheet"/>
   <link href="https://cdn.materialdesignicons.com/5.4.55/css/materialdesignicons.min.css" rel="stylesheet"/>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
   <style>
@@ -756,6 +760,76 @@
     .empty-state i { font-size: 3rem; margin-bottom: 1rem; opacity: 0.5; }
     .empty-state h5 { font-weight: 600; color: var(--gray-600); margin-bottom: 0.5rem; }
   </style>
+  <style>
+    /* ── TMS theme bridge (tms-theme.css) ─────────────────────────────────────────────
+       This page keeps its own components; their colours now come from the shared theme, and the
+       header, cards, filters and table take the template's look. Works in light and dark. */
+    :root {
+      --primary: var(--accent); --primary-dark: #2f4ac0; --primary-light: #748ffc;
+      --gray-50: var(--soft-bg); --gray-100: var(--line-2); --gray-200: var(--line); --gray-300: #c9cfdd;
+      --gray-400: var(--ink-3); --gray-500: var(--ink-3); --gray-600: var(--ink-2); --gray-700: var(--ink-2);
+      --gray-800: var(--ink); --gray-900: var(--ink);
+    }
+    [data-bs-theme="dark"] { --gray-300: #3b4560; }
+    body { font-family:'Segoe UI',system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); }
+    .main-content { padding:clamp(.6rem, 1.4vw, 1.6rem) clamp(.7rem, 1.8vw, 2.2rem) clamp(.5rem, 1vw, 1.2rem); }
+
+    /* Header = .page-head */
+    .page-header { align-items:flex-end; margin-bottom:clamp(.5rem, 1vh, 1.1rem); }
+    .page-title-icon { display:none; }
+    .page-title { font-size:clamp(1.2rem, 1.1vw + .7rem, 1.7rem); font-weight:700; letter-spacing:-.01em; color:var(--ink); }
+    .page-title small { display:block; font-size:.85rem !important; color:var(--ink-3) !important; font-weight:400; letter-spacing:0; margin-top:.15rem; }
+    .btn-refresh { background:var(--card); border:1px solid var(--line); color:var(--ink-2); border-radius:10px; font-size:.82rem;
+                   font-weight:600; padding:.35rem .7rem; box-shadow:none; }
+    .btn-refresh:hover { background:var(--card); border-color:#c9cfdd; color:var(--ink); transform:none; box-shadow:none; }
+
+    /* Stats cards = .kpi */
+    .stat-card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:none; padding:.75rem .95rem; }
+    .stat-card::before { top:0; bottom:0; left:0; right:auto; width:4px; height:auto; border-radius:0; opacity:.85; }
+    .stat-card:hover { transform:translateY(-1px); box-shadow:0 4px 14px rgba(22,33,58,.07); }
+    .stat-card-label { font-size:.75rem; color:var(--ink-3); letter-spacing:.04em; }
+    .stat-card-value { font-size:clamp(1.2rem, .9vw + .7rem, 1.7rem); color:var(--ink); line-height:1.15; }
+    .stat-card-trend { font-size:.74rem; color:var(--ink-3); }
+    .stat-card .stat-card-icon { background:color-mix(in srgb, currentColor 13%, transparent) !important; }
+    .field-name { color:var(--ink-3); } .field-count { color:var(--ink-2); }
+    .field-bar { background:var(--line-2); } .field-bar-fill { background:var(--accent); }
+
+    /* Filters + documents = one .sheet-card: filters are its toolbar, then the table bar and table */
+    .filter-card { background:var(--card); border:1px solid var(--line); border-bottom:0; border-radius:var(--radius) var(--radius) 0 0;
+                   box-shadow:none; margin-bottom:0; padding:.8rem 1rem; }
+    .table-card { background:var(--card); border:1px solid var(--line); border-radius:0 0 var(--radius) var(--radius); box-shadow:none; }
+    .table-header { border-top:1px solid var(--line); border-bottom:1px solid var(--line); background:var(--card); }
+    .table-title { font-size:.88rem; font-weight:700; color:var(--ink-2); }
+    .table-count { background:var(--line-2); color:var(--ink-3); font-weight:600; }
+    .filter-label { color:var(--ink-3); }
+    .filter-card .form-select, .filter-card .form-control { border-color:var(--line); border-radius:10px; font-size:.82rem; font-weight:600;
+                   color:var(--ink-2); background-color:var(--card); padding-top:.35rem; padding-bottom:.35rem; }
+    .form-select:focus, .form-control:focus { border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+
+    /* Documents table = .tms-table look; text size from the pulldown */
+    .review-table { --tfs:clamp(12px, .42vw + 7.5px, 17px); font-size:var(--tfs); --bs-table-bg:var(--card); --bs-table-color:var(--ink); }
+    .review-table.ts-s { --tfs:12px; } .review-table.ts-m { --tfs:14px; } .review-table.ts-l { --tfs:16px; } .review-table.ts-xl { --tfs:19px; }
+    .review-table thead th { background:var(--th-bg); color:var(--ink-2); font-size:.84em; font-weight:700; letter-spacing:.03em; padding:.6em .75em; }
+    .review-table thead th::after { background:var(--line); }
+    .review-table thead th.sortable:hover { color:var(--ink); background:var(--th-hover); }
+    .review-table tbody td { font-size:1em; padding:.42em .75em; border-color:var(--line-2); color:var(--ink); }
+    .review-table tbody tr.doc-row:hover > td, .review-table tbody tr:hover > td { --bs-table-bg-type:var(--row-hover); }
+    .container-number { font-size:1em; color:var(--ink); }
+    .filename-cell { color:var(--ink); }
+
+    /* Pop-ups keep their layout; surfaces follow the theme */
+    .modal-header { background:linear-gradient(135deg, #16213a 0%, #26324f 100%); }
+    [data-bs-theme="dark"] .modal-header { background:linear-gradient(135deg, #0b1019 0%, #1a2132 100%); }
+    .pipe-tile, .pdf-header, .zone-legend, #backfill-status { background:var(--card) !important; }
+    .btn-fail { background:var(--card); }
+    [data-bs-theme="dark"] .modal-content { background:var(--card); }
+    /* Dark: chips and row buttons tinted from their own colour instead of light pastel fills */
+    [data-bs-theme="dark"] .action-btn.btn-info, [data-bs-theme="dark"] .action-btn.btn-primary,
+    [data-bs-theme="dark"] .badge-status, [data-bs-theme="dark"] .field-badge, [data-bs-theme="dark"] .field-count-badge,
+    [data-bs-theme="dark"] .confidence-badge, [data-bs-theme="dark"] .engine-chip {
+      background:color-mix(in srgb, currentColor 18%, transparent) !important; }
+    [data-bs-theme="dark"] .action-btn.btn-info:hover, [data-bs-theme="dark"] .action-btn.btn-primary:hover { background:var(--accent) !important; color:#fff; }
+  </style>
 </head>
 <body>
   <div id="sidebar-container"></div>
@@ -779,6 +853,7 @@
         <button class="btn-refresh" onclick="loadReviewDocs(); loadStats();">
           <i class="mdi mdi-refresh"></i> Refresh
         </button>
+        <button class="theme-btn" type="button"></button>
       </div>
     </div>
 
@@ -898,11 +973,18 @@
           <button class="btn btn-sm btn-outline-primary" id="export-csv-btn" onclick="exportToCsv()" style="border-radius:8px;">
             <i class="mdi mdi-file-export-outline me-1"></i><span class="btn-label-phone">CSV</span><span class="btn-label-full">Export CSV</span>
           </button>
+          <label class="tool-btn mb-0" title="Table text size">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M2.5 13 6 3h1.6l3.5 10H9.4l-.9-2.7H5.1L4.2 13H2.5Zm3.1-4.1h2.4L6.8 5.2 5.6 8.9ZM11.2 13l1.9-5.4h1.3L16.3 13h-1.3l-.4-1.3h-1.8l-.4 1.3h-1.2Zm1.9-2.3h1.2l-.6-1.9-.6 1.9Z"/></svg>
+            <select class="ts-select border-0 bg-transparent p-0" id="textSize" aria-label="Text size" style="color:inherit;font:inherit;min-width:0">
+              <option value="auto">Auto (fits screen)</option><option value="s">Small</option><option value="m">Medium</option>
+              <option value="l">Large</option><option value="xl">Extra large</option>
+            </select>
+          </label>
           <span class="table-count" id="doc-count">0 items</span>
         </div>
       </div>
       <div class="table-responsive" id="table-container" style="flex: 1; overflow-y: auto; overflow-x: auto; min-height: 0; width: 100%;">
-        <table class="table review-table">
+        <table class="table review-table" id="reviewTable">
           <thead>
             <tr>
               <th class="sortable col-doc" data-sort="filename" onclick="toggleSort('filename')" style="width: 20%;">Document <span class="sort-icon"></span></th>
@@ -1211,6 +1293,10 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="tms-theme.js?v=1"></script>
+  <script>document.addEventListener("DOMContentLoaded", function () {
+    TMS.textSize(document.getElementById("textSize"), document.getElementById("reviewTable"), "ocr-text-size");
+  });</script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.26.0/dist/umd/supabase.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';</script>
