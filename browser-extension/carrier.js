@@ -47,7 +47,10 @@
       const d = r.data || {};
       const c = (d.containers || [])[0];
       if (c && c.eta) {
-        const eta = new Date(c.eta.replace("T", " ").slice(0, 16)).toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+        const d0 = new Date(c.eta.replace("T", " ").slice(0, 16));
+        const dateOnly = /T00:00(:00)?$/.test(c.eta);          // lines that give a date without a time
+        const eta = d0.toLocaleString([], dateOnly ? { month: "numeric", day: "numeric" }
+          : { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
         const n = (d.containers || []).length;
         note((byBl() ? "B/L " + blNumber(ctx.pending.bl) + (n > 1 ? " (" + n + " boxes)" : "") + ", " : "") + c.container + ": "
           + (c.vessel || "") + " " + (c.voyage || "") + " — ETA " + eta + " saved", "ok");
@@ -131,11 +134,33 @@
     }, 300);
   }
 
+  function followBl() {
+    // Results lists that only link to the details: once the list shows our B/L, open its details
+    // page here, once per Track click (rule "follow_bl": url, href with {b}).
+    const f = ctx.line.follow_bl, p = ctx.pending;
+    if (!f || !byBl() || p.followed || !new RegExp(f.url).test(location.href)) return;
+    const n = blNumber(p.bl);
+    let tries = 0;
+    const timer = setInterval(function () {
+      tries += 1;
+      const text = document.body ? document.body.innerText.toUpperCase() : "";
+      if (text.indexOf(n) < 0) { if (tries > 20) clearInterval(timer); return; }
+      clearInterval(timer);
+      chrome.runtime.sendMessage({ type: "followed" });
+      note("opening B/L " + n + " details…", "info");
+      setTimeout(function () { location.href = f.href.replace("{b}", encodeURIComponent(n)); }, 1500);   // the list itself isn't needed
+    }, 500);
+  }
+
   chrome.runtime.sendMessage({ type: "context", host: location.host }, function (r) {
     ctx = r || { line: null };
     if (!ctx.line) return;
     if (!ctx.signedIn) { note("open TMS once so the tracker can send to it", "warn"); return; }
     queued.splice(0).forEach(function (m) { handleResponse(m.url, m.body); });
+    if (ctx.line.follow_bl) {
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", followBl);
+      else followBl();
+    }
     if (ctx.line.fill || ctx.line.fill_bl) {
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fillForm);
       else fillForm();

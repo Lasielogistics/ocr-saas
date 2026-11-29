@@ -36,6 +36,10 @@ chrome.runtime.onMessage.addListener(function (msg, sender, reply) {
       const s = await get(["pending"]);
       if (s.pending) await chrome.storage.local.set({ pending: Object.assign({}, s.pending, { filled: true }) });
       reply({ ok: true });
+    } else if (msg.type === "followed") {
+      const s = await get(["pending"]);
+      if (s.pending) await chrome.storage.local.set({ pending: Object.assign({}, s.pending, { followed: true }) });
+      reply({ ok: true });
     } else if (msg.type === "context") {
       const s = await get(["token", "pending"]);
       const r = await rules();

@@ -50,7 +50,7 @@ test('tracker extension sends Maersk ETA to TMS', async () => {
   const tag = row.locator('.eta-tag');
   await expect(tag).toContainText('Maersk', { timeout: 10000 });
   console.log('ETA cell:', await tag.locator('xpath=..').innerText(), '| tag title:', (await tag.getAttribute('title'))?.replace(/\n/g, ' / '));
-  await tag.locator('xpath=..').screenshot({ path: 'tracker-eta-cell.png' });
+  await tag.locator('xpath=..').screenshot({ path: 'tracker-eta-cell.png' }).catch(() => {});   // table may redraw (background refresh)
   await row.locator('td').nth(2).click();
   await expect(page.locator('#rowDrawer')).toContainText('GEORG MAERSK');
   await page.locator('#rowDrawer .offcanvas-body').screenshot({ path: 'tracker-drawer.png' });

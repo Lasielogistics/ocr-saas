@@ -33,6 +33,8 @@ MAX_BODY = 3_000_000
 # page: send the page once it shows the container (True/"text" = visible text, "html" = the HTML).
 # fill / fill_bl: for sites that can't take the number in the address, the form to fill for a
 # container / B/L search (extension >= 1.1 / 1.2).
+# follow_bl: on a results list (url), once it shows the B/L, open href ({b} = B/L number) in the
+# same tab (extension >= 1.4).
 LINES = {
     "MAEU": {"name": "Maersk", "hosts": ["www.maersk.com"],
              "json_url": r"^https://api\.maersk\.com/synergy/tracking/[A-Za-z0-9]+", "page": False},
@@ -58,7 +60,11 @@ LINES = {
              "fill": {"url": r"/cargo_track_v2/tracking_query\.xhtml", "form": "#cargoTrackV2Bean", "input": "#q_ref_no1",
                       "select": "#cargoTrackV2Bean select", "select_text": "container", "submit_text": "Query", "same_tab": True},
              "fill_bl": {"url": r"/cargo_track_v2/tracking_query\.xhtml", "form": "#cargoTrackV2Bean", "input": "#q_ref_no1",
-                         "select": "#cargoTrackV2Bean select", "select_text": "B/?L", "submit_text": "Query", "same_tab": True}},
+                         "select": "#cargoTrackV2Bean select", "select_text": "B/?L", "submit_text": "Query", "same_tab": True},
+             # The results list then links "B/L Data" (window.open of this address; the page is empty
+             # without a search in the session, so it can't be linked from TMS directly).
+             "follow_bl": {"url": r"/cargo_track_v2/tracking_data_list\.xhtml",
+                           "href": "/views/cargo_track_v2/tracking_data_page_by_bl_redirect.xhtml?ref_no={b}&ref_type=MFT"}},
     "CMDU": {"name": "CMA CGM", "hosts": ["www.cma-cgm.com"], "json_url": None, "page": True},
 }
 
@@ -71,7 +77,7 @@ def rules(user: dict = Depends(get_user)):
     """What the extension forwards on each line's site (TMS-side so it changes without a reinstall)."""
     return {"version": 1, "lines": [
         {"scac": k, "name": v["name"], "hosts": v["hosts"], "json_url": v["json_url"], "page": v["page"],
-         "fill": v.get("fill"), "fill_bl": v.get("fill_bl"), "reader": k in PARSERS} for k, v in LINES.items()]}
+         "fill": v.get("fill"), "fill_bl": v.get("fill_bl"), "follow_bl": v.get("follow_bl"), "reader": k in PARSERS} for k, v in LINES.items()]}
 
 
 class CaptureIn(BaseModel):
