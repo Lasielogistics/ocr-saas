@@ -25,6 +25,12 @@ test('EIR page', async ({ page }) => {
   await expect(page.locator('#fileTitle')).toContainText('CTR-PKUP_HMMU6089973');
   await page.locator('#fileModal .btn-close').click();
   await expect(page.locator('#fileModal')).toBeHidden();
+  // ... and its PDF
+  await page.locator('#rows tr', { hasText: 'HMMU6089973' }).locator('a[title*="CTR PKUP"][title$="(PDF)"]').click();
+  await expect(page.locator('#fileTitle')).toContainText('CTR-PKUP_HMMU6089973');
+  await expect(page.locator('#fileTitle')).toContainText('.pdf');
+  await page.locator('#fileModal .btn-close').click();
+  await expect(page.locator('#fileModal')).toBeHidden();
   // Lookups tab shows terminals
   await page.locator('#tabs button[data-tab="lookups"]').click();
   await expect(page.locator('#lookupsTable')).toBeVisible();

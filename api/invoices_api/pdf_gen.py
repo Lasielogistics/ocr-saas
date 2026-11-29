@@ -213,7 +213,8 @@ def generate_invoice_pdf(inv: dict) -> bytes:
         pdf.set_font('Helvetica', 'B', 13)
         pdf.set_text_color(13, 17, 23)
         pdf.set_xy(MARGIN, MARGIN)
-        pdf.cell(COL_CONTENT, 8, f'Equipment Interchange Receipt - {e.get("container", "")}', ln=True)
+        title = (e.get("title") or "Equipment Interchange Receipt").split(" - ")[0]
+        pdf.cell(COL_CONTENT, 8, f'{title} - {e.get("container", "")}', ln=True)
         pdf.set_font('Helvetica', '', 9)
         pdf.set_text_color(87, 96, 106)
         pdf.set_x(MARGIN)

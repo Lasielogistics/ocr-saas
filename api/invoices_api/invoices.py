@@ -551,7 +551,7 @@ def _invoice_eirs(cur, tenant_id, container_id, inv) -> list[dict]:
     if not containers:
         return []
     try:
-        cur.execute("""SELECT container, terminal, ticket_no, move, move_raw, arrived_at, departed_at, png_path
+        cur.execute("""SELECT container, terminal, ticket_no, move, move_raw, arrived_at, departed_at, png_path, extra_docs
                          FROM eir_tickets WHERE tenant_id = %s AND container = ANY(%s) AND png_path IS NOT NULL
                         ORDER BY arrived_at""", (tenant_id, containers))
         rows = cur.fetchall()
@@ -559,13 +559,18 @@ def _invoice_eirs(cur, tenant_id, container_id, inv) -> list[dict]:
         cur.connection.rollback()     # EIR tables missing: the invoice still prints
         return []
     out = []
-    for c, term, ticket, move, move_raw, arr, dep, png in rows:
+    for c, term, ticket, move, move_raw, arr, dep, png, extra in rows:
         path = EIR_DOCS / png
+        base = {"container": c, "terminal": term, "ticket_no": ticket, "move": EIR_MOVES.get(move, move_raw or ""),
+                "arrived": arr.strftime("%m/%d/%Y %H:%M") if arr else "",
+                "departed": dep.strftime("%m/%d/%Y %H:%M") if dep else ""}
         if path.is_file():
-            out.append({"container": c, "terminal": term, "ticket_no": ticket, "png": str(path),
-                        "move": EIR_MOVES.get(move, move_raw or ""),
-                        "arrived": arr.strftime("%m/%d/%Y %H:%M") if arr else "",
-                        "departed": dep.strftime("%m/%d/%Y %H:%M") if dep else ""})
+            out.append(dict(base, png=str(path)))
+        # the same move's other documents (YTI: CTR PKUP pickup slip), each on its own page after the EIR
+        for x in extra or []:
+            xp = EIR_DOCS / (x.get("png") or "")
+            if x.get("png") and xp.is_file():
+                out.append(dict(base, png=str(xp), title=x.get("label") or x.get("type") or "Document"))
     return out
 
 

@@ -233,7 +233,8 @@ function render() {
         <td>${esc(t.vessel_voyage)}</td><td>${esc(t.seals)}</td><td>${esc(t.driver_id)}</td>
         <td>${t.has_png ? `<a class="act" onclick="view(${t.id},'png')">Ticket</a>` : ''}
           ${t.has_pdf ? ` · <a class="act" onclick="view(${t.id},'pdf')">PDF</a>` : ''}
-          ${(t.docs || []).map(x => ` · <a class="act" onclick="view(${t.id},'png',${x.i})" title="${esc(x.label)}">${esc(DOC_SHORT[x.type] || x.type)}</a>`).join('')}</td>
+          ${(t.docs || []).map(x => ` · <a class="act" onclick="view(${t.id},'png',${x.i})" title="${esc(x.label)}">${esc(DOC_SHORT[x.type] || x.type)}</a>`
+            + ` <a class="act" onclick="view(${t.id},'pdf',${x.i})" title="${esc(x.label)} (PDF)">PDF</a>`).join('')}</td>
       </tr>`).join('') : '<tr><td colspan="12"><div class="empty-state"><b>No EIRs</b>None match these filters yet.</div></td></tr>';
   }
   document.getElementById('reqs').innerHTML = reqs.length ? reqs.map(r => `
