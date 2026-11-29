@@ -80,20 +80,38 @@
   });
 
   function watchPage() {
-    // Lines whose results are built into the page: send the page text once it shows the container.
-    let tries = 0;
+    // Lines whose results are built into the page: send the page once it shows the number we came for.
+    // Keeps watching for 15 minutes (on lines where the number is pasted by hand, the search can take a
+    // while) and sends again if the page later holds clearly more (e.g. the full results after a
+    // first, partial view).
+    const started = Date.now();
+    let sentLen = 0, pending = null;
     const timer = setInterval(function () {
-      tries += 1;
+      if (Date.now() - started > 15 * 60 * 1000) { clearInterval(timer); return; }
       const c = searchKey();
       const text = document.body ? document.body.innerText : "";
-      if (c && text.toUpperCase().indexOf(c) >= 0 && text.length > 500) {
-        clearInterval(timer);
-        setTimeout(function () {
-          const body = ctx.line.page === "html" ? document.documentElement.outerHTML : document.body.innerText;
-          send("page", location.href, body.slice(0, 2000000));
-        }, 2500);
-      } else if (tries > 40) clearInterval(timer);
+      if (pending || !c || text.length < 500 || text.toUpperCase().indexOf(c) < 0) return;
+      if (sentLen && text.length < sentLen * 1.3) return;
+      pending = setTimeout(function () {          // let the page finish drawing
+        pending = null;
+        const now = document.body.innerText;
+        if (now.toUpperCase().indexOf(c) < 0) return;
+        sentLen = now.length;
+        const body = ctx.line.page === "html" ? document.documentElement.outerHTML : now;
+        send("page", location.href, body.slice(0, 2000000));
+      }, 2500);
     }, 1500);
+  }
+
+  function pasteHint() {
+    // Lines where the number has to be pasted: say so on the page (the Broker Sheet copied it).
+    const p = ctx.pending, f = p && (p.by === "bl" ? ctx.line.fill_bl : ctx.line.fill);
+    if (!p || f || p.prefilled) return;
+    const n = searchKey();
+    setTimeout(function () {
+      const text = document.body ? document.body.innerText.toUpperCase() : "";
+      if (n && text.indexOf(n) < 0) note("paste " + (byBl() ? "B/L " : "") + n + " into the search box (it's copied), then search", "info");
+    }, 3000);
   }
 
   function fillForm() {
@@ -165,6 +183,7 @@
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fillForm);
       else fillForm();
     }
+    pasteHint();
     if (ctx.line.page) {
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watchPage);
       else watchPage();

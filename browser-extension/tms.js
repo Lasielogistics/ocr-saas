@@ -16,7 +16,8 @@
     if (ev.source !== window || !ev.data || ev.data.source !== "tms-page") return;
     if (ev.data.type === "track") {
       syncToken();
-      chrome.runtime.sendMessage({ type: "track", container: ev.data.container, bl: ev.data.bl, by: ev.data.by, scac: ev.data.scac });
+      chrome.runtime.sendMessage({ type: "track", container: ev.data.container, bl: ev.data.bl, by: ev.data.by, scac: ev.data.scac,
+                                   prefilled: !!ev.data.prefilled });
     }
   });
 })();

@@ -8,7 +8,8 @@ import * as fs from 'fs';
 // docker cp samples/maersk-MRSU2046178.json tms-playwright:/tmp/mae.json
 test('tracker extension sends Maersk ETA to TMS', async () => {
   test.setTimeout(120000);
-  const sample = fs.readFileSync('/tmp/mae.json', 'utf8');
+  // Marked ("tms_test") so cleanup removes test captures only, never real ones.
+  const sample = JSON.stringify(Object.assign(JSON.parse(fs.readFileSync('/tmp/mae.json', 'utf8')), { tms_test: true }));
   const ctx = await chromium.launchPersistentContext('', {
     channel: 'chromium',
     viewport: { width: 1600, height: 950 },

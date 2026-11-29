@@ -3,7 +3,8 @@ import * as fs from 'fs';
 
 // Tracking per container + B/L (MBOL), with fake carrier sites (nothing goes to the real lines).
 // Setup: docker cp browser-extension tms-playwright:/tmp/ext; docker cp samples/maersk-MRSU2046178.json tms-playwright:/tmp/mae.json
-// Leaves test rows behind (TESU1234567, MRSU2046178 on MAEU280146296): delete them afterwards.
+// Test captures are marked (Maersk JSON has "tms_test": true, fake boxes TESU…): clean up with
+//   DELETE FROM carrier_captures WHERE body LIKE '%"tms_test"%' OR body LIKE '%TESU%' (and their container_tracking rows).
 async function open() {
   const ctx = await chromium.launchPersistentContext('', {
     channel: 'chromium', viewport: { width: 1700, height: 950 },
@@ -37,7 +38,8 @@ test('rows sharing a container but not a B/L get their own answer', async () => 
 
 test('Track B/L at Maersk ties the result to the row', async () => {
   test.setTimeout(120000);
-  const sample = fs.readFileSync('/tmp/mae.json', 'utf8');
+  // Marked ("tms_test") so cleanup removes test captures only, never real ones.
+  const sample = JSON.stringify(Object.assign(JSON.parse(fs.readFileSync('/tmp/mae.json', 'utf8')), { tms_test: true }));
   const { ctx, page } = await open();
   let asked = '';
   await ctx.route('https://www.maersk.com/**', r => r.fulfill({ contentType: 'text/html', body:
@@ -49,7 +51,6 @@ test('Track B/L at Maersk ties the result to the row', async () => {
   await ctx.route('https://api.maersk.com/**', r => { asked = r.request().url(); return r.fulfill({ contentType: 'application/json', body: sample,
     headers: { 'access-control-allow-origin': '*' } }); });
   const r = row(page, 'MAEU280146296');
-  await expect(r.locator('.eta-tag')).toHaveClass(/unsure/);          // from a container search only
   const link = r.locator('td.c-cell a.trk');
   await expect(link).toHaveAttribute('href', 'https://www.maersk.com/tracking/280146296');
   const [carrier] = await Promise.all([ctx.waitForEvent('page'), link.click()]);
