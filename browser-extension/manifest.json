@@ -1,10 +1,14 @@
 {
   "manifest_version": 3,
   "name": "TMS Tracker",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Sends container tracking (vessel, voyage, ETA) from the steamship lines' pages you open from TMS back to TMS.",
-  "background": { "service_worker": "background.js" },
-  "permissions": ["storage"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage"
+  ],
   "host_permissions": [
     "https://tms.lasielogistics.com/*",
     "http://192.168.50.100/*",
@@ -23,34 +27,57 @@
   ],
   "content_scripts": [
     {
-      "matches": ["https://tms.lasielogistics.com/*", "http://192.168.50.100/*"],
-      "js": ["tms.js"],
+      "matches": [
+        "https://tms.lasielogistics.com/*",
+        "http://192.168.50.100/*"
+      ],
+      "js": [
+        "tms.js"
+      ],
       "run_at": "document_idle"
     },
     {
       "matches": [
         "https://www.maersk.com/tracking/*",
-        "https://ecomm.one-line.com/*", "https://www.one-line.com/*",
-        "https://ct.shipmentlink.com/*", "https://www.shipmentlink.com/*",
-        "https://www.msc.com/*", "https://www.hmm21.com/*", "https://www.hapag-lloyd.com/*",
-        "https://elines.coscoshipping.com/*", "https://www.zim.com/*", "https://www.wanhai.com/*",
+        "https://ecomm.one-line.com/*",
+        "https://www.one-line.com/*",
+        "https://ct.shipmentlink.com/*",
+        "https://www.shipmentlink.com/*",
+        "https://www.msc.com/*",
+        "https://www.hmm21.com/*",
+        "https://www.hapag-lloyd.com/*",
+        "https://elines.coscoshipping.com/*",
+        "https://www.zim.com/*",
+        "https://www.wanhai.com/*",
         "https://www.cma-cgm.com/*"
       ],
-      "js": ["inject.js"],
+      "js": [
+        "inject.js"
+      ],
       "world": "MAIN",
-      "run_at": "document_start"
+      "run_at": "document_start",
+      "all_frames": true
     },
     {
       "matches": [
         "https://www.maersk.com/tracking/*",
-        "https://ecomm.one-line.com/*", "https://www.one-line.com/*",
-        "https://ct.shipmentlink.com/*", "https://www.shipmentlink.com/*",
-        "https://www.msc.com/*", "https://www.hmm21.com/*", "https://www.hapag-lloyd.com/*",
-        "https://elines.coscoshipping.com/*", "https://www.zim.com/*", "https://www.wanhai.com/*",
+        "https://ecomm.one-line.com/*",
+        "https://www.one-line.com/*",
+        "https://ct.shipmentlink.com/*",
+        "https://www.shipmentlink.com/*",
+        "https://www.msc.com/*",
+        "https://www.hmm21.com/*",
+        "https://www.hapag-lloyd.com/*",
+        "https://elines.coscoshipping.com/*",
+        "https://www.zim.com/*",
+        "https://www.wanhai.com/*",
         "https://www.cma-cgm.com/*"
       ],
-      "js": ["carrier.js"],
-      "run_at": "document_start"
+      "js": [
+        "carrier.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
     }
   ]
 }

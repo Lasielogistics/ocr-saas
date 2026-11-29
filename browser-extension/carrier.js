@@ -117,8 +117,9 @@
 
   function pasteHint() {
     // Lines where the number has to be pasted: say so on the page (the Broker Sheet copied it).
+    // Only the page itself, not frames inside it (which also run this script, for results shown in frames).
     const p = ctx.pending, f = p && (p.by === "bl" ? ctx.line.fill_bl : ctx.line.fill);
-    if (!p || f || p.prefilled) return;
+    if (!p || f || p.prefilled || window !== window.top) return;
     const n = searchKey();
     setTimeout(function () {
       const text = pageText().toUpperCase();
