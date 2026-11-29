@@ -154,11 +154,33 @@ def parse_ticket(html: str, row: dict) -> dict:
     }
 
 
-def render(ctx, html: str, png: str, pdf: str):
-    """PNG + PDF of the replica, styled with Lynx's own stylesheet."""
+MOVE_WORDS = {"load_out": "LOAD OUT - full container leaving YTI", "empty_out": "EMPTY OUT - empty container leaving YTI",
+              "load_in": "LOAD IN - full container returned to YTI", "empty_in": "EMPTY IN - empty container returned to YTI",
+              "other": "CHASSIS / OTHER move"}
+
+
+def banner(data: dict) -> str:
+    """A strip above the replica saying what the move is in plain words: Lynx prints only the N4
+    code (DI, RM, ...). Marked as added by TMS so it isn't mistaken for the terminal's text."""
+    import html as h
+    move = MOVE_WORDS.get(data.get("move"), data.get("move") or "")
+    t = lambda d: d.strftime("%m/%d/%Y %H:%M") if d else ""
+    gate = f"{t(data.get('arrived_at'))} - {t(data.get('departed_at'))[-5:]}" if data.get("departed_at") else t(data.get("arrived_at"))
+    return ("<div style=\"font:600 15px 'Segoe UI',Arial,sans-serif;background:#16213a;color:#fff;padding:10px 14px;margin:0 0 10px;"
+            "border-radius:6px\"><div style=\"font-size:11px;letter-spacing:.08em;opacity:.7\">ADDED BY LASIE TMS - NOT PART OF THE YTI TICKET</div>"
+            f"<div style=\"font-size:20px;margin-top:2px\">{h.escape(move)}</div>"
+            f"<div style=\"font-weight:400;opacity:.9\">{h.escape(data.get('move_raw') or '')} · container {h.escape(data.get('container') or '')}"
+            f" · gate {h.escape(gate)} · YTI ticket {h.escape(data.get('ticket_no') or '')}</div></div>")
+
+
+def render(ctx, html: str, png: str, pdf: str, data: dict | None = None):
+    """PNG + PDF of the replica, styled with Lynx's own stylesheet, with the TMS move banner on top."""
     p = ctx.new_page()
     try:
-        p.set_content(html.replace("href='/assets/", f"href='{LYNX}assets/"), wait_until="load", timeout=30000)
+        page = html.replace("href='/assets/", f"href='{LYNX}assets/")
+        if data:
+            page = page.replace("<body>", "<body>" + banner(data), 1) if "<body>" in page else banner(data) + page
+        p.set_content(page, wait_until="load", timeout=30000)
         p.screenshot(path=png, full_page=True)
         p.pdf(path=pdf, format="Letter", print_background=True)
     finally:

@@ -648,7 +648,7 @@ def work_queue_yti(conn):
                             base = f"{at:%Y-%m-%d}_{container}_{data['move']}_{data['ticket_no']}"
                             (DOCS / rel).mkdir(parents=True, exist_ok=True)
                             (DOCS / rel / f"{base}.html").write_text(html)
-                            yti.render(ctx, html, str(DOCS / rel / f"{base}.png"), str(DOCS / rel / f"{base}.pdf"))
+                            yti.render(ctx, html, str(DOCS / rel / f"{base}.png"), str(DOCS / rel / f"{base}.pdf"), data)
                             data.update(pdf_path=f"{rel}/{base}.pdf", png_path=f"{rel}/{base}.png", html_path=f"{rel}/{base}.html")
                             tid, new = save_ticket(cur, data, d, "YTI", yti.LOCATION)
                             hit = wanted(kind, d, data["move"], at.date())
