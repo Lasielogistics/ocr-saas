@@ -115,6 +115,11 @@
     .copy { border:0; background:none; color:var(--ink-3); padding:0 .15rem; opacity:0; transition:opacity .12s; vertical-align:1px; }
     tr:hover .copy { opacity:1; }
     .copy:hover { color:var(--accent); }
+    /* Track at the steamship line's site */
+    .trk { font-size:.68rem; font-weight:700; line-height:1.2; padding:.15rem .45rem; margin-left:.35rem; border-radius:7px; vertical-align:1px;
+           border:1px solid var(--line); color:var(--ink-2); background:var(--card); text-decoration:none; white-space:nowrap; }
+    .trk:hover { border-color:var(--accent); color:var(--accent); }
+    .trk svg { vertical-align:-1px; margin-left:.15rem; }
 
     /* Value pills */
     .pill { display:inline-block; font-size:.72rem; font-weight:700; border-radius:999px; padding:.12rem .55rem; line-height:1.35; }
@@ -429,13 +434,54 @@ if (!initAuth()) throw new Error('not authed');
   }
   function isMoney(s) { return /^-?\$\s?[\d,]+(\.\d+)?$/.test(String(s).trim()); }
 
+  // ── Track at the steamship line ───────────────────────────────────────────
+  // Opens the line's own tracking page in the user's browser (no scraping). "fill" = the link opens
+  // with the container filled in (ONE checked 2026-11-28; Maersk is its documented /tracking/<no>);
+  // the others are best guesses or plain search pages, so the number is also copied to paste.
+  const LINES = {
+    MAEU: { name: "Maersk", url: "https://www.maersk.com/tracking/{c}", fill: true },
+    ONEY: { name: "ONE", url: "https://ecomm.one-line.com/one-ecom/manage-shipment/cargo-tracking?trakNoParam={c}&trakNoTpCdParam=C", fill: true },
+    EGLV: { name: "Evergreen", url: "https://ct.shipmentlink.com/servlet/TDB1_CargoTracking.do" },
+    MSCU: { name: "MSC", url: "https://www.msc.com/en/track-a-shipment?trackingNumber={c}&trackingMode=0" },
+    HDMU: { name: "HMM", url: "https://www.hmm21.com/e-service/general/trackNTrace/TrackNTrace.do" },
+    HLCU: { name: "Hapag-Lloyd", url: "https://www.hapag-lloyd.com/solutions/tracking/" },
+    COSU: { name: "COSCO", url: "https://elines.coscoshipping.com/ebusiness/cargoTracking?trackingType=CONTAINER&number={c}" },
+    ZIMU: { name: "ZIM", url: "https://www.zim.com/tools/track-a-shipment?consnumber={c}" },
+    WHLC: { name: "Wan Hai", url: "https://www.wanhai.com/views/cargoTrack/CargoTrack.xhtml" },
+    CMDU: { name: "CMA CGM", url: "https://www.cma-cgm.com/ebusiness/tracking/search?SearchBy=Container&Reference={c}" },
+  };
+  // Broker sheet SSL codes -> SCAC; the MBOL's first four letters are the fallback (MEDU = MSC).
+  const SSL_SCAC = { ONE: "ONEY", EGL: "EGLV", MAE: "MAEU", MEA: "MAEU", MSK: "MAEU", MSC: "MSCU", MEDU: "MSCU", HMM: "HDMU",
+    HDMU: "HDMU", HAP: "HLCU", HLC: "HLCU", COS: "COSU", ZIM: "ZIMU", WHL: "WHLC", CMA: "CMDU" };
+  function lineOf(r) {
+    const ssl = String(r.data.SSL || "").trim().toUpperCase();
+    let k = SSL_SCAC[ssl] || (LINES[ssl] ? ssl : "");
+    if (!k) { const p = String(r.data.MBOL || "").trim().toUpperCase().slice(0, 4); k = SSL_SCAC[p] || (LINES[p] ? p : ""); }
+    return k ? Object.assign({ scac: k }, LINES[k]) : null;
+  }
+  const EXT = '<svg width="9" height="9" viewBox="0 0 16 16" fill="currentColor"><path d="M9 1h6v6h-2V4.4L7.7 9.7 6.3 8.3 11.6 3H9V1ZM2 3h5v2H3v8h8V9h2v5a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/></svg>';
+  function trackLink(r, c, label) {
+    const l = lineOf(r);
+    if (!l || !c) return "";
+    return '<a class="trk" target="_blank" rel="noopener noreferrer" href="' + esc(l.url.replace("{c}", encodeURIComponent(c))) + '" data-track="'
+      + esc(c) + '" data-fill="' + (l.fill ? 1 : 0) + '" data-line="' + esc(l.name) + '" title="Track ' + esc(c) + " at " + esc(l.name)
+      + (l.fill ? "" : " (the number is copied, paste it into their search box)") + '">' + esc(label || l.name) + EXT + "</a>";
+  }
+  function copyText(t) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
+    const ta = document.createElement("textarea");     // plain-http fallback
+    ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } finally { ta.remove(); }
+    return Promise.resolve();
+  }
+
   function cell(r, h, ccol, i) {
     const v = r.data[h];
     if (h === ccol && cnum(v)) {
       return '<td class="c-cell pin"><span class="cnum">' + esc(v) + '</span>'
         + '<button class="copy" data-copy="' + esc(cnum(v)) + '" title="Copy container #">'
         + '<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V2Zm2 0v9h7V2H6ZM2 5H1v9a2 2 0 0 0 2 2h8v-1H3a1 1 0 0 1-1-1V5Z"/></svg></button>'
-        + eirButton(r, cnum(v), i) + "</td>";
+        + trackLink(r, cnum(v)) + eirButton(r, cnum(v), i) + "</td>";
     }
     if (ccol && (OUT_COLS.indexOf(h) >= 0 || IN_COLS.indexOf(h) >= 0)) {
       const t = ticketFor(cnum(r.data[ccol]), h, v);
@@ -740,6 +786,7 @@ if (!initAuth()) throw new Error('not authed');
     document.getElementById("drSub").textContent = [tabTitle(), String(r.data.TERMINAL || "").trim(), String(r.data.SSL || "").trim()]
       .filter(Boolean).join(" · ");
     let html = "";
+    if (c && lineOf(r)) html += '<div class="mt-2 mb-1">' + trackLink(r, c, "Track at " + lineOf(r).name).replace('class="trk"', 'class="trk ms-0" style="font-size:.8rem;padding:.3rem .7rem"') + "</div>";
     if (c) {
       html += '<div class="sec d-flex justify-content-between align-items-center">EIRs' + eirButton(r, c, drawerRow) + "</div>";
       html += info.tickets.length ? info.tickets.slice().sort(function (a, b) { return (a.arrived_at || "") < (b.arrived_at || "") ? -1 : 1; })
@@ -837,7 +884,7 @@ if (!initAuth()) throw new Error('not authed');
   function toast(msg) {
     const el = document.getElementById("toast");
     el.textContent = msg; el.classList.add("show");
-    clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove("show"); }, 1800);
+    clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove("show"); }, arguments[1] || 1800);
   }
   // Buttons and EIR cells work in the table and in the drawer; a plain row click opens the drawer.
   document.addEventListener("click", function (ev) {
@@ -846,9 +893,17 @@ if (!initAuth()) throw new Error('not authed');
     if (b) { ev.stopPropagation(); fetchEir(b); return; }
     const v = ev.target.closest("[data-eir-view]");
     if (v) { viewEir(+v.dataset.eirView); return; }
+    const tk = ev.target.closest("[data-track]");
+    if (tk) {              // the link opens the line's page itself; also copy the number to paste there
+      copyText(tk.dataset.track).then(function () {
+        toast(tk.dataset.fill === "1" ? "Opening " + tk.dataset.line + " tracking for " + tk.dataset.track
+          : tk.dataset.track + " copied, paste it into " + tk.dataset.line + "'s search box", 3500);
+      });
+      return;
+    }
     const cp = ev.target.closest("[data-copy]");
     if (cp) {
-      navigator.clipboard && navigator.clipboard.writeText(cp.dataset.copy).then(function () { toast("Copied " + cp.dataset.copy); });
+      copyText(cp.dataset.copy).then(function () { toast("Copied " + cp.dataset.copy); });
       return;
     }
     const tr = ev.target.closest("#brokerTable tbody tr[data-i]");
