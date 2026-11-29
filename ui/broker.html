@@ -564,7 +564,8 @@ if (!initAuth()) throw new Error('not authed');
     } catch (e) { console.error("tracking summary", e); }
   }
   // ── Install button for the TMS Tracker extension (its tms.js marks <html data-tms-tracker="version">) ──
-  const TRACKER_VERSION = "1.0.0";          // keep in step with browser-extension/manifest.json
+  const TRACKER_VERSION = "1.1.0";          // keep in step with browser-extension/manifest.json
+  const TRACKER_FILLS = ["EGLV"];            // lines whose search form the tracker fills in (rules "fill", tracker >= 1.1)
   function newer(a, b) {
     const x = a.split(".").map(Number), y = b.split(".").map(Number);
     for (let k = 0; k < 3; k++) { if ((x[k] || 0) !== (y[k] || 0)) return (x[k] || 0) > (y[k] || 0); }
@@ -1043,7 +1044,9 @@ if (!initAuth()) throw new Error('not authed');
       window.postMessage({ source: "tms-page", type: "track", container: tk.dataset.track, scac: tk.dataset.scac }, location.origin);
       window.open(tk.href, "_blank", "noopener,noreferrer");
       copyText(tk.dataset.track).then(function () {
+        const filler = document.documentElement.dataset.tmsTracker && TRACKER_FILLS.indexOf(tk.dataset.scac) >= 0;
         toast(tk.dataset.fill === "1" ? "Opening " + tk.dataset.line + " tracking for " + tk.dataset.track
+          : filler ? "Opening " + tk.dataset.line + ", the tracker will look up " + tk.dataset.track
           : tk.dataset.track + " copied, paste it into " + tk.dataset.line + "'s search box", 3500);
       });
       return;

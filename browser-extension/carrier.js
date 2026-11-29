@@ -77,9 +77,33 @@
       const text = document.body ? document.body.innerText : "";
       if (c && text.toUpperCase().indexOf(c) >= 0 && text.length > 500) {
         clearInterval(timer);
-        setTimeout(function () { send("page", location.href, document.body.innerText.slice(0, 2000000)); }, 2500);
+        setTimeout(function () {
+          const body = ctx.line.page === "html" ? document.documentElement.outerHTML : document.body.innerText;
+          send("page", location.href, body.slice(0, 2000000));
+        }, 2500);
       } else if (tries > 40) clearInterval(timer);
     }, 1500);
+  }
+
+  function fillForm() {
+    // Sites that can't take the number in the address: fill in their form once per Track click.
+    const f = ctx.line.fill, p = ctx.pending;
+    if (!f || !p || !p.container || p.filled || !new RegExp(f.url).test(location.href)) return;
+    let tries = 0;
+    const timer = setInterval(function () {
+      tries += 1;
+      const input = document.querySelector(f.input);
+      if (!input) { if (tries > 20) clearInterval(timer); return; }
+      clearInterval(timer);
+      chrome.runtime.sendMessage({ type: "filled" });
+      if (f.check) { const c = document.querySelector(f.check); if (c && !c.checked) c.click(); }
+      input.focus();
+      input.value = p.container;
+      ["input", "change", "keyup"].forEach(function (t) { input.dispatchEvent(new Event(t, { bubbles: true })); });
+      note("looking up " + p.container + "…", "info");
+      const btn = f.submit && document.querySelector(f.submit);
+      if (btn) setTimeout(function () { btn.click(); }, 400);
+    }, 300);
   }
 
   chrome.runtime.sendMessage({ type: "context", host: location.host }, function (r) {
@@ -87,6 +111,10 @@
     if (!ctx.line) return;
     if (!ctx.signedIn) { note("open TMS once so the tracker can send to it", "warn"); return; }
     queued.splice(0).forEach(function (m) { handleResponse(m.url, m.body); });
+    if (ctx.line.fill) {
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fillForm);
+      else fillForm();
+    }
     if (ctx.line.page) {
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watchPage);
       else watchPage();

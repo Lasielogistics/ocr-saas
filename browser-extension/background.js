@@ -31,6 +31,10 @@ chrome.runtime.onMessage.addListener(function (msg, sender, reply) {
     } else if (msg.type === "track") {
       await chrome.storage.local.set({ pending: { container: msg.container, scac: msg.scac, at: Date.now() } });
       reply({ ok: true });
+    } else if (msg.type === "filled") {
+      const s = await get(["pending"]);
+      if (s.pending) await chrome.storage.local.set({ pending: Object.assign({}, s.pending, { filled: true }) });
+      reply({ ok: true });
     } else if (msg.type === "context") {
       const s = await get(["token", "pending"]);
       const r = await rules();
@@ -57,3 +61,6 @@ chrome.runtime.onMessage.addListener(function (msg, sender, reply) {
   })();
   return true;   // reply asynchronously
 });
+
+// New version installed: fetch fresh rules instead of using cached ones.
+chrome.runtime.onInstalled.addListener(function () { chrome.storage.local.set({ rulesAt: 0 }); });

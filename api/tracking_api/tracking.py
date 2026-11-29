@@ -30,12 +30,19 @@ MAX_BODY = 3_000_000
 
 # hosts: where the extension listens (must also be in the extension's manifest host_permissions).
 # json_url: regex of the data request to forward; None = learning mode (any JSON naming the box).
+# page: send the page once it shows the container (True/"text" = visible text, "html" = the HTML).
+# fill: for sites that can't take the number in the address, the form to fill (extension >= 1.1).
 LINES = {
     "MAEU": {"name": "Maersk", "hosts": ["www.maersk.com"],
              "json_url": r"^https://api\.maersk\.com/synergy/tracking/[A-Za-z0-9]+", "page": False},
     "ONEY": {"name": "ONE", "hosts": ["ecomm.one-line.com", "www.one-line.com"],
              "json_url": r"^https://ecomm\.one-line\.com/api/v\d+/edh/containers/track-and-trace/", "page": False},
-    "EGLV": {"name": "Evergreen", "hosts": ["ct.shipmentlink.com", "www.shipmentlink.com"], "json_url": None, "page": True},
+    # ShipmentLink can't be opened with the number in the address: the extension picks "Container
+    # No.", types the number and presses Submit once per Track click (a captcha, if shown, is the
+    # user's). Results are built into the page, so the page's HTML is what gets sent.
+    "EGLV": {"name": "Evergreen", "hosts": ["ct.shipmentlink.com", "www.shipmentlink.com"], "json_url": None, "page": "html",
+             "fill": {"url": r"/servlet/TDB1_CargoTracking\.do", "check": "#nav-quick #s_cntr", "input": "#nav-quick #NO",
+                      "submit": "#nav-quick input[type=button][value=Submit]"}},
     "MSCU": {"name": "MSC", "hosts": ["www.msc.com"], "json_url": None, "page": True},
     "HDMU": {"name": "HMM", "hosts": ["www.hmm21.com"], "json_url": None, "page": True},
     "HLCU": {"name": "Hapag-Lloyd", "hosts": ["www.hapag-lloyd.com"], "json_url": None, "page": True},
@@ -54,7 +61,7 @@ def rules(user: dict = Depends(get_user)):
     """What the extension forwards on each line's site (TMS-side so it changes without a reinstall)."""
     return {"version": 1, "lines": [
         {"scac": k, "name": v["name"], "hosts": v["hosts"], "json_url": v["json_url"], "page": v["page"],
-         "reader": k in PARSERS} for k, v in LINES.items()]}
+         "fill": v.get("fill"), "reader": k in PARSERS} for k, v in LINES.items()]}
 
 
 class CaptureIn(BaseModel):
