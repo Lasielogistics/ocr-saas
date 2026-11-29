@@ -96,8 +96,10 @@
     #brokerTable.dense tbody td { padding:.3rem .6rem; }
     #brokerTable.dense thead th { padding:.45rem .6rem; }
     #brokerTable tbody tr { cursor:pointer; animation:fadeIn .25s ease both; }
-    #brokerTable tbody tr:hover > td { --bs-table-bg-type:#f6f8fd; }
-    #brokerTable tbody tr.sel > td { --bs-table-bg-type:#eef2ff; }
+    /* Alternating rows; hover and the open row sit on top, green EIR cells (bg-state) win over all. */
+    #brokerTable tbody tr:nth-child(even) > td { --bs-table-bg-type:#f1f4f9; }
+    #brokerTable tbody tr:hover > td { --bs-table-bg-type:#e6ecf8; }
+    #brokerTable tbody tr.sel > td { --bs-table-bg-type:#dfe6ff; }
     #brokerTable th.pin, #brokerTable td.pin { position:sticky; left:0; z-index:2; border-right:1px solid var(--line); }
     #brokerTable thead th.pin { z-index:4; }
     #brokerTable td.pin { background-color:#fff; }
