@@ -31,7 +31,8 @@ chrome.runtime.onMessage.addListener(function (msg, sender, reply) {
     } else if (msg.type === "track") {
       // A Track click also refreshes the rules, so a change on the TMS side applies right away.
       await chrome.storage.local.set({ pending: { container: msg.container || null, bl: msg.bl || null,
-        by: msg.by === "bl" ? "bl" : "container", scac: msg.scac, prefilled: !!msg.prefilled, at: Date.now() }, rulesAt: 0 });
+        by: msg.by === "bl" ? "bl" : "container", scac: msg.scac, prefilled: !!msg.prefilled,
+        query: msg.query || null, at: Date.now() }, rulesAt: 0 });
       reply({ ok: true });
     } else if (msg.type === "filled") {
       const s = await get(["pending"]);

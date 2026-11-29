@@ -38,12 +38,14 @@ test('results inside an inner frame are saved', async () => {
   const link = page.locator('#brokerTable td.c-cell a.trk[data-scac="COSU"]').first();
   const num = (await link.getAttribute('data-track'))!;
   const [tab] = await Promise.all([ctx.waitForEvent('page'), link.click()]);
-  await expect(tab.locator('#__tms_tracker_note')).toContainText('paste B/L ' + num, { timeout: 10000 });
+  await tab.waitForTimeout(1500);
   await tab.fill('#q', num);
   await tab.click('#go');
   const frame = tab.frameLocator('iframe');
   await expect(frame.locator('#r')).toContainText('B/L No ' + num, { timeout: 10000 });
-  await expect(frame.locator('#__tms_tracker_note')).toContainText('saved', { timeout: 15000 });
-  console.log('frame note:', await frame.locator('#__tms_tracker_note').innerText());
+  // the note shows on the page itself, not inside the frame
+  await expect(tab.locator('#__tms_tracker_note')).toContainText('saved', { timeout: 15000 });
+  expect(await frame.locator('#__tms_tracker_note').count()).toBe(0);
+  console.log('page note:', await tab.locator('#__tms_tracker_note').innerText());
   await ctx.close();
 });

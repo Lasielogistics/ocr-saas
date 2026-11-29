@@ -17,7 +17,7 @@
     if (ev.data.type === "track") {
       syncToken();
       chrome.runtime.sendMessage({ type: "track", container: ev.data.container, bl: ev.data.bl, by: ev.data.by, scac: ev.data.scac,
-                                   prefilled: !!ev.data.prefilled });
+                                   prefilled: !!ev.data.prefilled, query: ev.data.query || null });
     }
   });
 })();

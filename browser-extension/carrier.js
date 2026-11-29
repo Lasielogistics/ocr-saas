@@ -32,6 +32,10 @@
   }
 
   function note(text, kind) {
+    // In a frame inside the line's page (COSCO's results), show the note on the page itself, where it's seen.
+    if (window !== window.top) {
+      try { window.top.postMessage({ __tmsTracker: "note", text: text, kind: kind }, "*"); return; } catch (e) { /* show it here */ }
+    }
     let el = document.getElementById("__tms_tracker_note");
     if (!el) {
       el = document.createElement("div");
@@ -86,6 +90,12 @@
   }
 
   window.addEventListener("message", function (ev) {
+    // A note from the tracker running in a frame of this page: only plain text from a child frame is shown.
+    if (window === window.top && ev.data && ev.data.__tmsTracker === "note" && ev.source !== window
+        && typeof ev.data.text === "string" && ev.data.text.length < 300) {
+      note(ev.data.text, ev.data.kind === "ok" || ev.data.kind === "warn" ? ev.data.kind : "info");
+      return;
+    }
     if (ev.source !== window || !ev.data || ev.data.__tmsTracker !== "response") return;
     if (!ctx) { queued.push(ev.data); return; }
     if (ctx.line) handleResponse(ev.data.url, ev.data.body);
@@ -123,7 +133,8 @@
     const n = searchKey();
     setTimeout(function () {
       const text = pageText().toUpperCase();
-      if (n && text.indexOf(n) < 0) note("paste " + (byBl() ? "B/L " : "") + n + " into the search box (it's copied), then search", "info");
+      // name exactly what the Broker Sheet copied (MSC wants the whole MBOL, others the number after the prefix)
+      if (n && text.indexOf(n) < 0) note("paste " + (byBl() ? "B/L " : "") + (p.query || n) + " into the search box (it's copied), then search", "info");
     }, 3000);
   }
 
@@ -183,7 +194,13 @@
     }, 500);
   }
 
-  chrome.runtime.sendMessage({ type: "context", host: location.host }, function (r) {
+  function start(r, attempt) {
+    // The Track click and this page's first request race: a page that loads instantly can ask before
+    // the click is recorded. With no Track click yet, ask once more shortly.
+    if (r && r.line && !r.pending && attempt === 0) {
+      setTimeout(function () { chrome.runtime.sendMessage({ type: "context", host: location.host }, function (r2) { start(r2, 1); }); }, 1200);
+      return;
+    }
     ctx = r || { line: null };
     if (!ctx.line) return;
     if (!ctx.signedIn) { note("open TMS once so the tracker can send to it", "warn"); return; }
@@ -201,5 +218,6 @@
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watchPage);
       else watchPage();
     }
-  });
+  }
+  chrome.runtime.sendMessage({ type: "context", host: location.host }, function (r) { start(r, 0); });
 })();
