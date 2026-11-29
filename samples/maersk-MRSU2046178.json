@@ -1,0 +1,39 @@
+{
+    "has_import_shipment": false,
+    "is_container_search": true,
+    "is_split_combine_part_load": false,
+    "is_cancelled_shipment": false,
+    "unassigned_containers": 0,
+    "last_update_time": "2026-11-24T16:06:25.000Z",
+    "origin": {"terminal": "TIANJIN PORT SECOND CNTR TERMINAL", "geo_site": "GSCN3R6YBPDIW", "city": "XINGANG", "state": "12", "country": "CHINA", "country_code": "CN", "geoid_city": "GSCN3R6YBPDIW", "site_type": "TERMINAL", "location_code": "CNHSKTP"},
+    "destination": {"terminal": "LSA APM TERMINAL PIER 400( W185 )", "geo_site": "3KNWBA31FUU5K", "city": "LOS ANGELES", "state": "CA", "country": "UNITED STATES", "country_code": "US", "geoid_city": "3KNWBA31FUU5K", "site_type": "TERMINAL", "location_code": "USLSATM"},
+    "containers": [
+        {
+            "container_num": "MRSU2046178", "container_size": "40", "container_type": "DRY", "iso_code": "45G1", "operator": "MAEU",
+            "is_shipper_owned": false, "is_truck_details_available": false, "is_appointment_available": false,
+            "is_gps_exp_available": false, "is_gps_imp_available": false,
+            "seals": [{"seal_type": "CARRIER_SEAL", "seal_number": "CN8396289"}],
+            "origin": {"terminal": "TIANJIN PORT SECOND CNTR TERMINAL", "geo_site": "GSCN3R6YBPDIW", "city": "XINGANG", "state": "12", "country": "CHINA", "country_code": "CN", "geoid_city": "GSCN3R6YBPDIW", "site_type": "TERMINAL", "location_code": "CNHSKTP"},
+            "destination": {"terminal": "LSA APM TERMINAL PIER 400( W185 )", "geo_site": "3KNWBA31FUU5K", "city": "LOS ANGELES", "state": "CA", "country": "UNITED STATES", "country_code": "US", "geoid_city": "3KNWBA31FUU5K", "site_type": "TERMINAL", "location_code": "USLSATM"},
+            "locations": [
+                {"terminal": "Keyun International Logistics Group", "geo_site": "IJ02K0UMTG7KD", "city": "Xingang", "state": "Asia Pacific Region", "country": "China", "country_code": "CN", "geoid_city": "IJ02K0UMTG7KD", "site_type": "Off-hire depot", "location_code": "CNHSKKY",
+                 "events": [{"eventId": "0bf77574-7929-3433-a559-44733e1fd228", "activity": "GATE-OUT", "type": "EQUIPMENT", "locationCode": "CNHSKKY", "stempty": true, "actfor": "EXP", "event_time": "2026-10-26T11:27:00.000", "event_time_type": "ACTUAL"}]},
+                {"terminal": "TIANJIN PORT SECOND CNTR TERMINAL", "geo_site": "GSCN3R6YBPDIW", "city": "XINGANG", "state": "12", "country": "CHINA", "country_code": "CN", "geoid_city": "GSCN3R6YBPDIW", "site_type": "TERMINAL", "location_code": "CNHSKTP",
+                 "events": [
+                    {"eventId": "db192895-92ea-3968-b901-ef57c5bff88c", "activity": "GATE-IN", "type": "EQUIPMENT", "locationCode": "CNHSKTP", "stempty": false, "actfor": "EXP", "event_time": "2026-11-10T15:32:00.000", "event_time_type": "ACTUAL"},
+                    {"eventId": "ae4fb50c-cc17-3a2b-b1d0-8535bafd27ef", "activity": "LOAD", "type": "EQUIPMENT", "locationCode": "CNHSKTP", "stempty": false, "vessel_name": "GEORG MAERSK", "voyage_num": "645E", "vessel_num": "614", "transport_mode": "MVS", "event_time": "2026-11-12T14:31:00.000", "event_time_type": "ACTUAL"},
+                    {"eventId": "ea5bb98f-8dae-3830-a3dc-0aa715395134", "activity": "CONTAINER DEPARTURE", "type": "EQUIPMENT", "locationCode": "CNHSKTP", "stempty": false, "vessel_name": "GEORG MAERSK", "voyage_num": "645E", "vessel_num": "614", "transport_mode": "MVS", "event_time": "2026-11-13T08:02:00.000", "event_time_type": "ACTUAL", "event_date_time_change_code": "97", "event_time_original": "2026-11-01T11:00:00.000", "event_time_updated_on": "2026-11-24T16:06:25.190", "is_etd_updated": true, "last_date_time": "2026-11-13T07:30:00.000", "last_vessel_name": "GERD MAERSK", "original_vessel_name": "GERD MAERSK"}
+                 ]},
+                {"terminal": "LSA APM TERMINAL PIER 400( W185 )", "geo_site": "3KNWBA31FUU5K", "city": "LOS ANGELES", "state": "CA", "country": "UNITED STATES", "country_code": "US", "geoid_city": "3KNWBA31FUU5K", "site_type": "TERMINAL", "location_code": "USLSATM",
+                 "events": [
+                    {"activity": "CONTAINER ARRIVAL", "type": "EQUIPMENT", "locationCode": "USLSATM", "stempty": false, "vessel_name": "GEORG MAERSK", "voyage_num": "645E", "vessel_num": "614", "transport_mode": "MVS", "event_time": "2026-12-15T06:00:00.000", "event_time_type": "EXPECTED", "event_date_time_change_code": "97", "event_time_original": "2026-11-27T06:00:00.000", "event_time_updated_on": "2026-11-24T16:06:25.190", "is_eta_updated": true, "last_date_time": "2026-12-13T06:00:00.000", "last_vessel_name": "GERD MAERSK", "original_vessel_name": "GERD MAERSK"}
+                 ]}
+            ],
+            "eta_final_delivery": "2026-12-15T06:00:00.000",
+            "status": "IN_PROGRESS",
+            "last_update_time": "2026-11-24T16:06:25Z",
+            "service_type_origin": "CONTAINER_YARD",
+            "service_type_destination": "CONTAINER_YARD"
+        }
+    ]
+}

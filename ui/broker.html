@@ -120,6 +120,13 @@
            border:1px solid var(--line); color:var(--ink-2); background:var(--card); text-decoration:none; white-space:nowrap; }
     .trk:hover { border-color:var(--accent); color:var(--accent); }
     .trk svg { vertical-align:-1px; margin-left:.15rem; }
+    /* Line's ETA (from the TMS Tracker extension) next to the sheet's ETA */
+    .eta-tag { display:inline-block; font-size:.66rem; font-weight:800; border-radius:6px; padding:.05rem .38rem; margin-left:.4rem;
+               vertical-align:1px; white-space:nowrap; cursor:help; }
+    .eta-same { background:var(--ok-soft); color:var(--ok); }
+    .eta-diff { background:var(--warn-soft); color:var(--warn); }
+    .eta-arr { background:var(--accent-soft); color:var(--accent); }
+    .eta-slip { color:var(--bad); font-weight:700; }
 
     /* Value pills */
     .pill { display:inline-block; font-size:.72rem; font-weight:700; border-radius:999px; padding:.12rem .55rem; line-height:1.35; }
@@ -181,6 +188,19 @@
                  color:var(--ink-2); border-radius:10px; padding:0; transition:color .15s, border-color .15s; }
     .theme-btn:hover { color:var(--ink); border-color:var(--ink-3); }
     .theme-btn .moon { display:none; }
+    /* TMS Tracker extension: install / installed / update */
+    .trk-btn { display:inline-flex; align-items:center; gap:.35rem; height:31px; padding:0 .7rem; border-radius:8px; font-size:.78rem;
+               font-weight:700; border:1px solid var(--accent); background:var(--accent-soft); color:var(--accent); cursor:pointer; }
+    .trk-btn:hover { filter:brightness(.96); }
+    .trk-btn.on { border-color:var(--line); background:var(--card); color:var(--ok); }
+    .trk-btn .ic-ok, .trk-btn.on .ic-dl { display:none; }
+    .trk-btn.on .ic-ok { display:inline; }
+    .trk-btn.upd { border-color:var(--warn); background:var(--warn-soft); color:var(--warn); }
+    .steps { counter-reset:st; list-style:none; padding:0; margin:0; }
+    .steps li { counter-increment:st; position:relative; padding:0 0 .9rem 2.3rem; }
+    .steps li::before { content:counter(st); position:absolute; left:0; top:-.1rem; width:1.6rem; height:1.6rem; border-radius:50%;
+                        display:grid; place-items:center; font-weight:800; font-size:.8rem; background:var(--accent-soft); color:var(--accent); }
+    .steps code { background:var(--bg); border:1px solid var(--line); border-radius:5px; padding:.05rem .35rem; color:var(--ink); }
     [data-bs-theme="dark"] .theme-btn .sun { display:none; }
     [data-bs-theme="dark"] .theme-btn .moon { display:block; }
     body, .kpi, .sheet-card, #brokerTable td, #brokerTable th { transition:background-color .2s, color .2s, border-color .2s; }
@@ -236,6 +256,11 @@
     </div>
     <div class="d-flex align-items-center gap-2">
       <div class="sync-state"><span class="dot" id="syncDot"></span><span id="brokerSynced">Loading…</span></div>
+      <button class="trk-btn" id="trackerBtn" type="button" title="TMS Tracker: brings vessel &amp; ETA back from the steamship lines' tracking pages">
+        <svg class="ic-ok" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M13.85 3.65a.5.5 0 0 1 0 .7l-7.5 7.5a.5.5 0 0 1-.7 0l-3.5-3.5a.5.5 0 1 1 .7-.7L6 10.79l7.15-7.14a.5.5 0 0 1 .7 0Z"/></svg>
+        <svg class="ic-dl" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5Z"/><path d="M7.65 11.85a.5.5 0 0 0 .7 0l3-3a.5.5 0 0 0-.7-.7L8.5 10.29V1.5a.5.5 0 0 0-1 0v8.79L5.35 8.15a.5.5 0 1 0-.7.7l3 3Z"/></svg>
+        <span id="trackerLbl">Install tracker</span>
+      </button>
       <button class="theme-btn" id="themeBtn" type="button" title="Dark mode" aria-label="Toggle dark mode">
         <svg class="sun" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6Zm0 1a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM8 0a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 0Zm0 13a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 13Zm8-5a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2a.5.5 0 0 1 .5.5ZM3 8a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2A.5.5 0 0 1 3 8Zm10.66-5.66a.5.5 0 0 1 0 .71l-1.42 1.41a.5.5 0 1 1-.7-.7l1.41-1.42a.5.5 0 0 1 .71 0Zm-9.2 9.2a.5.5 0 0 1 0 .7l-1.41 1.42a.5.5 0 0 1-.71-.71l1.42-1.41a.5.5 0 0 1 .7 0Zm9.2 2.12a.5.5 0 0 1-.71 0l-1.41-1.42a.5.5 0 0 1 .7-.7l1.42 1.41a.5.5 0 0 1 0 .71Zm-9.2-9.2a.5.5 0 0 1-.7 0L2.34 3.05a.5.5 0 1 1 .71-.71l1.41 1.42a.5.5 0 0 1 0 .7Z"/></svg>
         <svg class="moon" width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M6 .28a.77.77 0 0 1 .08.86 7.2 7.2 0 0 0-.86 3.44c0 4.02 3.28 7.28 7.32 7.28.53 0 1.04-.06 1.53-.16a.79.79 0 0 1 .81.32.73.73 0 0 1-.03.89A8.35 8.35 0 0 1 8.34 16C3.73 16 0 12.29 0 7.71 0 4.27 2.11 1.31 5.12.06A.75.75 0 0 1 6 .28Z"/></svg>
@@ -313,6 +338,31 @@
       <div class="modal-footer py-2">
         <small class="text-muted me-auto" id="eirMeta"></small>
         <a class="btn btn-sm btn-accent" id="eirPdf">Download PDF</a>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal fade" id="trackerModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title fw-bold">TMS Tracker for Chrome</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small mb-3" id="trackerIntro">When you click <b>Track</b> on this sheet, the tracker sends the vessel, voyage and ETA
+          from the steamship line's page back to TMS, and they show here next to the sheet's ETA. It only works on lines' pages you open yourself.</p>
+        <div class="alert alert-success py-2 small d-none" id="trackerOk"></div>
+        <ol class="steps small">
+          <li><a class="btn btn-sm btn-accent mb-1" href="tms-tracker.zip" download id="trackerZip">Download tms-tracker.zip</a><br>
+            Unzip it into a folder you'll keep, e.g. <code>Documents\tms-tracker</code>. Chrome runs it from there, so don't delete it.</li>
+          <li>Open a new tab and go to <code>chrome://extensions</code>
+            <button class="btn btn-sm btn-outline-secondary py-0 px-2 ms-1" type="button" id="trackerCopy">Copy</button><br>
+            <span class="t-muted">Chrome doesn't let websites link there, so paste it in the address bar.</span></li>
+          <li>Turn on <b>Developer mode</b> (top right).</li>
+          <li id="trackerStep4">Click <b>Load unpacked</b> and pick the unzipped folder (the one with <code>manifest.json</code> in it).</li>
+          <li>Come back here and reload this page.</li>
+        </ol>
       </div>
     </div>
   </div>
@@ -464,7 +514,7 @@ if (!initAuth()) throw new Error('not authed');
     const l = lineOf(r);
     if (!l || !c) return "";
     return '<a class="trk" target="_blank" rel="noopener noreferrer" href="' + esc(l.url.replace("{c}", encodeURIComponent(c))) + '" data-track="'
-      + esc(c) + '" data-fill="' + (l.fill ? 1 : 0) + '" data-line="' + esc(l.name) + '" title="Track ' + esc(c) + " at " + esc(l.name)
+      + esc(c) + '" data-scac="' + esc(l.scac) + '" data-fill="' + (l.fill ? 1 : 0) + '" data-line="' + esc(l.name) + '" title="Track ' + esc(c) + " at " + esc(l.name)
       + (l.fill ? "" : " (the number is copied, paste it into their search box)") + '">' + esc(label || l.name) + EXT + "</a>";
   }
   function copyText(t) {
@@ -474,6 +524,80 @@ if (!initAuth()) throw new Error('not authed');
     try { document.execCommand("copy"); } finally { ta.remove(); }
     return Promise.resolve();
   }
+
+  // ── Line's vessel/ETA, captured by the TMS Tracker extension (POST /tracking/summary) ──
+  let trk = {};
+  const ETA_COLS = ["ETA", "Vessel ETA"];
+  function md(iso) { const d = parseDay(iso); return d ? (d.getMonth() + 1) + "/" + d.getDate() : ""; }
+  function longTime(iso) { return iso ? fmtTime(iso) : ""; }
+  function agoDays(iso) {
+    const days = Math.floor((Date.now() - new Date(iso)) / DAY);
+    return days <= 0 ? "today" : days === 1 ? "yesterday" : days + " days ago";
+  }
+  function slipDays(t) {
+    const a = parseDay(t.eta_original), b = parseDay(t.eta);
+    return a && b ? Math.round((b - a) / DAY) : 0;
+  }
+  function trackSummary(t) {
+    return [t.line_name + " · " + [t.vessel, t.voyage].filter(Boolean).join(" ") + (t.original_vessel ? " (rolled from " + t.original_vessel + ")" : ""),
+      t.ata ? "Arrived " + longTime(t.ata) : "ETA " + longTime(t.eta),
+      t.eta_original && slipDays(t) ? "First ETA " + longTime(t.eta_original) + " (" + (slipDays(t) > 0 ? "+" : "") + slipDays(t) + " days)" : "",
+      t.discharged_at ? "Discharged " + longTime(t.discharged_at) : "",
+      t.pod_terminal ? "Terminal: " + t.pod_terminal : "",
+      "Checked " + agoDays(t.checked_at)].filter(Boolean).join("\n");
+  }
+  function etaTag(t, sheetVal) {
+    if (!t || !t.eta) return "";
+    if (t.ata) return '<span class="eta-tag eta-arr" title="' + esc(trackSummary(t)) + '">Arrived ' + md(t.ata) + "</span>";
+    const sd = parseDay(sheetVal), ld = parseDay(t.eta);
+    const same = sd && ld && sd.getTime() === ld.getTime();
+    return '<span class="eta-tag ' + (same ? "eta-same" : "eta-diff") + '" title="' + esc(trackSummary(t)) + '">'
+      + (same ? "✓ " + esc(t.line_name) : esc(t.line_name) + " " + md(t.eta)) + "</span>";
+  }
+  async function loadTracking() {
+    const ccol = containerCol(sheet.headers);
+    if (!ccol) { trk = {}; return; }
+    const cs = sheet.rows.map(function (r) { return cnum(r.data[ccol]); }).filter(Boolean);
+    try {
+      const d = await apiFetch("/tracking/summary", { method: "POST", body: JSON.stringify({ containers: cs }) });
+      trk = d.containers || {};
+    } catch (e) { console.error("tracking summary", e); }
+  }
+  // ── Install button for the TMS Tracker extension (its tms.js marks <html data-tms-tracker="version">) ──
+  const TRACKER_VERSION = "1.0.0";          // keep in step with browser-extension/manifest.json
+  function newer(a, b) {
+    const x = a.split(".").map(Number), y = b.split(".").map(Number);
+    for (let k = 0; k < 3; k++) { if ((x[k] || 0) !== (y[k] || 0)) return (x[k] || 0) > (y[k] || 0); }
+    return false;
+  }
+  function trackerState() {
+    const v = document.documentElement.dataset.tmsTracker;
+    const btn = document.getElementById("trackerBtn"), lbl = document.getElementById("trackerLbl");
+    const upd = v && newer(TRACKER_VERSION, v);
+    btn.classList.toggle("on", !!v && !upd);
+    btn.classList.toggle("upd", !!upd);
+    lbl.textContent = !v ? "Install tracker" : upd ? "Update tracker" : "Tracker on";
+    const ok = document.getElementById("trackerOk");
+    ok.classList.toggle("d-none", !v);
+    ok.textContent = !v ? "" : upd ? "You have version " + v + ". Version " + TRACKER_VERSION
+      + " is out: download it, unzip it over the same folder, then click the reload arrow on the tracker's card in chrome://extensions."
+      : "The tracker (version " + v + ") is installed in this browser. Nothing more to do.";
+    document.getElementById("trackerStep4").innerHTML = upd
+      ? "Click the <b>reload arrow</b> on the TMS Tracker card."
+      : "Click <b>Load unpacked</b> and pick the unzipped folder (the one with <code>manifest.json</code> in it).";
+  }
+  trackerState();
+  new MutationObserver(trackerState).observe(document.documentElement, { attributes: true, attributeFilter: ["data-tms-tracker"] });
+  document.getElementById("trackerBtn").addEventListener("click", function () {
+    trackerState();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById("trackerModal")).show();
+  });
+  document.getElementById("trackerCopy").addEventListener("click", function () {
+    copyText("chrome://extensions").then(function () { toast("Copied chrome://extensions, paste it in a new tab"); });
+  });
+
+  // Coming back from a line's tracking tab: pick up what the extension just sent.
+  window.addEventListener("focus", function () { if (sheet.rows.length) loadTracking().then(renderRows); });
 
   function cell(r, h, ccol, i) {
     const v = r.data[h];
@@ -489,6 +613,10 @@ if (!initAuth()) throw new Error('not authed');
         return '<td class="eir-cell" data-eir-view="' + t.id + '" title="View EIR: ' + esc(t.move_label + " · ticket "
           + t.ticket_no + " · " + fmtTime(t.arrived_at)) + '">' + esc(v) + '<span class="eir-tag">EIR</span></td>';
       }
+    }
+    if (ccol && ETA_COLS.indexOf(h) >= 0) {
+      const t = trk[cnum(r.data[ccol])];
+      if (t) return '<td style="white-space:nowrap">' + fmtValue(h, v, r) + etaTag(t, v) + "</td>";
     }
     return '<td' + (h === ccol ? ' class="pin"' : isMoney(v) ? ' class="t-num"' : "") + ">" + fmtValue(h, v, r) + "</td>";
   }
@@ -787,6 +915,19 @@ if (!initAuth()) throw new Error('not authed');
       .filter(Boolean).join(" · ");
     let html = "";
     if (c && lineOf(r)) html += '<div class="mt-2 mb-1">' + trackLink(r, c, "Track at " + lineOf(r).name).replace('class="trk"', 'class="trk ms-0" style="font-size:.8rem;padding:.3rem .7rem"') + "</div>";
+    const t = c && trk[c];
+    if (t) {
+      const slip = slipDays(t);
+      const kv = [["Vessel / voyage", [t.vessel, t.voyage].filter(Boolean).join(" / ") + (t.original_vessel ? " (rolled from " + t.original_vessel + ")" : "")],
+        [t.ata ? "Arrived" : "ETA", longTime(t.ata || t.eta) + (t.eta_previous && !t.ata ? " (was " + longTime(t.eta_previous) + ")" : "")],
+        ["First ETA", t.eta_original ? longTime(t.eta_original) + (slip ? ' <span class="eta-slip">' + (slip > 0 ? "+" : "") + slip + " days</span>" : "") : ""],
+        ["Departed", t.atd ? longTime(t.atd) + (t.pol ? " · " + t.pol : "") : ""],
+        ["Discharged", longTime(t.discharged_at)],
+        ["Terminal", t.pod_terminal || ""],
+        ["Checked", agoDays(t.checked_at) + " (line updated " + (t.carrier_updated_at ? agoDays(t.carrier_updated_at) : "?") + ")"]];
+      html += '<div class="sec">Vessel &amp; ETA · ' + esc(t.line_name) + '</div><div class="kv">' + kv.filter(function (x) { return x[1]; })
+        .map(function (x) { return '<div class="k">' + x[0] + '</div><div class="v">' + (x[0] === "First ETA" ? x[1] : esc(x[1])) + "</div>"; }).join("") + "</div>";
+    }
     if (c) {
       html += '<div class="sec d-flex justify-content-between align-items-center">EIRs' + eirButton(r, c, drawerRow) + "</div>";
       html += info.tickets.length ? info.tickets.slice().sort(function (a, b) { return (a.arrived_at || "") < (b.arrived_at || "") ? -1 : 1; })
@@ -898,6 +1039,8 @@ if (!initAuth()) throw new Error('not authed');
       // Open the tab ourselves, first: copying (execCommand on plain http) can use up the click's
       // permission to open a tab, so letting the link open after the copy sometimes did nothing.
       ev.preventDefault();
+      // The TMS Tracker extension (if installed) remembers which container this tab is for.
+      window.postMessage({ source: "tms-page", type: "track", container: tk.dataset.track, scac: tk.dataset.scac }, location.origin);
       window.open(tk.href, "_blank", "noopener,noreferrer");
       copyText(tk.dataset.track).then(function () {
         toast(tk.dataset.fill === "1" ? "Opening " + tk.dataset.line + " tracking for " + tk.dataset.track
@@ -960,8 +1103,8 @@ if (!initAuth()) throw new Error('not authed');
         if (drawerRow !== null) bootstrap.Offcanvas.getOrCreateInstance(drawerEl).hide();
         loadedGid = gid;
       }
-      renderRows();              // the sheet first; EIR marks follow a moment later
-      await loadEir();
+      renderRows();              // the sheet first; EIR marks and line ETAs follow a moment later
+      await Promise.all([loadEir(), loadTracking()]);
       renderRows();
     } catch (e) { console.error("broker rows", e); }
   }
