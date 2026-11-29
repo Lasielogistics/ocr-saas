@@ -894,7 +894,11 @@ if (!initAuth()) throw new Error('not authed');
     const v = ev.target.closest("[data-eir-view]");
     if (v) { viewEir(+v.dataset.eirView); return; }
     const tk = ev.target.closest("[data-track]");
-    if (tk) {              // the link opens the line's page itself; also copy the number to paste there
+    if (tk) {
+      // Open the tab ourselves, first: copying (execCommand on plain http) can use up the click's
+      // permission to open a tab, so letting the link open after the copy sometimes did nothing.
+      ev.preventDefault();
+      window.open(tk.href, "_blank", "noopener,noreferrer");
       copyText(tk.dataset.track).then(function () {
         toast(tk.dataset.fill === "1" ? "Opening " + tk.dataset.line + " tracking for " + tk.dataset.track
           : tk.dataset.track + " copied, paste it into " + tk.dataset.line + "'s search box", 3500);
