@@ -17,11 +17,20 @@
       --radius:14px;
     }
     body { margin:0; font-family:'Segoe UI',system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); }
-    .content { padding:1.4rem 2rem 2rem; }
+    /* The page fills the window and doesn't scroll itself: the table area is the one scroller (both
+       directions), so there is never a second scroll bar. Spacing scales with the screen. */
+    html, body { height:100%; }
+    body { overflow:hidden; }
+    .content { height:100vh; height:100dvh; box-sizing:border-box; display:flex; flex-direction:column;
+               padding:clamp(.6rem, 1.4vw, 1.6rem) clamp(.7rem, 1.8vw, 2.2rem) clamp(.5rem, 1vw, 1.2rem); }
+    .content > * { flex:none; }
+    .content > .sheet-card { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; }
+    .sheet-card > .toolbar, .sheet-card > .foot { flex:none; }
 
     /* Header */
-    .page-head { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:1rem; margin-bottom:1.1rem; }
-    .page-head h1 { font-size:1.55rem; font-weight:700; letter-spacing:-.01em; margin:0; }
+    .page-head { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:clamp(.5rem, 1vw, 1rem);
+                 margin-bottom:clamp(.5rem, 1vh, 1.1rem); }
+    .page-head h1 { font-size:clamp(1.2rem, 1.1vw + .7rem, 1.7rem); font-weight:700; letter-spacing:-.01em; margin:0; }
     .page-head .sub { color:var(--ink-3); font-size:.85rem; margin-top:.15rem; }
     .sync-state { display:flex; align-items:center; gap:.45rem; font-size:.8rem; color:var(--ink-2);
                   background:var(--card); border:1px solid var(--line); border-radius:999px; padding:.3rem .75rem; }
@@ -34,7 +43,8 @@
     .btn-accent:disabled { background:#8ea2ec; border-color:#8ea2ec; color:#fff; }
 
     /* Tabs */
-    #brokerTabs { display:inline-flex; gap:.25rem; background:#e8ebf3; padding:.25rem; border-radius:12px; margin-bottom:1rem; flex-wrap:wrap; }
+    #brokerTabs { display:inline-flex; align-self:flex-start; gap:.25rem; background:#e8ebf3; padding:.25rem; border-radius:12px;
+                  margin-bottom:clamp(.5rem, 1vh, 1rem); flex-wrap:wrap; }
     #brokerTabs button { border:0; background:transparent; color:var(--ink-2); font-weight:600; font-size:.88rem;
                          padding:.4rem .9rem; border-radius:9px; transition:background .15s, color .15s, box-shadow .15s; }
     #brokerTabs button:hover { color:var(--ink); }
@@ -44,14 +54,18 @@
     #brokerTabs button.active .count { background:var(--accent-soft); color:var(--accent); }
 
     /* KPI cards (each one is a filter) */
-    .kpis { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:.75rem; margin-bottom:1rem; }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(clamp(104px, 9vw, 190px),1fr)); gap:clamp(.4rem, .8vw, .75rem);
+            margin-bottom:clamp(.5rem, 1vh, 1rem); }
     .kpi { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:.75rem .95rem; text-align:left;
            cursor:pointer; transition:transform .12s, box-shadow .12s, border-color .12s; position:relative; overflow:hidden; }
     .kpi:hover { transform:translateY(-1px); box-shadow:0 4px 14px rgba(22,33,58,.07); }
     .kpi.on { border-color:var(--k,var(--accent)); box-shadow:0 0 0 2px color-mix(in srgb,var(--k,var(--accent)) 22%,transparent); }
     .kpi::before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--k,var(--accent)); opacity:.85; }
     .kpi .lbl { font-size:.75rem; color:var(--ink-3); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
-    .kpi .val { font-size:1.6rem; font-weight:700; line-height:1.15; font-variant-numeric:tabular-nums; }
+    .kpi .val { font-size:clamp(1.2rem, .9vw + .7rem, 1.7rem); font-weight:700; line-height:1.15; font-variant-numeric:tabular-nums; }
+    /* Short windows: slimmer cards so the table keeps most of the height. */
+    @media (max-height: 820px) { .kpi { padding:.45rem .8rem; } .kpi .hint { display:none; } .page-head .sub { display:none; } }
+    @media (max-width: 1200px) { .kpi { padding:.4rem .6rem; } .kpi .lbl { font-size:.66rem; letter-spacing:.02em; } .kpi .hint { display:none; } }
     .kpi .hint { font-size:.74rem; color:var(--ink-3); }
     .kpi:disabled { cursor:default; opacity:.55; transform:none; box-shadow:none; }
 
@@ -81,10 +95,12 @@
     .colmenu .empty-tag { margin-left:auto; font-size:.68rem; color:var(--ink-3); }
 
     /* Table */
-    .table-wrap { overflow:auto; max-height:calc(100vh - 330px); min-height:260px; }
-    #brokerTable { margin:0; font-size:.84rem; border-collapse:separate; border-spacing:0; }
-    #brokerTable thead th { position:sticky; top:0; z-index:3; background:#f8f9fc; color:var(--ink-2); font-size:.72rem; font-weight:700;
-                            text-transform:uppercase; letter-spacing:.03em; border-bottom:1px solid var(--line); padding:.6rem .7rem;
+    .table-wrap { overflow:auto; flex:1 1 auto; min-height:160px; overscroll-behavior:contain; }
+    /* Text size: "auto" grows with the screen width; the others are fixed. */
+    #brokerTable { --tfs:clamp(12px, .42vw + 7.5px, 17px); margin:0; font-size:var(--tfs); border-collapse:separate; border-spacing:0; }
+    #brokerTable.ts-s { --tfs:12px; } #brokerTable.ts-m { --tfs:14px; } #brokerTable.ts-l { --tfs:16px; } #brokerTable.ts-xl { --tfs:19px; }
+    #brokerTable thead th { position:sticky; top:0; z-index:3; background:#f8f9fc; color:var(--ink-2); font-size:.84em; font-weight:700;
+                            text-transform:uppercase; letter-spacing:.03em; border-bottom:1px solid var(--line); padding:.6em .75em;
                             white-space:nowrap; cursor:pointer; user-select:none; vertical-align:bottom; }
     #brokerTable thead th:hover { color:var(--ink); background:#f0f2f8; }
     #brokerTable thead th .arr { display:inline-block; width:.8em; color:var(--accent); }
@@ -96,9 +112,8 @@
     #brokerTable thead th.drop-before { box-shadow:inset 3px 0 0 var(--accent); }
     #brokerTable thead th.drop-after { box-shadow:inset -3px 0 0 var(--accent); }
     #brokerTable td.col-drag { opacity:.45; }
-    #brokerTable tbody td { padding:.5rem .7rem; border-bottom:1px solid var(--line-2); white-space:nowrap; vertical-align:middle; color:var(--ink); }
-    #brokerTable.dense tbody td { padding:.3rem .6rem; }
-    #brokerTable.dense thead th { padding:.45rem .6rem; }
+    #brokerTable tbody td { padding:.42em .75em; border-bottom:1px solid var(--line-2); white-space:nowrap; vertical-align:middle; color:var(--ink); }
+    .ts-select { appearance:auto; padding-right:.4rem; cursor:pointer; }
     #brokerTable tbody tr { cursor:pointer; animation:fadeIn .25s ease both; }
     /* Alternating rows; hover and the open row sit on top, green EIR cells (bg-state) win over all. */
     #brokerTable tbody tr:nth-child(even) > td { --bs-table-bg-type:#f1f4f9; }
@@ -108,7 +123,7 @@
     #brokerTable thead th.pin { z-index:4; }
     #brokerTable td.pin { background-color:#fff; }
     @keyframes fadeIn { from { opacity:0; transform:translateY(3px); } to { opacity:1; transform:none; } }
-    .t-long { display:inline-block; max-width:240px; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom; }
+    .t-long { display:inline-block; max-width:18em; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom; }
     .t-num { font-variant-numeric:tabular-nums; text-align:right; }
     .t-muted { color:var(--ink-3); }
     .cnum { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-weight:700; letter-spacing:.02em; }
@@ -155,8 +170,9 @@
     .eir-btn.btn-outline-primary:hover { background:var(--accent); border-color:var(--accent); color:#fff; }
 
     .foot { display:flex; justify-content:space-between; align-items:center; padding:.55rem 1rem; font-size:.78rem; color:var(--ink-3);
-            border-top:1px solid var(--line); background:#fafbfd; flex-wrap:wrap; gap:.5rem; }
-    .legend { display:flex; gap:1rem; align-items:center; flex-wrap:wrap; }
+            border-top:1px solid var(--line); background:#fafbfd; flex-wrap:nowrap; gap:1rem; white-space:nowrap; }
+    .legend { display:flex; gap:1rem; align-items:center; flex-wrap:nowrap; overflow:hidden; }
+    @media (max-width: 1200px) { .legend .t-muted { display:none; } .legend { gap:.7rem; } }
     .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:.3rem; vertical-align:-1px; }
     .empty-state { padding:3.5rem 1rem; text-align:center; color:var(--ink-3); }
     .empty-state b { display:block; color:var(--ink-2); font-size:1rem; margin-bottom:.2rem; }
@@ -294,10 +310,16 @@
           </button>
           <div class="dropdown-menu dropdown-menu-end colmenu py-2" id="colMenu"></div>
         </div>
-        <button class="tool-btn" id="densBtn" type="button" title="Row spacing">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3h12v1.5H2V3Zm0 4.25h12v1.5H2v-1.5ZM2 11.5h12V13H2v-1.5Z"/></svg>
-          <span id="densLbl">Compact</span>
-        </button>
+        <label class="tool-btn mb-0" title="Table text size">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M2.5 13 6 3h1.6l3.5 10H9.4l-.9-2.7H5.1L4.2 13H2.5Zm3.1-4.1h2.4L6.8 5.2 5.6 8.9ZM11.2 13l1.9-5.4h1.3L16.3 13h-1.3l-.4-1.3h-1.8l-.4 1.3h-1.2Zm1.9-2.3h1.2l-.6-1.9-.6 1.9Z"/></svg>
+          <select class="ts-select border-0 bg-transparent p-0" id="textSize" aria-label="Text size" style="color:inherit;font:inherit">
+            <option value="auto">Text: Auto (fits screen)</option>
+            <option value="s">Text: Small</option>
+            <option value="m">Text: Medium</option>
+            <option value="l">Text: Large</option>
+            <option value="xl">Text: Extra large</option>
+          </select>
+        </label>
       </div>
       <div class="chips w-100" id="termChips"></div>
     </div>
@@ -386,7 +408,7 @@ if (!initAuth()) throw new Error('not authed');
   let tabs = [], selectedGid = null, syncReq = null, syncPoll = null;
   let sheet = { headers: [], rows: [] }, eir = {}, eirPoll = null, loadedGid = null;
   // View state: search, terminal chip, KPI filter, sort, hidden columns, density.
-  const view = { q: "", term: "", kpi: "", sort: null, dir: 1, dense: localStorage.getItem("broker-dense") !== "0" };
+  const view = { q: "", term: "", kpi: "", sort: null, dir: 1, textSize: localStorage.getItem("broker-text-size") || "auto" };
   let drawerRow = null;
 
   // ── EIRs ──────────────────────────────────────────────────────────────────
@@ -868,13 +890,17 @@ if (!initAuth()) throw new Error('not authed');
       ev.target.value = ""; view.q = ""; renderRows(); ev.target.blur();
     }
   });
-  function applyDensity() {
-    document.getElementById("brokerTable").classList.toggle("dense", view.dense);
-    document.getElementById("densLbl").textContent = view.dense ? "Compact" : "Comfortable";
+  // Text size of the table (remembered per browser); "auto" scales with the screen width.
+  const TEXT_SIZES = ["auto", "s", "m", "l", "xl"];
+  function applyTextSize() {
+    if (TEXT_SIZES.indexOf(view.textSize) < 0) view.textSize = "auto";
+    const t = document.getElementById("brokerTable");
+    TEXT_SIZES.forEach(function (k) { t.classList.toggle("ts-" + k, k === view.textSize && k !== "auto"); });
+    document.getElementById("textSize").value = view.textSize;
   }
-  document.getElementById("densBtn").onclick = function () {
-    view.dense = !view.dense; localStorage.setItem("broker-dense", view.dense ? "1" : "0"); applyDensity();
-  };
+  document.getElementById("textSize").addEventListener("change", function (ev) {
+    view.textSize = ev.target.value; localStorage.setItem("broker-text-size", view.textSize); applyTextSize();
+  });
 
   // ── Table ─────────────────────────────────────────────────────────────────
   let lastRenderKey = "";
@@ -1261,7 +1287,7 @@ if (!initAuth()) throw new Error('not authed');
       document.getElementById("brokerSynced").innerHTML = '<span class="text-danger">' + esc(e.message) + '</span>';
     }
   };
-  applyDensity();
+  applyTextSize();
   function applyTheme() {
     const dark = document.documentElement.getAttribute("data-bs-theme") === "dark";
     document.getElementById("themeBtn").title = dark ? "Switch to light mode" : "Switch to dark mode";
