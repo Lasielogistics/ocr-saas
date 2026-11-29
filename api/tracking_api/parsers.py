@@ -465,4 +465,99 @@ def parse_wanhai(body: str, kind: str) -> list[dict]:
     return rows
 
 
-PARSERS = {"MAEU": parse_maersk, "ONEY": parse_one, "EGLV": parse_evergreen, "WHLC": parse_wanhai}
+# ── HMM (HDMU) ────────────────────────────────────────────────────────────────
+# Track & Trace (trackNTrace/TrackNTrace.do) builds its results into the page. Tables used:
+#   route:      header "" | Origin | Loading Port | T/S Port | Discharging Port | Destination, rows
+#               Location / Terminal / Vessel / Arrival(ETB) / Departure (ETB at the discharging port = ETA)
+#   legs:       Vessel / Voyage | Route | Loading Port | Departure | Discharging Port | Arrival
+#   containers: No. | Container No. | ... | B/L No. | ... | Movement | Last Movement Date | ...
+#   history:    Date | Time | Location | Status Description | Mode ("Vessel Arrival at POD",
+#               "Vessel Discharged at POD", "Vessel Departure from POL", ...), for the box shown.
+# Samples: samples/hmm-bl-intransit.html, hmm-bl-arrived.html, hmm-bl-arrived2.html
+
+def _hmm_ts(v) -> dt.datetime | None:
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{2}):(\d{2}))?", str(v or ""))
+    if not m:
+        return None
+    y, mo, d, h, mi = m.groups()
+    return dt.datetime(int(y), int(mo), int(d), int(h or 0), int(mi or 0))
+
+
+def parse_hmm(body: str, kind: str) -> list[dict]:
+    if kind != "page" or "<table" not in body.lower():
+        raise ValueError("HMM reader needs the Track & Trace page HTML")
+    tables = _tables(body)
+
+    def find(first_cells):
+        for t in tables:
+            for i, r in enumerate(t):
+                if r[:len(first_cells)] == first_cells:
+                    return t, i
+        return None, None
+
+    route, ri = find(["", "Origin", "Loading Port"])
+    pod_loc = pod_term = pol = None
+    pod_etb = None
+    if route:
+        head = route[ri]
+        rows = {r[0]: r for r in route[ri + 1:] if r}
+        col = lambda name, label: (rows.get(label) or [])[head.index(name)] if name in head and head.index(name) < len(rows.get(label) or []) else ""
+        pod_loc = col("Discharging Port", "Location") or None
+        pod_term = col("Discharging Port", "Terminal") or None
+        pol = col("Loading Port", "Location") or None
+        pod_etb = _hmm_ts(col("Discharging Port", "Arrival(ETB)"))
+
+    vessel = voyage = None
+    legs, li = find(["Vessel / Voyage"])
+    if legs:
+        rows = [r for r in legs[li + 1:] if r and r[0]]
+        last = next((r for r in reversed(rows) if pod_loc and len(r) > 4 and r[4] == pod_loc), rows[-1] if rows else None)
+        if last:
+            vessel, voyage = _vessel_voyage(last[0])
+
+    hist, hi = find(["Date", "Time", "Location", "Status Description"])
+    events = []
+    if hist:
+        for r in hist[hi + 1:]:
+            if len(r) >= 4 and re.match(r"\d{4}-\d{2}-\d{2}$", r[0]):
+                events.append((_hmm_ts(r[0] + " " + r[1]), r[3]))
+    ev = lambda pat: next((when for when, what in events if re.search(pat, what, re.I)), None)   # newest first
+    ata, disch, atd = ev(r"Vessel Arrival at POD"), ev(r"Vessel Discharged at POD"), ev(r"Vessel Departure from POL")
+
+    boxes, bi = find(["No.", "Container No."])
+    rows = []
+    if boxes:
+        head = boxes[bi]
+        col = lambda r, name: r[head.index(name)] if name in head and head.index(name) < len(r) else ""
+        box_rows = [r for r in boxes[bi + 1:] if len(r) > 1 and CONTAINER_RE.match(r[1].replace(" ", "").upper())]
+        for r in box_rows:
+            num = r[1].replace(" ", "").upper()
+            blno = re.sub(r"[^A-Z0-9]", "", col(r, "B/L No.").upper())
+            move, when = col(r, "Movement"), _hmm_ts(col(r, "Last Movement Date"))
+            box_disch = when if re.search(r"Discharged at POD", move, re.I) else (disch if len(box_rows) == 1 else None)
+            rows.append({
+                "container": num,
+                "bl": ("HDMU" + blno) if blno and not blno.startswith("HDMU") else (blno or None),
+                "carrier": "HDMU",
+                "status": " ".join(x for x in (move, col(r, "Last Movement Date")) if x) or None,
+                "vessel": vessel,
+                "voyage": voyage,
+                "pol": pol,
+                "pod_terminal": pod_term,
+                "pod_locode": None,
+                "terminal": our_terminal(pod_term),
+                "atd": atd,
+                "eta": pod_etb,
+                "eta_original": None,
+                "eta_previous": None,
+                "ata": ata,
+                "discharged_at": box_disch,
+                "original_vessel": None,
+                "carrier_updated_at": None,
+            })
+    if not rows:
+        raise ValueError("no containers on the HMM page")
+    return rows
+
+
+PARSERS = {"MAEU": parse_maersk, "ONEY": parse_one, "EGLV": parse_evergreen, "WHLC": parse_wanhai, "HDMU": parse_hmm}

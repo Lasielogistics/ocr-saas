@@ -1,0 +1,1751 @@
+<html lang="en" class="font-ok"><head>
+		<meta charset="UTF-8">
+		<meta http-equiv="X-UA-Compatible" content="IE=edge;Chromeframe=1">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
+		<meta name="keywords" content="">
+		<meta name="description" content="">
+		<meta name="author" content="">
+		<meta name="generator" content="">
+		<meta name="robots" content="ALL">
+		<meta property="og:type" content="">
+		<meta property="og:title" content="">
+		<meta property="og:description" content="">
+		<meta property="og:image" content="">
+		<meta property="og:url" content="">
+		<title>HMM</title>
+		<link rel="shortcut icon" type="image/x-icon" href="">
+		<link rel="stylesheet" type="text/css" href="/css/e-service/style.css?version=2.19">
+
+		
+		<!-- HP-5075, HP-5261 -->
+		
+		<script src="https://cr.acecounter.com/Web/AceCounter_AW.js?gc=AH2A43577377344&amp;py=0&amp;gd=gtp5&amp;gp=8080&amp;up=NaPm_Ncisy&amp;rd=1795936036667"></script><script defer="" src="/js/e-service/common.js?v=1.28"></script>
+	
+		<script type="text/javascript" src="/js/jquery/3.6.0/jquery.min.js"></script>
+		<script type="text/javascript" src="/js/jquery/ui/1.13.2/jquery-ui.min.js"></script>
+		<script type="text/javascript" src="/js/jquery/mask.1.14.16/jquery.mask.min.js"></script>
+		
+		<script type="text/javascript" src="/js/common/common.js?v=3.19"></script>
+	
+		<!-- 만족도 조사 팝업 공통 모듈 (SurveyPopup.open(srvySeq) 로 호출) HP-4865 -->
+		<script type="text/javascript" src="/js/e-service/surveyPopup.js?v=1.0"></script>
+		<script type="text/javascript"></script>
+		<script type="text/javascript">
+			var deviceType = 'nomal';
+		</script>
+
+		<!-- messages.properties System 공동 자바스크립 변수 처리 -->
+		
+    <script type="text/javascript">
+	    var MSG_SYS00001 = "Please contact administrator for more information.";
+	    var MSG_SYS00002 = "The inputted ID\/PW is invalid.";
+	    var MSG_SYS00003 = "The session has expired.  Please log-in again.";
+	    var MSG_SYS00004 = "It is invalid data.";
+	    var MSG_SYS00005 = "It is mandatory item.";
+	    var MSG_SYS00006 = "You have entered the wrong password 5 times and cannot log in.\nPlease reset your password to access your account.";
+	    var MSG_SYS00007 = "Your ID isn't yet approved.";
+	    var MSG_SYS00008 = "In case of loading plastic scrap, please contact your CSR in HMM office to deposit a deposit. (USD 3,000 per container)";
+	    var MSG_SYS00009 = "In accordance with Iraqi customs regulations, You can't input \"General Cargo\" in description.";
+	    var MSG_SYS00010 = "Data for the booking number {0} can't be found due to the system error. ";
+	    var MSG_SYS00011 = "Booking No. is invalid.  Please input the valid booking number.";
+	    var MSG_SYS00012 = "There is no data found.";
+	    var MSG_SYS00013 = "Do you want to save information?";
+	    var MSG_SYS00014 = "Do you want to modify it?";
+	    var MSG_SYS00015 = "Do you want to delete it?";
+	    var MSG_SYS00016 = "Do you want to apply it?";
+	    var MSG_SYS00017 = "Do you want to cancel it?";
+	    var MSG_SYS00018 = "It is saved successfully.";
+	    var MSG_SYS00019 = "It is updated successfully.";
+	    var MSG_SYS00020 = "It is deleted successfully.";
+	    var MSG_SYS00021 = "It is approved successfully.";
+	    var MSG_SYS00022 = "It is cancelled successfully.";
+	    var MSG_SYS00023 = "Failed to save it.  Plesae try it again.";
+	    var MSG_SYS00024 = "Failed to update it.  Plesae try it again.";
+	    var MSG_SYS00025 = "Failed to delete it.  Plesae try it again.";
+	    var MSG_SYS00026 = "Failed to apply it.  Plesae try it again.";
+	    var MSG_SYS00027 = "Failed to cancel it.  Plesae try it again.";
+	    var MSG_SYS00028 = "File is uploaded successfully.";
+	    var MSG_SYS00029 = "Failed to upload file.  Plesae try it again.";
+	    var MSG_SYS00030 = "The session has expired.  Please log-in again.";
+	    var MSG_SYS00031 = "There Is no selected data.";
+	    var MSG_SYS00032 = "It isn't found file information.";
+	    var MSG_SYS00033 = "It is under development.";
+    </script>
+
+		<!-- AceCounter Log Gathering Script -->
+		
+	<!-- AceCounter Log Gathering Script V.8.0.2019080601   -->
+	<script type="text/javascript">
+		try {
+			var cName = 'cookie_consent_level';
+			cName = cName + '=';
+			var cookieData = document.cookie;
+			var start = cookieData.indexOf(cName);
+			var cValue = '';
+			if (start != -1) {
+				start += cName.length;
+				var end = cookieData.indexOf(';', start);
+				if (end == -1) end = cookieData.length;
+				cValue = cookieData.substring(start, end);
+			}
+			//whether gathering tracking(acecounter) with the cookie consent (devTop.jsp)
+			if (cValue && !JSON.parse(unescape(cValue)).tracking) {
+				//console.log("do not allow tracking");
+			} else {
+				/* for www.hmm21.com, AceCounter Log Gathering Script V.8.0.AMZ2019080601 */
+				var _AceGID = (function () {
+					var Inf = ['gtp5.acecounter.com', '8080', 'AH2A43577377344', 'AW', '0', 'NaPm,Ncisy', 'ALL', '0'];
+					var _CI = !_AceGID ? [] : _AceGID.val;
+					var _N = 0;
+					var _T = new Image(0, 0);
+					if (_CI.join('.').indexOf(Inf[3]) < 0) {
+						_T.src = 'https://' + Inf[0] + '/?cookie';
+						_CI.push(Inf);
+						_N = _CI.length;
+					}
+					return { o: _N, val: _CI };
+				})();
+				var _AceCounter = (function () {
+					var G = _AceGID;
+					var _sc = document.createElement('script');
+					var _sm = document.getElementsByTagName('script')[0];
+					if (G.o != 0) {
+						var _A = G.val[G.o - 1];
+						var _G = _A[0].substr(0, _A[0].indexOf('.'));
+						var _C = _A[7] != '0' ? _A[2] : _A[3];
+						var _U = _A[5].replace(/\,/g, '_');
+						_sc.src = 'https:' + '//cr.acecounter.com/Web/AceCounter_' + _C + '.js?gc=' + _A[2] + '&py=' + _A[4] + '&gd=' + _G + '&gp=' + _A[1] + '&up=' + _U + '&rd=' + new Date().getTime();
+						_sm.parentNode.insertBefore(_sc, _sm);
+						return _sc.src;
+					}
+				})();
+				/* AceCounter Log Gathering Script End */
+			}
+		} catch (e) {
+			console.log(e);
+		}
+	</script>
+	<!-- AceCounter Log Gathering Script End -->
+
+	<!-- Medallia DXA Script -->
+	<!--20251027, ks.nam@hmm21.com, 메달리아 스니펫 코드 삽입, fm 디추팀, 곽광용-->
+	
+	<!--HP-3952-->
+	
+	
+
+
+
+
+		<!-- 선택 메뉴 class on 처리  -->
+		
+			
+		
+			
+		
+			<script type="text/javascript">
+				esvcMnuRootMnuNo = 'M001000000000';
+			</script>
+		
+
+		<!-- 컨텐츠페이지의 CSS 영역이 들어감 -->
+		
+		<link rel="stylesheet" type="text/css" href="/css/e-service/pages/export/trackTrace/track-trace.css?v=1.14">
+	
+
+		<!-- 컨텐츠페이지의 스크립트 영역이 들어감 -->
+		
+		<script type="text/javascript">
+			IS_MOB = false;
+
+			var blFrtFlg = null;
+
+			var MSG_BIZ00551 = "Please select B\/L to show \"Arrival Notice\".";
+			var MSG_BIZ00539 = "Please select B\/L to show \"B\/L Copy\".";
+			var MSG_BIZ00386 = "B\/L No. is duplicated.";
+
+			var MSG_BIZ01090 = "Your B\/L Inquiry access is Limited. Please contact HMM CSR near your area to register[Shipper code] or [Service Contract Number].";
+			var MSG_BIZ01091 = "Attn: US Import Customers : In order to View BL Copy or Arrival Notice Online:\\nUser must register on the website hmm21.com\/usa (if you have not already registered for a User ID)\\nOnce registered: Please Log in to the website hmm21.com\/usa\\nGo to Imports. Click on Import Quick Inquiry\\nComplete \u0026 Submit the application.\\n**The customer\u2019s company must be listed as CNEE or Notify Party on the BL# that they provide on the application.";
+			var MSG_BIZ00957 = "This button is available only for U.S rail cargo.";
+			var MSG_BIZ00958 = "This button is available only for the cargo via U.S rail ramp.";
+			var MSG_BIZ01599 = "<span class=\"text-bold\">Your access is blocked by our firewall.<\/span><br\/><br\/>To resolve, please follow steps below:<br\/>1. Clear your browser cookies only our website, www.hmm21.com. <a class=\"click\" target=\"_blank\" href=\"https:\/\/support.google.com\/chrome\/answer\/95647?hl=EN\u0026co=GENIE.Platform%3DDesktop\u0026oco=1#zippy=%2Cdelete-cookies-from-a-site\">click<\/a><br\/>2. If it does not work, Clear your browser cache and cookies. <a class=\"click\" target=\"_blank\" href=\"https:\/\/support.google.com\/accounts\/answer\/32050\">click<\/a><br\/>3. If it does not work, Reset you browser settings to default. <a class=\"click\" target=\"_blank\" href=\"https:\/\/support.google.com\/chrome\/answer\/3296214\">click<\/a><br\/><span class=\"red\">\u0026nbsp;\u0026nbsp;\u0026nbsp;\u0026nbsp;\u0026nbsp;*Caution: This clears all saved IDs, bookmarks, etc.<\/span><br\/>4. If it does not work, Please contact below with your Information.<br\/>- Security Operation Contact : <a class=\"click\" href=\"mailto:security@hmm21.com\">security@hmm21.com<\/a><br\/>- Please provide your IP address, you can find it on <a class=\"click\" href=\"https:\/\/whatismyipaddress.com\" target=\"_blank\">https:\/\/whatismyipaddress.com<\/a>.<br\/> - Please provide your ID(Optional) and company name in order to release the block.";
+		</script>
+		<script type="text/javascript" src="/js/e-service/general/trackNTrace/trackNTrace.js?version=1.82"></script>
+		<script type="text/javascript" src="/js/e-service/alert.js?version=1.00"></script>
+	
+
+		
+			<meta name="_csrf" content="fd6a55cf-bb6f-4b5c-83b9-7b2529c41e11">
+			<meta name="_csrf_header" content="X-CSRF-TOKEN">
+		
+		
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Noto+Sans+KR&amp;display=swap"><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css"><link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Noto+Sans+KR&amp;display=swap"><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css"></head>
+		<body>
+			
+			<!-- 상단 gnb 영역 -->
+			<div>
+		<div class="gnb">
+			<div style="display: none">
+				<div>US</div>
+				<div>nomal</div>
+			</div>
+			<div class="gnb-inner">
+				<div class="gnb-item logo">
+					<h1 class="icon" style="cursor: pointer" onclick="location.href = '/e-service/general/DashBoard.do'"></h1>
+				</div>
+				<div class="gnb-item search">
+					<button type="button" class="icon" onclick="esvcGlobalSearch()">검색</button>
+					<input type="text" placeholder="B/L, Booking, CNTR No., Keywords" id="esvcGlobalQuery" onkeyup="enterGlobalSearch(this)">
+				</div>
+			</div>
+			<div class="gnb-inner">
+				<div class="gnb-item func">
+					<ul class="func-list">
+						<!--HP-4999-->
+						<li style="cursor: pointer" title="Valued Opinion" onclick="location.href = '/e-service/general/valuedOpinion/valuedOpinion.do'">
+							<img src="/images/e-service/common/icon/gnb-valued-opinion.png" alt="Valued Opinion">
+						</li>
+						<li style="cursor: pointer" title="Document Center" onclick="location.href = '/e-service/cmsBoard/CmsBoard.do?sc1=C005'">
+							<img src="/images/e-service/common/icon/gnb-document-center.png" alt="Document Center">
+						</li>
+						<li style="cursor: pointer" title="Office &amp; Contact" onclick="location.href = '/e-service/information/officeContact.do'">
+							<img src="/images/e-service/common/icon/gnb-contact-office.png" alt="Office &amp; Contact">
+						</li>
+					</ul>
+				</div>
+
+				
+
+				
+					<div class="gnb-item profile">
+						<button type="button" class="btn-profile" onclick="location.href = '/e-service/auth/login.do'">Login</button>
+					</div>
+				
+
+				<div class="gnb-item site">
+					<a href="/company.do" target="_blank">Company Site</a>
+				</div>
+			</div>
+		</div>
+		<div class="mo-gnb">
+			<div class="gnb-inner">
+				<div class="gnb-item menu">
+					<button type="button" class="icon btn-menu" onclick="javascript: void 0;"></button>
+				</div>
+				<div class="gnb-item logo">
+					<h1 class="icon" style="cursor: pointer" onclick="location.href = '/e-service/general/DashBoard.do'"></h1>
+				</div>
+
+				
+				
+					<div class="gnb-item">
+						<button type="button" class="btn line small" onclick="location.href = '/e-service/auth/login.do'">Log in</button>
+					</div>
+				
+			</div>
+			<form id="esvcLogoutForm" action="/e-service/auth/logout.do" method="POST">
+				<input type="hidden" name="csrfHeader" value="X-CSRF-TOKEN">
+				<input type="hidden" name="_csrf" value="fd6a55cf-bb6f-4b5c-83b9-7b2529c41e11">
+			</form>
+		</div>
+	</div>
+			<!-- left lnb 영역 -->
+			<div class="lnb">
+        <nav>
+			<a href="#" class="nav-item"><div class="icon all">All</div><div class="nav-text">All</div></a><a href="javascript:navClick('subDep1')" class="nav-item on" id="lvl1-M001000000000"><div class="icon general">General</div><div class="nav-text">General</div></a><a href="javascript:navClick('subDep2')" class="nav-item" id="lvl1-M003000000000"><div class="icon export">Export</div><div class="nav-text">Export</div></a><a href="javascript:navClick('subDep3')" class="nav-item" id="lvl1-M004000000000"><div class="icon import">Import</div><div class="nav-text">Import</div></a><a href="javascript:navClick('subDep4')" class="nav-item" id="lvl1-M019000000000"><div class="icon hiquote">Hi Quote</div><div class="nav-text">Hi Quote</div></a><a href="javascript:navClick('subDep5')" class="nav-item" id="lvl1-M002000000000"><div class="icon rate">Rate&amp;Tariff</div><div class="nav-text">Rate&amp;Tariff</div></a><a href="javascript:navClick('subDep6')" class="nav-item" id="lvl1-M005000000000"><div class="icon payment">Invoice Payment</div><div class="nav-text">Invoice Payment</div></a><a href="javascript:navClick('subDep7')" class="nav-item" id="lvl1-M006000000000"><div class="icon vendor">Vendor Partners</div><div class="nav-text">Vendor Partners</div></a><a href="javascript:navClick('subDep8')" class="nav-item" id="lvl1-M015000000000"><div class="icon info">Information</div><div class="nav-text">Information</div></a>
+			
+        </nav>
+		<div class="active-nav-icon" style="top: 20px;"></div>
+        <div class="sub-area scrollbar-y">
+            <ul class="sub-list">
+            	<li class="sub-item"><a href="javascript:void(0);" class="sub-inner dep1 " id="subDep1" data-tagid="sub-inner-dep1" data-hiquote="false">General</a><ul class="dep2-list"><li class="dep2-item"><div class="deps-link"><a href="/e-service/general/myHMM/emailSubsription.do" class="dep2">Email Subscription</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/general/myReport/MyReport.do" class="dep2">My Report</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/general/MyDashBoard.do" class="dep2">Dashboard</a></div></li><li class="dep2-item"><div class="deps-link"><a href="javascript:void(0);" class="dep2">Schedule</a></div><ul class="dep3-list"><li class="dep3-item"><div class="deps3-link"><a href="/e-service/general/schedule/serviceNetwork/serviceNetworkCustomizedMain.do" class="dep3">Service Network</a></div></li><li class="dep3-item"><div class="deps3-link"><a href="/e-service/general/schedule/ScheduleMain.do" class="dep3">Schedule</a></div></li><li class="dep3-item"><div class="deps3-link"><a href="/e-service/general/schedule/VesselScheduleUpdateNotice.do" class="dep3">Vessel Schedule Update Notice</a></div></li><li class="dep3-item"><div class="deps3-link"><a href="/e-service/general/schedule/localSchedule.do" class="dep3">Local Schedule (JP)</a></div></li></ul></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/general/trackNTrace/TrackNTrace.do" class="dep2">Track &amp; Trace</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/general/responsibilityRetrieve/ResponsibilityRetrieve.do" class="dep2">담당자 및 마감 시간 조회</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/general/carbonCalc/index.do" class="dep2">Supply Chain Carbon Calculator</a></div></li></ul></li><li class="sub-item"><a href="javascript:void(0);" class="sub-inner dep1 " id="subDep2" data-tagid="sub-inner-dep1" data-hiquote="false">Export</a><ul class="dep2-list"><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/myExport/MyExport.do" class="dep2">My Export</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/bookingrequest/BookingStepByStep1.do" class="dep2">Booking Step by Step</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/myExport/MyExport.do?" class="dep2">Input S/I</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/dgApplication/dgApplication.do" class="dep2">DG Application</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/oog/oogApp.do" class="dep2">OOG Application</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/flexibagApplication/flexibagApplication.do" class="dep2">Flexibag Application</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/socContainerApplication/SocContainerApplication.do" class="dep2">SOC Container Application</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/vgmEntry/vgmEntry.do" class="dep2">VGM Entry</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/general/vgmWithoutLogin/vgmWithoutLogin.do" class="dep2">VGM without Login</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/preparebl/submission.do" class="dep2">Export AES/CAED Submission</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/houseBl/HouseBl.do" class="dep2">House B/L</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/releaseBl/blIssue.do" class="dep2">B/L Issue</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/releaseBl/eBlPrint.do" class="dep2">Internet O. B/L Print</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/releaseBl/blCertificate.do" class="dep2">B/L Certificate</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/templateManagement/templateManagement.do" class="dep2">B/L &amp; Booking Template</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/releaseBl/paperOrder.do" class="dep2">B/L Paper Order</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/streetTurnRequest/StreetTurnRequest.do" class="dep2">Street Turn Request</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/exportRailbilling/exportRailbilling.do" class="dep2">Export Rail Billing</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/statusQuickCheck/statusQuickCheck.do" class="dep2">Status Quick Check</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/export/demdet/demdet.do" class="dep2">DEM/DET Inquiry (Contract)</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/MRNInquiry/MRNInquiry.do" class="dep2">MRN Inquiry</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/demDetInvoice/export.do" class="dep2">수출 Combined DET Invoice 조회</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/eLoi/eLoi.do" class="dep2">e-LOI</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/export/cod/codRequest.do" class="dep2">COD Request</a></div></li></ul></li><li class="sub-item"><a href="javascript:void(0);" class="sub-inner dep1 " id="subDep3" data-tagid="sub-inner-dep1" data-hiquote="false">Import</a><ul class="dep2-list"><li class="dep2-item"><div class="deps-link"><a href="/e-service/import/myImport/MyImport.do" class="dep2">My Import</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/import/smryInquiry/ImpSmryInqSimple.do" class="dep2">Quick Inquiry without Login</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/import/quickInquiry/ImpQuckInq.do" class="dep2">수입 B/L 간편 정보 조회</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/paymentInvoice/invoice/surchargeList.do" class="dep2">수입 Surcharge Invoice 조회 (비로그인)</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/paymentInvoice/krNominee/krNominee.do" class="dep2">수입 위임장 (수입 위임 조회 및 등록)</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/import/transferTakeover/transfer.do" class="dep2">양도양수증 등록</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/import/demDetInvoice/import.do" class="dep2">수입 Combined DET Invoice 조회</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/import/import/demdet/demdet.do" class="dep2">DEM/DET Inquiry (Contract)</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/import/quickInquiry/DomImpSchgRt.do" class="dep2">국내 수입 Surcharge 요율</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/import/modifyTax/modifyTaxReq.do" class="dep2">수정세금계산서</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/import/doorDlvrRq/doorDlvrRqIntro.do" class="dep2">Door Delivery Request (US)</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/import/emptyContainerNotification/EmptyContainerNotification.do" class="dep2">Empty Container Notification</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/import/customsRefNoInq/CustomsRefNoInq.do" class="dep2">Customs Reference (ATB) No. Inquiry</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/import/reeferCertificate/reeferCertificate.do" class="dep2">온도보증장 신청</a></div></li></ul></li><li class="sub-item"><a href="javascript:void(0);" class="sub-inner dep1 hiquote-image" id="subDep4" data-tagid="sub-inner-dep1" data-hiquote="true">Hi Quote</a><ul class="dep2-list"><li class="dep2-item"><div class="deps-link"><a href="/e-service/hiquote/quotationNew.do" class="dep2">Quotation</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/hiquote/faq/FaqHeader.do" class="dep2">FAQs &amp; User Guide</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/hiquote/hiquoteDashboard/hiquoteDashboard.do" class="dep2">Hi Quote Dashboard</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/hiquote/TermNCondition.do" class="dep2">Terms &amp; Conditions</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/hiquote/fmcReqHiquote/fmcReqHiquote.do" class="dep2">FMC Requirements (US)</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/hiquote/voc/main.do" class="dep2">Voice of Customer</a></div></li></ul></li><li class="sub-item"><a href="javascript:void(0);" class="sub-inner dep1 " id="subDep5" data-tagid="sub-inner-dep1" data-hiquote="false">Rate&amp;Tariff</a><ul class="dep2-list"><li class="dep2-item"><div class="deps-link"><a href="/e-service/general/tariffRate/HmmTariff.do" class="dep2">HMM Tariff (United States)</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/general/tariffRate/europeInlandTariff.do" class="dep2">HMM Europe Inland Tariff</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/general/tariffRate/SurchargeInquiry.do" class="dep2">Surcharge Inquiry</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/general/tariffRate/surchargeCodeInquiry.do" class="dep2">Surcharge Code Inquiry</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/general/tariffRate/DemDetTariff.do" class="dep2">DEM/DET Inquiry (Basic)</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/general/penaltyNotice/PenaltyNotice.do" class="dep2">Penalty Notice</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/general/exchangeRate/ExchangeRate.do" class="dep2">Exchange rate</a></div></li></ul></li><li class="sub-item"><a href="javascript:void(0);" class="sub-inner dep1 " id="subDep6" data-tagid="sub-inner-dep1" data-hiquote="false">Invoice Payment</a><ul class="dep2-list"><li class="dep2-item"><div class="deps-link"><a href="/e-service/paymentInvoice/dashBoard/myHAP.do" class="dep2">Finance Dashboard</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/paymentInvoice/invoice/ProformaInvoiceList.do" class="dep2">Proforma Invoice</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/paymentInvoice/invoice/AllIssuedInvoiceList.do" class="dep2">Invoice</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/paymentInvoice/processing/PaymentProcessing.do" class="dep2">Payment Status</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/paymentInvoice/dispute/Dispute.do" class="dep2">My Dispute</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/paymentInvoice/demurrage/DemurragePayment.do" class="dep2">Demurrage Payment</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/paymentInvoice/demdet/DemdetDetail.do" class="dep2">수출 Combined DET(이체증) 간편 입력</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/paymentInvoice/invoice/refundRequest.do" class="dep2">환불 요청</a></div></li></ul></li><li class="sub-item"><a href="javascript:void(0);" class="sub-inner dep1 " id="subDep7" data-tagid="sub-inner-dep1" data-hiquote="false">Vendor Partners</a><ul class="dep2-list"><li class="dep2-item"><div class="deps-link"><a href="/e-service/vendorPartners/gateInNout.do" class="dep2">Gate In &amp; Out</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/vendorPartners/dropOffRequest/dropOffRequest.do" class="dep2">Drop off Request</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/vendorPartners/streetRequest.do" class="dep2">복화 요청</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/vendorPartners/usStgReq.do" class="dep2">Street Turn Request w/ Payment</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/vendorPartners/streetTurn.do" class="dep2">Street Turn</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/vendorPartners/LoadingInquiry.do" class="dep2">상/하차지 조회</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/vendorPartners/exportCntrInOut.do" class="dep2">수출 컨테이너 반출/반납 신청</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/vendorPartners/DummyReturn.do" class="dep2">Dummy 컨테이너 반납지</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/vendorPartners/payment/paymentInquiry.do" class="dep2">Payment Inquiry</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/vendorPartners/payment/paymentStatus.do" class="dep2">Payment Status</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/vendorPartners/trucker/truckerQuickCheck.do" class="dep2">Trucker Quick Check</a></div></li><li class="dep2-item"><div class="deps-link"><a target="_blank" href="https://dcli.com/equipment-lookup/" class="dep2">Chassis Info for Customer</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/vendorPartners/rfCntrMonitoringSvc.do" class="dep2">RF CNTR Temp. Monitoring SVC</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/vendorPartners/iotMonitoringService.do" class="dep2">IoT monitoring SVC</a></div></li></ul></li><li class="sub-item"><a href="javascript:void(0);" class="sub-inner dep1 " id="subDep8" data-tagid="sub-inner-dep1" data-hiquote="false">Information</a><ul class="dep2-list"><li class="dep2-item"><div class="deps-link"><a href="/e-service/cmsBoard/CmsBoard.do?sc1=C004" class="dep2">News &amp; Notice</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/cmsBoard/CmsBoard.do?sc1=C005" class="dep2">Document Center</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/information/officeContact.do" class="dep2">Office &amp; Contact</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/information/office/Office.do" class="dep2">カウンター営業時間</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/information/contact/Contact.do" class="dep2">联系方式</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/information/eNewsletter/ENewsletter.do" class="dep2">e-Newsletter</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/information/terminal/TerminalInfo.do" class="dep2">Terminal Information</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/information/terminalFacilityInfo/terminalFacilityInfo.do" class="dep2">Terminal Facility Info</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/information/facilityCy/FacilityCy.do" class="dep2">Facility 情報</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/information/vesselFleets/VesselFleets.do" class="dep2">Vessel Fleet</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/information/containerInformation.do" class="dep2">Container Information</a></div></li><li class="dep2-item"><div class="deps-link"><a href="javascript:void(0);" class="dep2">Dangerous Cargo</a></div><ul class="dep3-list"><li class="dep3-item"><div class="deps3-link"><a href="/e-service/information/dangerousCargo/Introduction.do" class="dep3">Introduction</a></div></li><li class="dep3-item"><div class="deps3-link"><a href="/e-service/information/dangerousCargo/Class.do" class="dep3">Class</a></div></li><li class="dep3-item"><div class="deps3-link"><a href="/e-service/information/dangerousCargo/SegregationTable.do" class="dep3">Segregation table</a></div></li><li class="dep3-item"><div class="deps3-link"><a href="/e-service/information/dangerousCargo/ProhibitedRestrictedCargolist.do" class="dep3">Prohibited &amp; Restricted Cargo List</a></div></li><li class="dep3-item"><div class="deps3-link"><a href="/e-service/information/dangerousCargo/DgBlTerms.do" class="dep3">DG 的提单条款</a></div></li><li class="dep3-item"><div class="deps3-link"><a href="/e-service/information/dangerousCargo/OtherDefinitions.do" class="dep3">Other Definitions</a></div></li><li class="dep3-item"><div class="deps3-link"><a href="/e-service/general/dgPreCheck/DgPreCheck.do" class="dep3">DG Pre Check</a></div></li></ul></li><li class="dep2-item"><div class="deps-link"><a href="javascript:void(0);" class="dep2">Over Sized Cargo</a></div><ul class="dep3-list"><li class="dep3-item"><div class="deps3-link"><a href="/e-service/information/overSizedCargo/SpecialCargoOutline.do" class="dep3">Special Cargo Outline</a></div></li><li class="dep3-item"><div class="deps3-link"><a href="/e-service/information/overSizedCargo/CargoInformation.do" class="dep3">Cargo Information</a></div></li><li class="dep3-item"><div class="deps3-link"><a href="/e-service/information/overSizedCargo/Equipment.do" class="dep3">Equipment</a></div></li><li class="dep3-item"><div class="deps3-link"><a href="/e-service/information/overSizedCargo/CargoPhotos.do" class="dep3">Cargo Photos</a></div></li></ul></li><li class="dep2-item"><div class="deps-link"><a href="javascript:void(0);" class="dep2">Refrigerated Cargo Service</a></div><ul class="dep3-list"><li class="dep3-item"><div class="deps3-link"><a href="/e-service/information/refrigeratedCargo/RfIntroduction.do" class="dep3">Introduction</a></div></li><li class="dep3-item"><div class="deps3-link"><a href="/e-service/information/refrigeratedCargo/RfBenefit.do" class="dep3">HMM RF Service Benefit</a></div></li><li class="dep3-item"><div class="deps3-link"><a href="/e-service/information/refrigeratedCargo/RfEquipment.do" class="dep3">RF Equipment</a></div></li><li class="dep3-item"><div class="deps3-link"><a href="/e-service/information/refrigeratedCargo/RfHandling.do" class="dep3">RF Cargo Handling</a></div></li></ul></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/information/verifiedGrossMass.do" class="dep2">Verified Gross Mass</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/information/tareWeightLookUp/TareWeightLookUp.do" class="dep2">Tare Weight Look Up</a></div></li><li class="dep2-item"><div class="deps-link"><a href="javascript:void(0);" class="dep2">Intermodal Service</a></div><ul class="dep3-list"><li class="dep3-item"><div class="deps3-link"><a href="/e-service/information/intermodalService/UsIntermodalService.do" class="dep3">US Intermodal Service</a></div></li><li class="dep3-item"><div class="deps3-link"><a href="/e-service/information/intermodalService/EuropeIntermodalService.do" class="dep3">Europe Intermodal Service</a></div></li></ul></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/information/weightLimitation/General.do" class="dep2">Weight Limitation</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/information/cargoClaimProcedure.do" class="dep2">Cargo Claim Procedure</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/information/securityRegulation/SecurityRegulation.do" class="dep2">Security &amp; Regulation</a></div></li><li class="dep2-item"><div class="deps-link"><a target="_blank" href="https://apiportal.hmm21.com/" class="dep2">Open API Portal</a></div></li><li class="dep2-item"><div class="deps-link"><a href="/e-service/cmsBoard/CmsBoard.do?sc1=C004012000000" class="dep2">FAQ</a></div></li></ul></li>
+            	
+            </ul>
+            <button type="button" class="icon btn-close">닫기</button>
+        </div>
+    </div>
+			
+				<div class="chatbot-info hidden">
+		<!-- <a href="#" aria-label="chatbot service" class="chatbot"
+		th:if="${#strings.equals(@environment.getProperty('app.name'), 'local') == false && session.us1id != null}"
+    	th:chatbot-url="${@environment.getProperty('chatbot.url')}"
+		th:us1id="${session.us1id}" th:us1fnm="${session.us1fnm}" th:us1lnm="${session.us1lnm}"
+		th:us1tra="${session.us1tra}" th:us1ind="${session.us1ind}"
+		th:us1eml="${session.us1eml}" th:us1nat="${session.us1nat}" th:ccco="${session.ccco}" th:type="${session.chatbotType}"
+		th:us1byn="${session.us1byn}" th:country="${session.country}" th:onclick="getChatBot(this)"
+    ></a> -->
+		<!-- gen ai config info -->
+		<div id="chatbot-config" data-url="https://pcbuip.hmm21.com"></div>
+		<div id="chatbot-config-cn" data-url="https://pcbuip.hmm21.cn"></div>
+	</div>
+			
+
+			<!-- left lnb 영역 -->
+			<div class="mo-lnb scrollbar-y">
+        <ul class="lnb-list">
+        	<li class="lnb-item"></li>
+        	
+        </ul>
+        <div class="btn-wrap vertical gap-10 mt-30">
+            <button type="button" class="btn func noicon w-full large" onclick="desktopMode()">Full e-service</button>
+            <button type="button" class="btn func noicon w-full large" onclick="document.location.href='/company.do'">Company Site</button>
+        </div>
+        <button type="button" class="icon close"></button>
+    </div>
+
+			<!-- 컨텐츠 영역 -->
+			<div class="contents">
+		<div class="wrapper track-trace">
+			<div class="breadcrumb">
+				<ul class="crumb-list-wrap">
+					
+  
+    
+    <li class="list-con">
+      
+      
+        <a href="/e-service/">Home</a>
+      
+    </li>
+  
+    
+    <li class="list-con">
+      
+        <span>General</span>
+      
+      
+    </li>
+  
+    <li class="list-con active">
+      
+      
+        <a href="/e-service/general/trackNTrace/TrackNTrace.do">Track &amp; Trace</a>
+      
+    </li>
+    
+  
+
+				</ul>
+			</div>
+			
+	<div class="notification-wrap nobtn">
+		<div class="notification-box">
+			<ul>
+				
+			</ul>
+		</div>
+	</div>
+
+			<div class="content-inner">
+				<div class="page-title-wrap" id="srchAreaClear">
+					<div class="title-wrap">
+						<div class="page-title">Track &amp; Trace</div>
+					</div>
+					
+	
+
+				</div>
+				<div class="box-wrap" id="srchArea" style="display: none;">
+					<div class="box-area num-box">
+						<div class="field-wrap">
+							<div class="input-item horiz add-item" id="srchBlNoArea">
+								<div class="input-area">
+									<div class="label-area">
+										<div class="label">B/L No.</div>
+									</div>
+									<div class="input-inner">
+										<div class="input">
+											<input type="text" class="upper" name="srchBlNo1" data-format-input="BLNo" value="" maxlength="12">
+											<span class="icon red emphasis">Invalid Value</span>
+										</div>
+										<div class="input">
+											<input type="text" class="upper" name="srchBlNo2" data-format-input="BLNo" maxlength="12">
+											<span class="icon red emphasis">Invalid Value</span>
+										</div>
+										<div class="input">
+											<input type="text" class="upper" name="srchBlNo3" data-format-input="BLNo" maxlength="12">
+											<span class="icon red emphasis">Invalid Value</span>
+										</div>
+										<div class="btn-wrap">
+											<button class="btn btn-add-item add" onclick="addSrchBar('bl')"></button>
+										</div>
+									</div>
+								</div>
+							</div>
+							<div class="input-item horiz add-item" id="srchCntrNoArea">
+								<div class="input-area">
+									<div class="label-area">
+										<div class="label">Container No.</div>
+									</div>
+									<div class="input-inner">
+										<div class="input">
+											<input type="text" class="upper" name="srchCntrNo1" data-format-input="CNo" value="" maxlength="11">
+											<span class="icon red emphasis">Invalid Value</span>
+										</div>
+										<div class="input">
+											<input type="text" class="upper" name="srchCntrNo2" data-format-input="CNo" maxlength="11">
+											<span class="icon red emphasis">Invalid Value</span>
+										</div>
+										<div class="input">
+											<input type="text" class="upper" name="srchCntrNo3" data-format-input="CNo" maxlength="11">
+											<span class="icon red emphasis">Invalid Value</span>
+										</div>
+										<div class="btn-wrap">
+											<button class="btn btn-add-item add" onclick="addSrchBar('cntr')"></button>
+										</div>
+									</div>
+								</div>
+							</div>
+							<div class="input-item horiz add-item" id="srchBkgNoArea">
+								<div class="input-area">
+									<div class="label-area">
+										<div class="label">Booking No.</div>
+									</div>
+									<div class="input-inner">
+										<div class="input">
+											<input type="text" class="upper" name="srchBkgNo1" data-format-input="BKNo" value="" maxlength="12">
+											<span class="icon red emphasis">Invalid Value</span>
+										</div>
+										<div class="input">
+											<input type="text" class="upper" name="srchBkgNo2" data-format-input="BKNo" maxlength="12">
+											<span class="icon red emphasis">Invalid Value</span>
+										</div>
+										<div class="input">
+											<input type="text" class="upper" name="srchBkgNo3" data-format-input="BKNo" maxlength="12">
+											<span class="icon red emphasis">Invalid Value</span>
+										</div>
+										<div class="btn-wrap unvisible">
+											<button class="btn btn-add-item add" onclick="addSrchBar('bkg')"></button>
+										</div>
+									</div>
+								</div>
+							</div>
+							<div class="input-item horiz add-item" id="srchPoNoArea">
+								<div class="input-area">
+									<div class="label-area">
+										<div class="label">P/O No.</div>
+									</div>
+									<div class="input-inner">
+										<div class="input">
+											<input type="text" class="upper" name="srchPoNo1" value="">
+											<span class="icon red emphasis">Invalid Value</span>
+										</div>
+										<div class="input">
+											<input type="text" class="upper" name="srchPoNo2">
+											<span class="icon red emphasis">Invalid Value</span>
+										</div>
+										<div class="input">
+											<input type="text" class="upper" name="srchPoNo3">
+											<span class="icon red emphasis">Invalid Value</span>
+										</div>
+										<div class="btn-wrap unvisible">
+											<button class="btn btn-add-item add" onclick="addSrchBar('po')"></button>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+						<div class="bt-btn-wrap">
+							<button type="button" class="btn line medium" onclick="search()">Retrieve</button>
+							<button type="button" class="btn line medium" onclick="window.location.reload()">Clear</button>
+						</div>
+					</div>
+				</div>
+				<div class="tab-wrap type-solid" id="contentArea" style="margin-bottom: 0px; height: 135.333px;">
+					<div class="tab-head">
+						<div class="tab-list-wrap">
+							<ul class="tab-list" name="mainTabArea">
+								<li class="tab-item on" name="mainTab" data-tabtype="bl" style="">
+									<a href="javascript:void(0)">
+										<div class="tab">B/L No.</div>
+									</a>
+									<div class="tab-area">
+										<div class="sub-tab-head blTabWrap">
+											<div class="tab-btn prev">
+												<button type="button" class="icon tab-prev" aria-label="이전 버튼" onclick="moveLeftBtn(this)">이전</button>
+											</div>
+											<div class="tab-list-wrap">
+												<ul class="tab-list" id="blTab"><a href="javascript:void(0)"></a><li class="tab-item on" name="subTab" style="padding-right: 50px;"><a href="javascript:void(0)"><div class="tab" onclick="tabSelect(this, &quot;bl&quot;)">TSNM33153600</div></a></li></ul>
+											</div>
+											<div class="tab-btn next">
+												<button type="button" class="icon tab-next" aria-label="다음 버튼" onclick="moveRigthBtn(this)">다음</button>
+											</div>
+										</div>
+									</div>
+								</li>
+								<li class="tab-item" name="mainTab" data-tabtype="cntr" style="display: none">
+									<a href="javascript:void(0)">
+										<div class="tab">Container No.</div>
+									</a>
+									<div class="tab-area">
+										<div class="sub-tab-head blTabWrap">
+											<div class="tab-btn prev">
+												<button type="button" class="icon tab-prev" aria-label="이전 버튼" onclick="moveLeftBtn(this)">이전</button>
+											</div>
+											<div class="tab-list-wrap">
+												<ul class="tab-list" id="cntrTab"></ul>
+											</div>
+											<div class="tab-btn next">
+												<button type="button" class="icon tab-next" aria-label="다음 버튼" onclick="moveRigthBtn(this)">다음</button>
+											</div>
+										</div>
+									</div>
+								</li>
+								<li class="tab-item" name="mainTab" data-tabtype="bkg" style="display: none">
+									<a href="javascript:void(0)">
+										<div class="tab">Booking No.</div>
+									</a>
+									<div class="tab-area">
+										<div class="sub-tab-head blTabWrap">
+											<div class="tab-btn prev">
+												<button type="button" class="icon tab-prev" aria-label="이전 버튼" onclick="moveLeftBtn(this)">이전</button>
+											</div>
+											<div class="tab-list-wrap">
+												<ul class="tab-list" id="bkgTab"></ul>
+											</div>
+											<div class="tab-btn next">
+												<button type="button" class="icon tab-next" aria-label="다음 버튼" onclick="moveRigthBtn(this)">다음</button>
+											</div>
+										</div>
+									</div>
+								</li>
+								<li class="tab-item" name="mainTab" data-tabtype="po" style="display: none">
+									<a href="javascript:void(0)">
+										<div class="tab">P/O No.</div>
+									</a>
+									<div class="tab-area">
+										<div class="sub-tab-head blTabWrap">
+											<div class="tab-btn prev">
+												<button type="button" class="icon tab-prev" aria-label="이전 버튼" onclick="moveLeftBtn(this)">이전</button>
+											</div>
+											<div class="tab-list-wrap">
+												<ul class="tab-list" id="poTab"></ul>
+											</div>
+											<div class="tab-btn next">
+												<button type="button" class="icon tab-next" aria-label="다음 버튼" onclick="moveRigthBtn(this)">다음</button>
+											</div>
+										</div>
+									</div>
+								</li>
+							</ul>
+						</div>
+						<div class="btn-wrap">
+							<!--<button type="button" class="btn func excel">Excel</button>-->
+							<button type="button" class="btn func print" onclick="comPrintWrapper(this, 'ESVC')">Print</button>
+						</div>
+					</div>
+				</div>
+				<div class="tab-outer" id="trackingInfomationDateResultTable" style="margin-top: 0px">
+					<!-- hidden value -->
+					
+						<input type="hidden" id="searchType" value="">
+						<input type="hidden" id="searchNumber" value="">
+						<input type="hidden" id="ntnCd" value="">
+
+						<input type="hidden" id="thisBl" value="TSNM33153600">
+						<input type="hidden" id="thisCntr" value="TIIU6376345">
+						<input type="hidden" id="thisBkg" value="TSNM33153600">
+						<input type="hidden" id="thisBlType" value="WAYBILL">
+						<input type="hidden" id="thisOblSrndFlg" value="N">
+						<input type="hidden" id="thisBlIssCfmFlg" value="Y">
+						<input type="hidden" id="thisBlTpCd" value="W">
+					
+					
+						<div class="tab-inner progressbar">
+							<div class="tab-title-wrap">
+								<div class="tab-title">Shipment Progress</div>
+								<input type="hidden" id="loginFg" value="">
+								<div class="btn-wrap" id="trckRslBtn">
+									<button type="button" class="btn line medium clsAllowAny" onclick="openTrackMap(&quot;TSNM33153600&quot;, &quot;TIIU6376345&quot;)">See Map</button>
+									<button type="button" class="btn line medium disabled">Rollover Alert</button>
+									<button type="button" class="btn line medium disabled">B/L Copy</button>
+									<button type="button" class="btn line medium disabled">Arrival Notice</button>
+									<button type="button" class="btn line medium disabled">DEM/DET</button>
+								</div>
+							</div>
+							<!--HP-4260-->
+							<div class="tab-title-wrap" id="cntrFleetStatusArea" style="display: none; position: absolute; padding-top: 10px">
+								
+									<button class="btn status greenline" style="cursor: default">HMM's Fleet</button>
+								
+							</div>
+							<div class="tab-cont-wrap">
+								<div class="route-wrap">
+									<div class="location">
+										<div>XINGANG, TIANJIN, CHINA</div>
+										<!--HP-4920-->
+										
+											<div class="text-nowrap" style="font-size: 15px; font-weight: normal">Departure at Origin</div>
+											<div class="text-nowrap red" style="font-size: 15px; font-weight: normal">2026-10-04 10:55</div>
+										
+									</div>
+									<div class="route-area" data-currentsegmentidx="2">
+										
+											<div class="progress-bar" style="width: 50.0%; left: 0.0%"></div>
+										
+											<div class="progress-bar" style="width: 50.0%; left: 50.0%"></div>
+										
+										<ul class="route-list">
+											<li class="route-item curr" style="position:absolute; z-index:2000; right: 0;">
+												<!--도착 배 표시-->
+												<div class="curr-transport-icon ship" style="animation: none"></div>
+												<!--이동 증인 배 표시-->
+												
+												<div class="point"></div>
+												<div class="text"></div>
+											</li>
+											<li class="route-item prev">
+												<div class="point"></div>
+											</li>
+											
+											
+												<li class="route-item prev">
+													<div class="point"></div>
+													<div class="text">BUSAN, KOREA</div>
+												</li>
+												
+												
+												
+											
+											
+											<li class="route-item prev">
+												<div class="point"></div>
+											</li>
+										</ul>
+									</div>
+									<div class="location">
+										<div>LOS ANGELES, CA</div>
+										<!--HP-4920-->
+										
+											<div class="text-nowrap" style="font-size: 15px; font-weight: normal">Arrival at Destination</div>
+											<div class="text-nowrap red" style="font-size: 15px; font-weight: normal">2026-11-25 09:43</div>
+										
+									</div>
+								</div>
+							</div>
+						</div>
+						<div class="tab-inner">
+							<div class="tab-title-wrap">
+								<div class="tab-title">Shipment History</div>
+							</div>
+							<div class="table-scroll">
+								<div class="table-wrap" id="shipmentProgress">
+									<table>
+										<colgroup>
+											<col style="width: 15%">
+											<col style="width: 10%">
+											<col style="width: 20%">
+											<col>
+											<col style="width: 10%">
+										</colgroup>
+										<thead>
+											<tr>
+												<th>
+													<div class="text">Date</div>
+												</th>
+												<th>
+													<div class="text">Time</div>
+												</th>
+												<th>
+													<div class="text">Location</div>
+												</th>
+												<th>
+													<div class="text">Status Description</div>
+												</th>
+												<th>
+													<div class="text">Mode</div>
+												</th>
+											</tr>
+										</thead>
+										<tbody>
+											<tr class="clsExcelExclude">
+												<td colspan="5">
+													<div class="text">
+														<div class="click"><a class="clsShowedMoves" onclick="toggleShipmentHistory(this)">Display Previous Moves</a></div>
+													</div>
+												</td>
+											</tr>
+											<tr class="hidden clsExcelExclude">
+												<td colspan="5">
+													<div style="position: relative; padding: 5px 20px">
+														<div style="position: absolute; left: 100px">
+															<label for="bntSortMoves" style="cursor: pointer; display: flex; align-items: center; gap: 8px">
+																<span class="bold">Show Latest Event</span>
+																<div class="switch-toggle">
+																	<input type="checkbox" id="bntSortMoves" checked="" onchange="sortMoves()">
+																	<span class="toggle-button"><span class="toggle-circle"></span></span>
+																</div>
+															</label>
+														</div>
+														<div class="text">
+															<div class="click"><a class="clsHidedMoves" onclick="toggleShipmentHistory(this)">Hide Previous Moves</a></div>
+														</div>
+													</div>
+												</td>
+											</tr>
+											<tr class="clsMoves">
+												<td>
+													<div class="text">2026-11-25</div>
+												</td>
+												<td>
+													<div class="text">09:43</div>
+												</td>
+												<td>
+													<div class="text">LOS ANGELES, CA</div>
+												</td>
+												<td>
+													<div class="text">Vessel Discharged at POD</div>
+												</td>
+												<td>
+													<div class="text">HMM MIR 0023E</div>
+												</td>
+											</tr>
+											<tr class="clsMoves hidden clsPreviousMoves">
+												<td>
+													<div class="text">2026-11-24</div>
+												</td>
+												<td>
+													<div class="text">14:12</div>
+												</td>
+												<td>
+													<div class="text">LOS ANGELES, CA</div>
+												</td>
+												<td>
+													<div class="text">Vessel Berthing at POD</div>
+												</td>
+												<td>
+													<div class="text">HMM MIR 0023E</div>
+												</td>
+											</tr>
+											<tr class="clsMoves hidden clsPreviousMoves">
+												<td>
+													<div class="text">2026-11-24</div>
+												</td>
+												<td>
+													<div class="text">12:45</div>
+												</td>
+												<td>
+													<div class="text">LOS ANGELES, CA</div>
+												</td>
+												<td>
+													<div class="text">Vessel Arrival at POD</div>
+												</td>
+												<td>
+													<div class="text">HMM MIR 0023E</div>
+												</td>
+											</tr>
+											<tr class="clsMoves hidden clsPreviousMoves">
+												<td>
+													<div class="text">2026-11-07</div>
+												</td>
+												<td>
+													<div class="text">18:44</div>
+												</td>
+												<td>
+													<div class="text">BUSAN, KOREA</div>
+												</td>
+												<td>
+													<div class="text">Vessel Departure from T/S Port</div>
+												</td>
+												<td>
+													<div class="text">HMM MIR 0023E</div>
+												</td>
+											</tr>
+											<tr class="clsMoves hidden clsPreviousMoves">
+												<td>
+													<div class="text">2026-11-07</div>
+												</td>
+												<td>
+													<div class="text">10:02</div>
+												</td>
+												<td>
+													<div class="text">BUSAN, KOREA</div>
+												</td>
+												<td>
+													<div class="text">Vessel Loading at T/S Port</div>
+												</td>
+												<td>
+													<div class="text">HMM MIR 0023E</div>
+												</td>
+											</tr>
+											<tr class="clsMoves hidden clsPreviousMoves">
+												<td>
+													<div class="text">2026-11-04</div>
+												</td>
+												<td>
+													<div class="text">19:19</div>
+												</td>
+												<td>
+													<div class="text">BUSAN, KOREA</div>
+												</td>
+												<td>
+													<div class="text">Truck Gate In to T/S Terminal</div>
+												</td>
+												<td>
+													<div class="text">Truck</div>
+												</td>
+											</tr>
+											<tr class="clsMoves hidden clsPreviousMoves">
+												<td>
+													<div class="text">2026-11-04</div>
+												</td>
+												<td>
+													<div class="text">19:13</div>
+												</td>
+												<td>
+													<div class="text">BUSAN, KOREA</div>
+												</td>
+												<td>
+													<div class="text">Truck Gate Out from T/S Terminal</div>
+												</td>
+												<td>
+													<div class="text">Truck</div>
+												</td>
+											</tr>
+											<tr class="clsMoves hidden clsPreviousMoves">
+												<td>
+													<div class="text">2026-10-31</div>
+												</td>
+												<td>
+													<div class="text">05:20</div>
+												</td>
+												<td>
+													<div class="text">BUSAN, KOREA</div>
+												</td>
+												<td>
+													<div class="text">Vessel Discharged at T/S Port</div>
+												</td>
+												<td>
+													<div class="text">HMM RUBY 0015E</div>
+												</td>
+											</tr>
+											<tr class="clsMoves hidden clsPreviousMoves">
+												<td>
+													<div class="text">2026-10-31</div>
+												</td>
+												<td>
+													<div class="text">01:42</div>
+												</td>
+												<td>
+													<div class="text">BUSAN, KOREA</div>
+												</td>
+												<td>
+													<div class="text">Vessel Berthing at T/S Port</div>
+												</td>
+												<td>
+													<div class="text">HMM RUBY 0015E</div>
+												</td>
+											</tr>
+											<tr class="clsMoves hidden clsPreviousMoves">
+												<td>
+													<div class="text">2026-10-27</div>
+												</td>
+												<td>
+													<div class="text">02:28</div>
+												</td>
+												<td>
+													<div class="text">BUSAN, KOREA</div>
+												</td>
+												<td>
+													<div class="text">Vessel Arrival at T/S Port</div>
+												</td>
+												<td>
+													<div class="text">HMM RUBY 0015E</div>
+												</td>
+											</tr>
+											<tr class="clsMoves hidden clsPreviousMoves">
+												<td>
+													<div class="text">2026-10-11</div>
+												</td>
+												<td>
+													<div class="text">04:00</div>
+												</td>
+												<td>
+													<div class="text">XINGANG, TIANJIN, CHINA</div>
+												</td>
+												<td>
+													<div class="text">Vessel Departure from POL</div>
+												</td>
+												<td>
+													<div class="text">HMM RUBY 0015E</div>
+												</td>
+											</tr>
+											<tr class="clsMoves hidden clsPreviousMoves">
+												<td>
+													<div class="text">2026-10-11</div>
+												</td>
+												<td>
+													<div class="text">04:00</div>
+												</td>
+												<td>
+													<div class="text">XINGANG, TIANJIN, CHINA</div>
+												</td>
+												<td>
+													<div class="text">Vessel Loading at POL</div>
+												</td>
+												<td>
+													<div class="text">HMM RUBY 0015E</div>
+												</td>
+											</tr>
+											<tr class="clsMoves hidden clsPreviousMoves">
+												<td>
+													<div class="text">2026-10-08</div>
+												</td>
+												<td>
+													<div class="text">08:56</div>
+												</td>
+												<td>
+													<div class="text">XINGANG, TIANJIN, CHINA</div>
+												</td>
+												<td>
+													<div class="text">Export Truck Gate In to Terminal</div>
+												</td>
+												<td>
+													<div class="text">Truck</div>
+												</td>
+											</tr>
+											<tr class="clsMoves hidden clsPreviousMoves">
+												<td>
+													<div class="text">2026-10-04</div>
+												</td>
+												<td>
+													<div class="text">10:55</div>
+												</td>
+												<td>
+													<div class="text">XINGANG, TIANJIN, CHINA</div>
+												</td>
+												<td>
+													<div class="text">Export Empty Container Released</div>
+												</td>
+												<td>
+													<div class="text">Truck</div>
+												</td>
+											</tr>
+										</tbody>
+										
+									</table>
+								</div>
+							</div>
+							<div style="display: flex; justify-content: space-between; padding: 0 20px">
+								<div class="text-list" id="trckRslDate"><p class="text">Tracking results are provided by HMM Co.,Ltd : 2026-11-28 Saturday 23:07</p></div>
+								<div class="tab-title-wrap">
+									<div class="tab-title"></div>
+									<div class="btn-wrap">
+										<button type="button" class="btn func excel" onclick="excelDownload('#shipmentProgress', '.clsExcelExclude', 'Shipment History')">Excel</button>
+										
+										<button type="button" class="btn line medium disabled" onclick="notUSRail('e')">Rail ETD/ETA</button>
+
+										
+										<button type="button" class="btn line medium disabled" onclick="notUSRail('m')">View Rail Move</button>
+										<button type="button" style="width: 150px" class="btn line medium disabled">Transloading Move</button>
+										
+									</div>
+								</div>
+							</div>
+						</div>
+						<div class="tab-inner">
+							<div class="tab-title-wrap" style="justify-content: flex-start; gap: 20px">
+								<div class="tab-title">Shipment Schedule</div>
+								
+							</div>
+							<div class="table-scroll" id="cntrChangeArea">
+								<div class="table-wrap">
+									<table>
+										
+											<colgroup>
+												<col width="16%;">
+												<col width="16%;">
+												<col width="16%;">
+												<col width="16%;">
+												
+												
+												
+												<col width="16%;">
+												<col width="16%;">
+											</colgroup>
+											<thead>
+												<tr>
+													<th>
+														<div class="text"></div>
+													</th>
+													<th>
+														<div class="text">Origin</div>
+													</th>
+													<th>
+														<div class="text">Loading Port</div>
+													</th>
+													<th>
+														<div class="text">T/S Port</div>
+													</th>
+													
+													
+													
+													<th>
+														<div class="text">Discharging Port</div>
+													</th>
+													<th>
+														<div class="text">Destination</div>
+													</th>
+												</tr>
+											</thead>
+											<tbody><tr>
+												<th>
+													<div class="text">Location</div>
+												</th>
+												<td>
+													<div class="text">XINGANG, TIANJIN, CHINA</div>
+												</td>
+												<td>
+													<div class="text">XINGANG, TIANJIN, CHINA</div>
+												</td>
+												<td>
+													<div class="text">BUSAN, KOREA</div>
+												</td>
+												
+												
+												
+												<td>
+													<div class="text">LOS ANGELES, CA</div>
+												</td>
+												<td>
+													<div class="text">LOS ANGELES, CA</div>
+												</td>
+											</tr>
+											<tr>
+												<th>
+													<div class="text">Terminal</div>
+												</th>
+												<td>
+													<div class="text" style="white-space: normal">TIANJIN HARBOUR NO.2 CONTAINER TERMINAL CO.</div>
+												</td>
+												<td>
+													<div class="text" style="white-space: normal">TIANJIN HARBOUR NO.2 CONTAINER TERMINAL CO.</div>
+												</td>
+												<td>
+													<div class="text" style="white-space: normal">HMM PSA NEW-PORT TERMINAL</div>
+												</td>
+												
+												
+												
+												<td>
+													<div class="text" style="white-space: normal">APM TERMINALS</div>
+												</td>
+												<td>
+													<div class="text" style="white-space: normal">APM TERMINALS</div>
+												</td>
+											</tr>
+										
+										<tr>
+											<th>
+												<div class="text">Vessel</div>
+											</th>
+											<td>
+												<div class="text"></div>
+											</td>
+											
+												
+													<td><div class="text">[EC3] HMM RUBY 0015E</div></td>
+													
+													
+													
+													<!--TS 5번째(vslSeq=6)는 shipment에서 표시하지 않고 있다(SHAZ5S148900). DLCE92656800-->
+													
+												
+											
+												
+													
+													<td><div class="text">[PS6] HMM MIR 0023E</div></td>
+													
+													
+													<!--TS 5번째(vslSeq=6)는 shipment에서 표시하지 않고 있다(SHAZ5S148900). DLCE92656800-->
+													
+												
+											
+											
+												<td><div class="text"></div></td>
+											
+										</tr>
+										
+											<tr>
+												<th>
+													<div class="text">Arrival(ETB)</div>
+												</th>
+												<td>
+													<div class="text"></div>
+												</td>
+												<td>
+													<div class="text red">2026-10-08 08:56</div>
+												</td>
+												<td>
+													<div class="text red">2026-10-31 01:42</div>
+												</td>
+												
+												
+												
+												<td>
+													<div class="text red">2026-11-24 14:12</div>
+												</td>
+												<td>
+													<div class="text red">2026-11-25 09:43</div>
+												</td>
+											</tr>
+											<tr>
+												<th>
+													<div class="text">Departure</div>
+												</th>
+												<td>
+													<div class="text red">2026-10-04 10:55</div>
+												</td>
+												<td>
+													<div class="text red">2026-10-11 04:00</div>
+												</td>
+												<td>
+													<div class="text red">2026-11-07 18:44</div>
+												</td>
+												
+												
+												
+												<td>
+													<div class="text blue"></div>
+												</td>
+												<td>
+													<div class="text"></div>
+												</td>
+											</tr>
+										
+									</tbody></table>
+								</div>
+							</div>
+							<div class="text-list" style="display: flex; justify-content: space-between">
+								<div>
+									<p class="text">The arrival date &amp; time at discharging port is set as ETB (Estimated time of Berthing)</p>
+									<p class="text blue"><span class="blue">Blue : Estimated Date &amp; Time</span></p>
+									<p class="text red"><span class="red">Red : Actual Date &amp; Time</span></p>
+									<p class="text">All dates and times are local dates and times.</p>
+									<p class="text">Estimated data is given without guarantee and subject to change without prior notice.</p>
+									<p class="text">If your shipment is blank now, please contact with HMM for more details.</p>
+									<!--HP-5202-->
+									<p class="text">Cargo Tracking may contain updated delivery information that differs from the Bill of Lading, including changes to the final delivery destination and estimated arrival time.</p>
+								</div>
+								<!--HP-4920-->
+								<div style="display: none"><button type="button" class="btn line medium" style="width: 100%" onclick="openContanerInfo()">Container Information</button></div>
+							</div>
+						</div>
+						<div id="containerInfo" class="tab-inner">
+							<div class="tab-title-wrap">
+								<div class="tab-title">Container Information</div>
+							</div>
+							<!--HP-4920-->
+							<div class="tab-cont-wrap" style="display: flex; justify-content: space-between; padding-right: 20px">
+								<!--HP-4121-->
+								<div class="table-scroll" style="width: calc(100vh - 300px)">
+									<script type="text/javascript" src="https://www.hmm21.com/GTFj_CREf3mjsQHfcIcbTdnSNUxZfg6t2eXinZGenTtG05LlIGlFhlGibWu3aGu5U2rw4GvSlEiX4-3vQ9F_XS3UCRZg9WJTEjcGZmEE9eQQoy3xE8bIfr711n1GiS_xkGCUdK-s-4b8QFF0_PnH_RGqc-TShBexXScng9ZCKCgAp_jP7aeQJFXnO2d-W-zHAGP6RTG5DClghmvqUzO83THsCyvgbbU0pU34W93gMfxVGVBhYMKyVBFUXBSQpK5y81bpUvIxbHW81ObMVYcccyDBzu34nl0xZW_hmsQ3rVioPlqV3mOEe9aoAYvQH87379oUNhDNTFQe37FSDFod-9utIabrq3Z6etEmD1yqkIDbSHIivrau_7TVH4gEHEjGzz06p5C4Wl1atv3n5LGKh2W1OgzuLMPlnEN8bXTGJgAB5RC5bAwCgAGmJGCnxblBFhuzpwoNgXy1e_gUYAu9Uxv2GEH5uM5CU5sqt3z65VZCM5Cf4Q8Hn_S_CE-1yDYW0w5-SmY"></script><style>
+										/* HP-4920: thead 없는 1행 테이블: table.css 좌하단 규칙이 좌상단을 덮어씀 */
+										#cntrInfoTitleTable tbody > tr:only-child th:nth-child(1),
+										#cntrInfoTitleTable tbody > tr:only-child th:nth-child(1)::before {
+											border-radius: 10px 0 0 10px;
+										}
+									</style>
+									<div class="table-wrap">
+										<table id="cntrInfoTitleTable">
+											<colgroup>
+												<col style="width: 200px">
+												<col>
+											</colgroup>
+											<tbody>
+												<tr>
+													<th>
+														<div class="text">CNTR Type / Size / Qty</div>
+													</th>
+													<td>
+														<div class="text">DC4H:1</div>
+													</td>
+												</tr>
+											</tbody>
+										</table>
+									</div>
+								</div>
+								<div class="btn-wrap">
+									<button type="button" class="btn func excel" onclick="excelDownload('#containerStatus', '' , &quot;TSNM33153600&quot;)">Excel</button>
+								</div>
+							</div>
+							<div class="table-scroll">
+								<div class="table-wrap" id="containerStatus">
+									<table>
+										<colgroup>
+											<col>
+											<col>
+											<col>
+											<col>
+											<col>
+											<col>
+											<col>
+											<col>
+											<col>
+											<col>
+											<col>
+											<!--HP-168-->
+											<!--<col th:if="${hasLastFreeTime}">-->
+											<col>
+											<col>
+											<col>
+										</colgroup>
+										<thead>
+											<tr>
+												<th>
+													<div class="text">No.</div>
+												</th>
+												<th>
+													<div class="text">Container No.</div>
+												</th>
+												<th>
+													<div class="text">Trailer No.</div>
+												</th>
+												<th>
+													<div class="text">Cargo Type</div>
+												</th>
+												<th>
+													<div class="text">Type / Size</div>
+												</th>
+												<th>
+													<div class="text">Weight</div>
+												</th>
+												<th>
+													<div class="text">B/L No.</div>
+												</th>
+												
+												<th>
+													<div class="text">Cell No.</div>
+												</th>
+												<th>
+													<div class="text">Service Term</div>
+												</th>
+												<th>
+													<div class="text">B/L Status</div>
+												</th>
+												<th>
+													<div class="text">Seal No.</div>
+												</th>
+												<!--HP-168-->
+												<!--<th th:if="${hasLastFreeTime}">
+														<div class="text" >Last Free Day<br>(Basic)</div>
+													</th>-->
+												<th>
+													<div class="text">Movement</div>
+												</th>
+												<th>
+													<div class="text">Last Movement Date</div>
+												</th>
+												<!--HP-4260-->
+												<th>
+													<div class="text">CNTR Status</div>
+												</th>
+											</tr>
+										</thead>
+										<tbody>
+											<tr>
+												<td>
+													<div class="text">1</div>
+												</td>
+												<td>
+													<div class="text">
+														<div class="" id="cntrId1" onclick="cntrSelect('TSNM33153600','bl','TIIU6376345', '1')" style="font-weight: bolder; cursor: default;">TIIU6376345</div>
+													</div>
+												</td>
+												<td>
+													<div class="text"></div>
+												</td>
+												<td>
+													<div class="text">DC</div>
+												</td>
+												<td>
+													<div class="text">DC/4H</div>
+												</td>
+												<td>
+													<div class="text">19486</div>
+												</td>
+												<td>
+													<div class="text">TSNM33153600</div>
+												</td>
+												
+												<td>
+													<div class="text"></div>
+												</td>
+												<td>
+													<div class="text">CY-CY</div>
+												</td>
+												<td>
+													<div class="text">
+														<!-- HP-336 -->
+														
+														
+															<!--HP-3571-->
+															
+															
+																<div class="text">Waybill</div>
+															
+															
+														
+														<div class="tooltip-wrap">
+															<button type="button" class="icon btn-tooltip">tooltip</button>
+															<div class="tooltip tooltip-area">
+																<button type="button" class="icon btn-close">close</button>
+																<!--<div class="tooltip-title">Notificaton</div>-->
+																
+																<div class="tooltip-text">Pick up is available without O B/L submission</div>
+																
+																
+															</div>
+															<span class="tooltip-tail" style="top: 20px">
+														</span></div>
+													</div>
+												</td>
+												<td>
+													<div class="text">25H1478738</div>
+												</td>
+												<!--HP-168-->
+												<!--<td th:if="${hasLastFreeTime}">
+														<div class="text" th:text="${cntrListData?.lfdDt}"></div>
+													</td>-->
+												<td>
+													<div class="text">Vessel Discharged at POD</div>
+												</td>
+												<td>
+													<div class="text">2026-11-25 09:43</div>
+												</td>
+												<td>
+													<div class="text">HMM's Fleet</div>
+												</td>
+											</tr>
+										</tbody>
+									</table>
+								</div>
+							</div>
+							<div class="text-list">
+								<p class="text">You can view Track &amp; Trace results when clicking Container number.</p>
+								<!--HP-5202-->
+								<p class="text">
+									Service Terms displayed in Cargo Tracking may differ from those stated on the Bill of Lading due to additional inland transportation arrangements. Such information does not amend the Bill of Lading or affect any
+									rights, defenses, exceptions, or limitations of liability thereunder.
+								</p>
+								<!--HP-168-->
+								<!--<p class="text" th:if="${hasLastFreeTime}" th:style="${'color: #c04444'}">In case of the extended free time, please contact HMM local office.</p>
+                            		<p class="text" th:if="${hasLastFreeTime}" th:style="${'color: red'}">Last Free Day will be shown after Discharging date.</p>-->
+							</div>
+						</div>
+						<div class="tab-inner" style="display: none">
+							<div class="tab-title-wrap">
+								<div class="tab-title">Current Location</div>
+							</div>
+							<div class="tab-cont-wrap">
+								<div class="table-scroll">
+									<div class="table-wrap">
+										<table>
+											<colgroup>
+												<col width="33.3333%">
+												<col width="33.3333%">
+												<col width="33.3333%">
+											</colgroup>
+											<thead>
+												<tr>
+													<th>
+														<div class="text">Location</div>
+													</th>
+													<th>
+														<div class="text">Date / Time</div>
+													</th>
+													<th>
+														<div class="text">Status Description</div>
+													</th>
+												</tr>
+											</thead>
+											<tbody>
+												<tr>
+													<td>
+														<div class="text">LOS ANGELES, CA</div>
+													</td>
+													<td>
+														<div class="text red">2026-11-25 09:43</div>
+													</td>
+													<td>
+														<div class="text">Vessel Discharged at POD</div>
+													</td>
+												</tr>
+											</tbody>
+											
+										</table>
+									</div>
+								</div>
+								<!--HP-168-->
+								<div class="text-list">
+									<p class="text"><span class="blue">Blue : Estimated Date &amp; Time</span></p>
+									<p class="text">The Status Description is shown per BL basis thus please check the individual container status at DEM/DET menu.</p>
+								</div>
+							</div>
+						</div>
+						<div class="tab-inner" style="display: none">
+							<div class="tab-title-wrap">
+								<div class="tab-title">Vessel Movement</div>
+							</div>
+							<div class="tab-cont-wrap">
+								<div class="table-scroll">
+									<div class="table-wrap">
+										<table>
+											<colgroup>
+												<col width="16.6666%">
+												<col width="16.6666%">
+												<col width="16.6666%">
+												<col width="16.6666%">
+												<col width="16.6666%">
+												<col width="16.6666%">
+											</colgroup>
+											<thead>
+												<tr>
+													<th>
+														<div class="text">Vessel / Voyage</div>
+													</th>
+													<th>
+														<div class="text">Route</div>
+													</th>
+													<th>
+														<div class="text">Loading Port</div>
+													</th>
+													<th>
+														<div class="text">Departure</div>
+													</th>
+													<th>
+														<div class="text">Discharging Port</div>
+													</th>
+													<th>
+														<div class="text">Arrival</div>
+													</th>
+												</tr>
+											</thead>
+											<tbody>
+												<tr>
+													<td>
+														<div class="text">HMM RUBY 0015E</div>
+													</td>
+													<td>
+														<div class="text">EC3</div>
+													</td>
+													<td>
+														<div class="text">XINGANG, TIANJIN, CHINA</div>
+													</td>
+													<td>
+														<div class="text red">2026-10-11 04:00</div>
+													</td>
+													<td>
+														<div class="text">BUSAN, KOREA</div>
+													</td>
+													<td>
+														<div class="text red">2026-10-31 01:42</div>
+													</td>
+												</tr>
+												<tr>
+													<td>
+														<div class="text">HMM MIR 0023E</div>
+													</td>
+													<td>
+														<div class="text">PS6</div>
+													</td>
+													<td>
+														<div class="text">BUSAN, KOREA</div>
+													</td>
+													<td>
+														<div class="text red">2026-11-07 18:44</div>
+													</td>
+													<td>
+														<div class="text">LOS ANGELES, CA</div>
+													</td>
+													<td>
+														<div class="text red">2026-11-24 14:12</div>
+													</td>
+												</tr>
+											</tbody>
+											
+										</table>
+									</div>
+								</div>
+								<div class="text-list">
+									<p class="text">If your T/S vessel movement is not reflected on HMM website, Please contact HMM</p>
+									<!--HP-3975-->
+									<!--HP-4483-->
+									<p class="text blue"><span class="blue">Estimated Date &amp; Time (For feeder services, the connecting vessel and schedule are not yet confirmed. The displayed ETA/ETD is provisional and subject to change)</span></p>
+									<p class="text red"><span class="red">Red : Actual Date &amp; Time</span></p>
+								</div>
+							</div>
+						</div>
+						<div class="tab-inner" style="padding-bottom: 24px">
+							<div class="tab-title-wrap">
+								<div class="tab-title">Customs Status</div>
+							</div>
+							<div class="tab-cont-wrap">
+								<div class="table-scroll">
+									<div class="table-wrap">
+										<table>
+											<colgroup>
+												<col width="14.2857%">
+												<col width="14.2857%">
+												<col width="14.2857%">
+												<col width="14.2857%">
+												<col width="14.2857%">
+												<col width="14.2857%">
+												<col width="14.2857%">
+											</colgroup>
+											<thead>
+												<tr>
+													<th>
+														<div class="text">Nation / Item</div>
+													</th>
+													<th>
+														<div class="text">US / AMS</div>
+													</th>
+													<th>
+														<div class="text">Canada / ACI</div>
+													</th>
+													<th>
+														<div class="text">EU / ENS</div>
+													</th>
+													<th>
+														<div class="text">U.K. / SNS</div>
+													</th>
+													<th>
+														<div class="text">China / CAMS</div>
+													</th>
+													<th>
+														<div class="text">Japan / AFR</div>
+													</th>
+												</tr>
+											</thead>
+											<tbody>
+												<tr>
+													<th>
+														<div class="text">Status(Origin)</div>
+													</th>
+													<td>
+														<div class="text">Filed</div>
+													</td>
+													<td rowspan="2">
+														<div class="text">N/A</div>
+													</td>
+													<td rowspan="2">
+														<div class="text">N/A</div>
+													</td>
+													<td rowspan="2">
+														<div class="text">N/A</div>
+													</td>
+													<td rowspan="2">
+														<div class="text">N/A</div>
+													</td>
+													<td rowspan="2">
+														<div class="text">N/A</div>
+													</td>
+												</tr>
+												<!--HP-1891-->
+												<tr>
+													<th>
+														<div class="text">Status(Customs Release)</div>
+													</th>
+													<td>
+														<div class="text">Released</div>
+													</td>
+												</tr>
+											</tbody>
+											
+										</table>
+									</div>
+								</div>
+							</div>
+						</div>
+						<div class="tab-inner">
+							<div class="tab-title-wrap">
+								<div class="tab-title">Cargo Delivery Information (US Import Only)</div>
+							</div>
+							<div class="tab-cont-wrap">
+								<div class="table-scroll">
+									<div class="table-wrap">
+										<table>
+											<colgroup>
+												<col width="20%">
+												<col width="80%">
+											</colgroup>
+											<tbody>
+												<tr>
+													<th>
+														<div class="text">Way Bill</div>
+													</th>
+													<td>
+														<div class="text left">Issued : 2026-10-12</div>
+														
+													</td>
+												</tr>
+												<tr>
+													<th>
+														<div class="text">
+															Freight
+															<button class="btn func check wh" onclick="chckFreight()">Click to Check</button>
+														</div>
+													</th>
+													<td>
+														<div class="text left blue" id="clickToCheck"></div>
+													</td>
+												</tr>
+												<tr>
+													<th>
+														<div class="text">US Custom</div>
+													</th>
+													<td>
+														<div class="text left">Cleared : 2026-11-19</div>
+														
+													</td>
+												</tr>
+												<tr>
+													<th>
+														<div class="text">Firms Code</div>
+													</th>
+													<td>
+														<div class="text left">W185</div>
+													</td>
+												</tr>
+												<tr>
+													<th>
+														<div class="text">Delivery Order</div>
+													</th>
+													<td>
+														<div class="text left">Not Applicable</div>
+													</td>
+												</tr>
+											</tbody>
+											
+										</table>
+									</div>
+								</div>
+							</div>
+						</div>
+						<div class="tab-inner">
+							<div class="tab-title-wrap">
+								<div class="tab-title">Empty Container Return Location<!-- (North America Import Only)--></div>
+							</div>
+							<div class="tab-cont-wrap">
+								<div class="table-scroll">
+									<div class="table-wrap">
+										<table>
+											<colgroup>
+												<col width="50%">
+												<col width="50%">
+											</colgroup>
+											<tbody>
+												<tr>
+													<th>
+														<div class="text">Empty Container Return Location</div>
+													</th>
+													<!--HP-168-->
+													<!--<th>
+														<div class="text">Detention Freetime Expiry Date</div>
+													</th>-->
+													<th>
+														<div class="text">Address</div>
+													</th>
+												</tr>
+												<tr>
+													<td>
+														<div class="text">APM TERMINALS</div>
+													</td>
+													<!--HP-168-->
+													<!--<td>
+														<div class="text"
+															th:text="${emptyContainerReturnLocationResultData?.dndExpDt}">UNION
+															PACIFIC RAILROAD</div>
+													</td>-->
+													<td>
+														<div class="text">2500 NAVY  WAY ( BERTH 401-406 TERMINAL ISLAND. CA</div>
+													</td>
+												</tr>
+												
+											</tbody>
+										</table>
+									</div>
+								</div>
+							</div>
+						</div>
+					
+					
+					
+				</div>
+				<div class="floating-btn-wrap">
+					<div class="btn-right-wrap">
+						<div class="btn-area">
+							<button type="button" id="goTop" class="btn line medium" style="" onclick="javascript:window.scrollTo(0,0)">Top</button>
+							<button type="button" id="goBackBtn" class="btn large btn-next" style="" onclick="goBackToMain()">Go Back to Mainpage</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		<div class="chatbotui_box" style="overflow:visible;"><div class="chatbot_new_live" id="chatbot_new_live" style="right: 0px;"><p class="chatbot_live_bedge_text">NEW</p></div><div id="chatbot-box" class="chatbotui_box ui-draggable" aria-expanded="false" aria-haspopup="dialog"><div id="chatbot-drag-overlay" class="chatbotui_drag_handle ui-draggable-handle" aria-hidden="true"></div><button id="chatbot-fab" class="chatbotui_fab" aria-label="Open chat"><div class="chatbot_title_box"><p class="chatbot_sm_title">Need help?</p><p class="chatbot_title">AI Chat Service</p></div><img class="chatbot_img" src="https://pcbuip.hmm21.com/assets/ic_chatbot.svg" alt="chatbot"></button><div class="chatbotui_header" role="toolbar" id="outer-header"></div><div class="chatbotui_framewrap"><iframe allow="clipboard-read; clipboard-write" id="chatbotui" src="" title="HMM Chatbot"></iframe></div></div></div></div>
+		
+		<input id="frt_usrId" type="hidden" value="N">
+
+		<!-- // For Mobile -->
+		
+	</div>
+			<div></div>
+			<!-- 메인 영역 팝업 DIV 영역 -->
+			<div id="comContentsPopup" class="popup-container" data-tagid="popup-container" style="display: none"></div>
+			<footer>
+		<div class="footer-inner">
+            <div class="info-area">
+                
+                
+					<div class="policies">
+	                    <a href="/company/emailcolrjt.do" class="policy">Cookie Policy</a>
+	                    <a href="/company/privacypolicy.do" class="policy">Privacy Policy</a>
+	                    <a href="/e-service/auth/TermOfUse.do" class="policy">Terms of Use</a>
+	                </div>
+				
+				<div class="footer-logo">
+                    <div class="icon logo-icon"></div>
+                </div>
+                <div class="copyright">
+                    © 2023. HMM CO.,LTD. All Rights Reserved.
+                </div>
+            </div>
+            <div class="link-area">
+                <div class="sns-area">
+                    <ul class="sns-list">
+                        <li class="sns-item">
+                            <a href="https://www.linkedin.com/company/hyundai-merchant-marine" target="_blank" class="icon sns linkin">linkedin</a>
+                        </li>
+                        <li class="sns-item">
+                        	<a href="https://www.instagram.com/hmm21.official/" target="_blank" class="icon sns insta">Instagram</a>
+                        </li>
+                        <li class="sns-item">
+                            <a href="https://www.facebook.com/hmm21.official/" target="_blank" class="icon sns faceb">Facebook</a>
+                        </li>
+                        <li class="sns-item">
+                            <a href="https://www.youtube.com/hmmofficial1976" target="_blank" class="icon sns ytube">Youtube</a>
+                        </li>
+                    </ul>
+                </div>
+                <div class="site-area">
+                    <select name="" id="" onchange="window.open(value);">
+                    	<option value="https://www.hmm21.com/" selected="selected">Affiliate site</option>
+                        <option value="http://www.uswut.com">Washington United Terminals(WUT)</option>
+                        <option value="http://www.shipcut.com">California United Terminals(CUT)</option>
+                        
+                        <option value="http://www.uicd.co.kr">Uiwang ICD</option>
+                        <option value="http://www.hpnt.co.kr">Hyundai Pusan New-Port Terminal (HPNT)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        <button type="button" class="btn func noicon btn-visit" onclick="desktopMode()">Visit the Full Version of e- Service</button>
+        <script type="text/javascript" src="/js/e-service/desktopMode.js?version=1.0"></script><meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+    </footer>
+			<div id="comProcessBar" class="loading-container hidden">
+				<div class="loading"></div>
+			</div>
+		<script type="text/javascript" src="/YhVgVf7C-O7tIjGRj5HtkoDocco/OOm1rQQbtbDkDc/Z1VmRmZ6JA/QEIvJyg/sRE0"></script>
+	
+
+<jmv-hdtkimedfvzu></jmv-hdtkimedfvzu><script src="/js/jquery/ui/1.13.2/jquery-ui.min.js" type="text/javascript"></script><div id="__tms_tracker_note" style="position: fixed; z-index: 2147483647; right: 16px; bottom: 16px; max-width: 340px; padding: 10px 14px; border-radius: 10px; font: 13px / 1.35 system-ui, sans-serif; box-shadow: rgba(0, 0, 0, 0.25) 0px 6px 24px; color: rgb(255, 255, 255); background: rgb(59, 91, 219);">TMS · looking up B/L TSNM33153600…</div></body></html>
