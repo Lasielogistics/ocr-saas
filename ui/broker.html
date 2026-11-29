@@ -84,6 +84,14 @@
                             white-space:nowrap; cursor:pointer; user-select:none; vertical-align:bottom; }
     #brokerTable thead th:hover { color:var(--ink); background:#f0f2f8; }
     #brokerTable thead th .arr { display:inline-block; width:.8em; color:var(--accent); }
+    /* Drag a header to move its column; the blue bar shows where it will land. */
+    #brokerTable thead th[draggable="true"] { cursor:grab; }
+    #brokerTable thead th .grip { display:inline-block; width:.7em; margin-left:-.35em; color:var(--ink-3); opacity:0; transition:opacity .12s; }
+    #brokerTable thead th:hover .grip { opacity:.8; }
+    #brokerTable thead th.dragging { opacity:.45; }
+    #brokerTable thead th.drop-before { box-shadow:inset 3px 0 0 var(--accent); }
+    #brokerTable thead th.drop-after { box-shadow:inset -3px 0 0 var(--accent); }
+    #brokerTable td.col-drag { opacity:.45; }
     #brokerTable tbody td { padding:.5rem .7rem; border-bottom:1px solid var(--line-2); white-space:nowrap; vertical-align:middle; color:var(--ink); }
     #brokerTable.dense tbody td { padding:.3rem .6rem; }
     #brokerTable.dense thead th { padding:.45rem .6rem; }
@@ -209,7 +217,7 @@
         <span><i style="background:#dcf5e7;border:1px solid #a8dcbf"></i>EIR saved — click to view</span>
         <span><i style="background:var(--bad-soft)"></i>LFD passed</span>
         <span><i style="background:var(--warn-soft)"></i>LFD within 2 days</span>
-        <span class="t-muted">Click a row for details</span>
+        <span class="t-muted">Drag a header to move a column · click a row for details</span>
       </span>
     </div>
   </div>
@@ -387,10 +395,32 @@ if (!initAuth()) throw new Error('not authed');
   function setColPref(h, show) {
     const p = colPrefs(); p[h] = show; localStorage.setItem("broker-cols-" + tabTitle(), JSON.stringify(p));
   }
+  /** Saved column order for this tab (dragged headers). Columns the sheet adds later keep their place
+   *  next to the column they follow in the sheet. */
+  function orderedHeaders() {
+    let saved = [];
+    try { saved = JSON.parse(localStorage.getItem("broker-order-" + tabTitle()) || "[]"); } catch (e) { saved = []; }
+    const hs = sheet.headers;
+    const out = saved.filter(function (h, k) { return hs.indexOf(h) >= 0 && saved.indexOf(h) === k; });
+    hs.forEach(function (h, k) {
+      if (out.indexOf(h) >= 0) return;
+      let at = 0;
+      for (let j = k - 1; j >= 0; j--) { const p = out.indexOf(hs[j]); if (p >= 0) { at = p + 1; break; } }
+      out.splice(at, 0, h);
+    });
+    return out;
+  }
+  function moveCol(from, to, after) {
+    const order = orderedHeaders();
+    if (from === to || order.indexOf(from) < 0 || order.indexOf(to) < 0) return;
+    order.splice(order.indexOf(from), 1);
+    order.splice(order.indexOf(to) + (after ? 1 : 0), 0, from);
+    localStorage.setItem("broker-order-" + tabTitle(), JSON.stringify(order));
+  }
   function emptyCol(h) { return !sheet.rows.some(function (r) { return String(r.data[h] == null ? "" : r.data[h]).trim(); }); }
   function visibleCols() {
     const ccol = containerCol(sheet.headers), p = colPrefs();
-    const cols = sheet.headers.filter(function (h) { return h in p ? p[h] : !emptyCol(h); });
+    const cols = orderedHeaders().filter(function (h) { return h in p ? p[h] : !emptyCol(h); });
     if (ccol && cols.indexOf(ccol) > 0) { cols.splice(cols.indexOf(ccol), 1); cols.unshift(ccol); }
     return cols;
   }
@@ -398,10 +428,10 @@ if (!initAuth()) throw new Error('not authed');
     const shown = visibleCols(), hidden = sheet.headers.length - shown.length;
     document.getElementById("colCount").textContent = hidden ? "· " + hidden + " hidden" : "";
     document.getElementById("colMenu").innerHTML =
-      '<div class="px-3 pb-2 d-flex justify-content-between align-items-center"><b class="small">Show columns</b>'
+      '<div class="px-3 pb-2 d-flex justify-content-between align-items-center"><b class="small">Show columns</b><span class="t-muted small ms-2 me-auto">drag headers to reorder</span>'
       + '<a href="#" class="small" id="colReset">Reset</a></div>'
-      + sheet.headers.map(function (h, k) {
-        return '<label><input type="checkbox" class="form-check-input m-0" data-col="' + k + '"' + (shown.indexOf(h) >= 0 ? " checked" : "")
+      + orderedHeaders().map(function (h) {
+        return '<label><input type="checkbox" class="form-check-input m-0" data-col="' + sheet.headers.indexOf(h) + '"' + (shown.indexOf(h) >= 0 ? " checked" : "")
           + "/>" + esc(h || "(blank)") + (emptyCol(h) ? '<span class="empty-tag">empty</span>' : "") + "</label>";
       }).join("");
   }
@@ -415,6 +445,7 @@ if (!initAuth()) throw new Error('not authed');
     if (ev.target.id !== "colReset") return;
     ev.preventDefault();
     localStorage.removeItem("broker-cols-" + tabTitle());
+    localStorage.removeItem("broker-order-" + tabTitle());
     renderRows();
   });
 
@@ -527,13 +558,17 @@ if (!initAuth()) throw new Error('not authed');
 
   // ── Table ─────────────────────────────────────────────────────────────────
   let lastRenderKey = "";
+  let dragCol = null, renderLater = false;
   function renderRows() {
+    if (dragCol !== null) { renderLater = true; return; }   // background refresh mid-drag: wait for the drop
     const ccol = containerCol(sheet.headers), cols = visibleCols(), list = filteredRows();
     renderKpis(); renderChips(); renderColMenu();
     document.querySelector("#brokerTable thead").innerHTML = "<tr>" + cols.map(function (h) {
       const arr = view.sort === h ? (view.dir > 0 ? "↑" : "↓") : "";
-      return '<th data-sort="' + sheet.headers.indexOf(h) + '"' + (h === ccol ? ' class="pin"' : "") + ' title="Sort by ' + esc(h) + '">'
-        + esc(h) + ' <span class="arr">' + arr + "</span></th>";
+      const pin = h === ccol;
+      return '<th data-sort="' + sheet.headers.indexOf(h) + '"' + (pin ? ' class="pin"' : ' draggable="true"')
+        + ' title="' + (pin ? "Sort by " : "Click to sort, drag to move: ") + esc(h) + '">'
+        + (pin ? "" : '<span class="grip">⋮</span>') + esc(h) + ' <span class="arr">' + arr + "</span></th>";
     }).join("") + "</tr>";
     const tbody = document.querySelector("#brokerTable tbody");
     // Fade rows in only when the set of rows changes, not on every background refresh.
@@ -573,6 +608,55 @@ if (!initAuth()) throw new Error('not authed');
     else view.sort = null;
     renderRows();
   });
+  // ── Drag a header to reorder columns (container stays pinned first) ──────
+  const thead = document.querySelector("#brokerTable thead");
+  function clearDrop() {
+    thead.querySelectorAll(".drop-before,.drop-after").forEach(function (th) { th.classList.remove("drop-before", "drop-after"); });
+  }
+  function dropSide(th, ev) { const b = th.getBoundingClientRect(); return ev.clientX > b.left + b.width / 2; }
+  thead.addEventListener("dragstart", function (ev) {
+    const th = ev.target.closest && ev.target.closest('th[draggable="true"]');
+    if (!th) return;
+    dragCol = sheet.headers[+th.dataset.sort];
+    ev.dataTransfer.effectAllowed = "move";
+    ev.dataTransfer.setData("text/plain", dragCol);
+    th.classList.add("dragging");
+    const n = th.cellIndex + 1;
+    document.querySelectorAll("#brokerTable tbody td:nth-child(" + n + ")").forEach(function (td) { td.classList.add("col-drag"); });
+  });
+  thead.addEventListener("dragover", function (ev) {
+    const th = ev.target.closest && ev.target.closest('th[draggable="true"]');
+    if (dragCol === null || !th) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = "move";
+    clearDrop();
+    if (sheet.headers[+th.dataset.sort] !== dragCol) th.classList.add(dropSide(th, ev) ? "drop-after" : "drop-before");
+  });
+  thead.addEventListener("drop", function (ev) {
+    const th = ev.target.closest && ev.target.closest('th[draggable="true"]');
+    if (dragCol === null || !th) return;
+    ev.preventDefault();
+    moveCol(dragCol, sheet.headers[+th.dataset.sort], dropSide(th, ev));
+  });
+  // Near the table's left/right edge while dragging, scroll sideways so far columns can be reached.
+  const wrap = document.getElementById("tableWrap");
+  let edgeTimer = null, edgeStep = 0;
+  wrap.addEventListener("dragover", function (ev) {
+    if (dragCol === null) return;
+    const b = wrap.getBoundingClientRect(), zone = 70;
+    edgeStep = ev.clientX < b.left + zone ? -18 : ev.clientX > b.right - zone ? 18 : 0;
+    if (edgeStep && !edgeTimer) edgeTimer = setInterval(function () {
+      if (!edgeStep || dragCol === null) { clearInterval(edgeTimer); edgeTimer = null; return; }
+      wrap.scrollLeft += edgeStep;
+    }, 16);
+  });
+  thead.addEventListener("dragend", function () {
+    edgeStep = 0;
+    dragCol = null; renderLater = false;
+    clearDrop();
+    renderRows();
+  });
+
   document.querySelector(".foot").addEventListener("click", function (ev) {
     if (ev.target.id !== "clearF") return;
     ev.preventDefault();
