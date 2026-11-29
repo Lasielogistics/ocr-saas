@@ -49,7 +49,12 @@ LINES = {
              "fill_bl": {"url": r"/servlet/TDB1_CargoTracking\.do", "check": "#nav-quick #s_bl", "input": "#nav-quick #NO",
                          "submit": "#nav-quick input[type=button][value=Submit]"}},
     "MSCU": {"name": "MSC", "hosts": ["www.msc.com"], "json_url": None, "page": True},
-    "HDMU": {"name": "HMM", "hosts": ["www.hmm21.com"], "json_url": None, "page": True},
+    # HMM Track & Trace: one box per kind (B/L: name srchBlNo1, 12 chars = MBOL without HDMU; container:
+    # #srchCntrNoArea), button "Retrieve". Results are loaded by the page's scripts (learning mode keeps
+    # any JSON naming the number) and shown on the page (HTML sent too).
+    "HDMU": {"name": "HMM", "hosts": ["www.hmm21.com"], "json_url": None, "page": "html",
+             "fill": {"url": r"/trackNTrace/TrackNTrace\.do", "input": "#srchCntrNoArea input[type=text]", "submit_text": "Retrieve"},
+             "fill_bl": {"url": r"/trackNTrace/TrackNTrace\.do", "input": "#srchBlNoArea input[name=srchBlNo1]", "submit_text": "Retrieve"}},
     "HLCU": {"name": "Hapag-Lloyd", "hosts": ["www.hapag-lloyd.com"], "json_url": None, "page": True},
     "COSU": {"name": "COSCO", "hosts": ["elines.coscoshipping.com"], "json_url": None, "page": True},
     "ZIMU": {"name": "ZIM", "hosts": ["www.zim.com"], "json_url": None, "page": True},
